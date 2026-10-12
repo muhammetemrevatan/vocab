@@ -16,11 +16,19 @@ func allowAIGeneration(owner string) bool {
 	defer aiRequests.Unlock()
 	cutoff := time.Now().Add(-time.Minute)
 	for id, timestamps := range aiRequests.users {
-		if len(timestamps) == 0 || timestamps[len(timestamps)-1].Before(cutoff) { delete(aiRequests.users, id) }
+		if len(timestamps) == 0 || timestamps[len(timestamps)-1].Before(cutoff) {
+			delete(aiRequests.users, id)
+		}
 	}
 	var recent []time.Time
-	for _, timestamp := range aiRequests.users[owner] { if !timestamp.Before(cutoff) { recent = append(recent, timestamp) } }
-	if len(recent) >= 6 { return false }
+	for _, timestamp := range aiRequests.users[owner] {
+		if !timestamp.Before(cutoff) {
+			recent = append(recent, timestamp)
+		}
+	}
+	if len(recent) >= 6 {
+		return false
+	}
 	aiRequests.users[owner] = append(recent, time.Now())
 	return true
 }

@@ -37,6 +37,10 @@ var errWordChanged = errors.New("kelime değiştirildi")
 
 func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group := router.Group("/api/wordbox")
+	group.BindFunc(func(event *core.RequestEvent) error {
+		event.Response.Header().Set("Cache-Control", "no-store")
+		return event.Next()
+	})
 	group.Bind(apis.RequireAuth("users"))
 	group.GET("/state", stateRoute)
 	group.POST("/next", nextRoute)

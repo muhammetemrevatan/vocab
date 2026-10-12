@@ -4,11 +4,11 @@ import (
 	"log"
 	"os"
 
+	_ "github.com/muhammetemrevatan/vocab/server/migrations"
 	"github.com/pocketbase/pocketbase"
 	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/plugins/migratecmd"
-	_ "github.com/muhammetemrevatan/vocab/server/migrations"
 )
 
 func main() {
@@ -23,5 +23,7 @@ func main() {
 		})
 		return event.Next()
 	})
-	if err := app.Start(); err != nil {log.Fatal(err)}
+	if err := app.Start(); err != nil {
+		log.Fatal(err)
+	}
 }
