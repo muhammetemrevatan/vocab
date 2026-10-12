@@ -55,3 +55,7 @@ Hesaplar PocketBase yöneticisi tarafından açılır; herkese açık kayıt ak�
 ## Kurulum
 
 Dokploy, alan adı, ilk yönetici hesabı ve sunucu verilerinin korunması için [dağıtım belgesini](docs/deployment.md) izleyin. Gemini anahtarı yalnız sunucu ortam değişkeninde tutulur.
+
+## Masaüstünden ilk taşıma
+
+Boş hesaptaki Kelimelerim sekmesinde masaüstü JSON dosyası seçilebilir. Kelimeler, iki yönün tekrar geçmişi, günlük istatistikler, örnek cümleler ve görseller tek işlemde taşınır. Eski kimlikler günlük kayıtların bağlantıları korunarak yeni sunucu kimliklerine eşlenir. Veriler yalnızca giriş yapan kullanıcıya yazılır. Dolu hesaplara aktarım reddedilir; aynı dosya yeniden gönderilirse önceki taşıma sonucu döner ve kayıtlar çoğalmaz. Bu adım sürekli bir yedek yönetimi akışı değildir. Dosya sınırı 32 MB, görsel sınırı 5 MB'dir.

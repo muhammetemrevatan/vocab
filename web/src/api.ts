@@ -133,3 +133,14 @@ function clearImages() {
   for (const url of images.values()) URL.revokeObjectURL(url);
   images.clear();
 }
+
+export function importDesktop(file: File) {
+  const form = new FormData();
+  form.set("backup", file);
+  return request<{
+    words: number;
+    days: number;
+    images: number;
+    alreadyImported: boolean;
+  }>("/desktop-import", "POST", form);
+}

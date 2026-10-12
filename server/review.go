@@ -178,9 +178,10 @@ func tomorrowSummary(words []WordState, days []DailyStats, day string) TomorrowS
 }
 
 type Progress struct {
-	Sequence      int    `json:"sequence"`
-	LastWordID    string `json:"lastWordId"`
-	LastDirection string `json:"lastDirection"`
+	DesktopImportHash string `json:"desktopImportHash,omitempty"`
+	Sequence          int    `json:"sequence"`
+	LastWordID        string `json:"lastWordId"`
+	LastDirection     string `json:"lastDirection"`
 }
 
 type Question struct {

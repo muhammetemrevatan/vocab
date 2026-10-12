@@ -87,7 +87,7 @@ export function wordList(words: Word[], search: string) {
       .toLocaleLowerCase("tr")
       .includes(search.toLocaleLowerCase("tr")),
   );
-  return `<div class="list-head"><input id="search" type="text" placeholder="Kelime ara..." aria-label="Kelimelerde ara" value="${escape(search)}">${search ? button("clear-search", "×", "clear-search", 'aria-label="Aramayı temizle"') : ""}<span>${filtered.length} kelime</span></div><div class="table-wrap"><table><thead><tr><th>İngilizce</th><th>Türkçe</th><th>Soruldu</th><th>Doğru / Yanlış</th><th>Başarı ve tekrar</th><th>İşlemler</th></tr></thead><tbody>${
+  return `${words.length === 0 ? `<section class="notice"><p>Masaüstü verilerini bu boş hesabına bir kez taşıyabilirsin. Kelimeler, görseller ve çalışma geçmişin korunur.</p><label>Masaüstü JSON dosyasını seç<input id="desktopBackup" type="file" accept=".json,application/json" aria-label="Masaüstü JSON dosyasını seç"></label></section>` : ""}<div class="list-head"><input id="search" type="text" placeholder="Kelime ara..." aria-label="Kelimelerde ara" value="${escape(search)}">${search ? button("clear-search", "×", "clear-search", 'aria-label="Aramayı temizle"') : ""}<span>${filtered.length} kelime</span></div><div class="table-wrap"><table><thead><tr><th>İngilizce</th><th>Türkçe</th><th>Soruldu</th><th>Doğru / Yanlış</th><th>Başarı ve tekrar</th><th>İşlemler</th></tr></thead><tbody>${
     filtered
       .map(
         (word) =>

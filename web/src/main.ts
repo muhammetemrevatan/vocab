@@ -78,6 +78,12 @@ function render() {
             : views.guide();
   root.innerHTML = `<main class="app">${views.header(view.data)}${views.tabs(view.tab)}<section class="panel"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
+    .querySelector<HTMLInputElement>("#desktopBackup")
+    ?.addEventListener("change", (event) => {
+      const file = (event.target as HTMLInputElement).files?.[0];
+      if (file) void importDesktopFile(file);
+    });
+  root
     .querySelector<HTMLFormElement>("#answerForm")
     ?.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -496,6 +502,28 @@ async function action(button: HTMLButtonElement) {
   } catch (error) {
     button.disabled = false;
     handleError(error);
+  }
+}
+async function importDesktopFile(file: File) {
+  if (!view || view.busy || loading) return;
+  if (file.size > 32 * 1024 * 1024) {
+    message = "JSON dosyası en fazla 32 MB olabilir.";
+    render();
+    return;
+  }
+  view.busy = true;
+  message = "Masaüstü verilerin taşınıyor; bu sayfayı açık tut.";
+  render();
+  try {
+    const result = await api.importDesktop(file);
+    await refresh();
+    view.tab = "stats";
+    message = `${result.alreadyImported ? "Bu dosya zaten taşınmıştı." : "Taşıma tamamlandı."} ${result.words} kelime, ${result.days} günlük kayıt ve ${result.images} görsel hesabında.`;
+  } catch (error) {
+    message = errorText(error);
+  } finally {
+    if (view) view.busy = false;
+    render();
   }
 }
 function loginView() {

@@ -44,6 +44,7 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.Bind(apis.RequireAuth("users"))
 	group.GET("/state", stateRoute)
 	group.POST("/next", nextRoute)
+	group.POST("/desktop-import", desktopImportRoute).Bind(apis.BodyLimit(34 << 20))
 	group.POST("/answer", answerRoute)
 	group.POST("/extra/answer", extraAnswerRoute)
 	group.POST("/words", addWordRoute)
