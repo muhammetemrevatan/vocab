@@ -1,0 +1,20 @@
+services:
+  vocab:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      TZ: Europe/Istanbul
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_TEXT_MODEL: ${GEMINI_TEXT_MODEL:-gemini-3.1-flash-lite}
+    volumes:
+      - vocab_data:/app/pb_data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  vocab_data:

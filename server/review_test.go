@@ -1,0 +1,242 @@
+package main
+
+import (
+	"math"
+	"testing"
+)
+
+func testWord() WordState { return WordState{ID: "word1", En: "miss", Tr: "özlemek / kaçırmak"} }
+
+func establishedWord(day string) WordState {
+	w := testWord()
+	w.Asked = 4
+	w.FirstStudyDate = addDays(day, -7)
+	ensureDirections(&w, day, 0)
+	return w
+}
+
+func TestLearningScoreUsesFirstRecallNotDailyRetries(t *testing.T) {
+	day := "2026-10-12"
+	w := establishedWord(day)
+	progress := Progress{}
+	daily := DailyStats{Date: day}
+	first := applyAnswer(&w, &daily, &progress, "en2tr", "yanlış", false, false, 0, day)
+	if !first.First || first.Learning {
+		t.Fatal("Established first attempt should measure recall")
+	}
+	for i := 0; i < 10; i++ {
+		applyAnswer(&w, &daily, &progress, "en2tr", "özlemek", false, false, 0, day)
+	}
+	applyAnswer(&w, &daily, &progress, "tr2en", "MISS", true, false, 0, day)
+	study := studyFor([]WordState{w}, []DailyStats{daily}, day)
+	if study.Total != 2 || study.Rate != .25 {
+		t.Fatalf("First recall score: %+v", study)
+	}
+	if daily.Correct != 11 || daily.Incorrect != 1 {
+		t.Fatalf("Daily workload must include retries: %+v", daily)
+	}
+	if study.NewLimit != 0 {
+		t.Fatal("Low recall should not open fresh words")
+	}
+}
+
+func TestThreeCalendarDaysAndLimits(t *testing.T) {
+	day := "2026-10-12"
+	for _, tc := range []struct{ correct, supported, limit int }{{7, 0, 1}, {8, 0, 3}, {9, 0, 5}, {6, 0, 0}, {6, 2, 1}} {
+		words := make([]WordState, 10)
+		for i := range words {
+			words[i] = establishedWord(day)
+			result := "wrong"
+			if i < tc.correct {
+				result = "correct"
+			} else if i < tc.correct+tc.supported {
+				result = "supported"
+			}
+			words[i].DirectionReview.EnToTr.FirstAttempts = []FirstAttempt{
+				{Date: addDays(day, -3), Result: "wrong"},
+				{Date: addDays(day, -2), Result: result},
+				{Date: day, Result: "wrong", Learning: true},
+				{Date: addDays(day, 1), Result: "wrong"},
+			}
+		}
+		study := studyFor(words, nil, day)
+		if study.Total != 10 || study.NewLimit != tc.limit {
+			t.Fatalf("Case %+v: %+v", tc, study)
+		}
+	}
+}
+
+func TestColdStartAndReservationSurviveReload(t *testing.T) {
+	day := "2026-10-12"
+	words := []WordState{testWord()}
+	study := studyFor(words, nil, day)
+	if study.NewLimit != 1 || study.Total != 0 {
+		t.Fatalf("Starter missing: %+v", study)
+	}
+	q := selectQuestion(words, study, Progress{}, "mixed", day)
+	if q == nil {
+		t.Fatal("Fresh account needs a starter")
+	}
+	words[0].FirstStudyDate = day
+	study = studyFor(words, nil, day)
+	if q = selectQuestion(words, study, Progress{}, "mixed", day); q == nil {
+		t.Fatal("Reserved unanswered card must resume on reload")
+	}
+	daily := DailyStats{Date: day}
+	progress := Progress{}
+	outcome := applyAnswer(&words[0], &daily, &progress, "en2tr", "özlemek", false, false, 0, day)
+	if !outcome.Learning || words[0].FirstStudyDate != day || len(daily.NewWords) != 1 {
+		t.Fatal("First answer must establish introduction")
+	}
+	if studyFor(words, []DailyStats{daily}, day).Total != 0 {
+		t.Fatal("Initial learning must not masquerade as later recall")
+	}
+	applyAnswer(&words[0], &daily, &progress, "tr2en", "miss", false, false, 0, day)
+	if selectQuestion(words, studyFor(words, nil, day), progress, "mixed", day) != nil {
+		t.Fatal("Starter should finish both directions")
+	}
+}
+
+func TestIntervalsAndWrongResetAreIndependentByDirection(t *testing.T) {
+	day := "2026-10-12"
+	w := establishedWord(day)
+	p := Progress{}
+	for index, interval := range intervals {
+		d := DailyStats{Date: day}
+		out := applyAnswer(&w, &d, &p, "en2tr", "özlemek", false, false, 0, day)
+		if out.ReviewStage != index+1 || out.NextReviewDate != addDays(day, interval) {
+			t.Fatalf("Stage %d: %+v", index+1, out)
+		}
+		day = out.NextReviewDate
+	}
+	other := w.DirectionReview.TrToEn
+	d := DailyStats{Date: day}
+	out := applyAnswer(&w, &d, &p, "en2tr", "yanlış", false, false, 0, day)
+	if out.ReviewStage != 0 || out.NextReviewDate != addDays(day, 1) || w.DirectionReview.EnToTr.Streak != 0 {
+		t.Fatal("Wrong recall must reset spacing")
+	}
+	if w.DirectionReview.TrToEn.Asked != other.Asked || w.DirectionReview.TrToEn.NextReviewDate != other.NextReviewDate {
+		t.Fatal("Other direction must remain independent")
+	}
+	applyAnswer(&w, &d, &p, "en2tr", "özlemek", false, false, 0, day)
+	if w.DirectionReview.EnToTr.ReviewStage != 0 || w.DirectionReview.EnToTr.NextReviewDate != addDays(day, 1) {
+		t.Fatal("Same-day correction cannot advance spacing")
+	}
+}
+
+func TestSupportReceivesHalfScoreAndShortRetry(t *testing.T) {
+	day := "2026-10-12"
+	w := establishedWord(day)
+	d := DailyStats{Date: day}
+	p := Progress{}
+	out := applyAnswer(&w, &d, &p, "en2tr", "özlemek", true, false, 0, day)
+	if out.Result != "supported" || w.DirectionReview.EnToTr.ReviewStage != 0 || w.DirectionReview.EnToTr.RepeatDate != day {
+		t.Fatal("Support must trigger short retry")
+	}
+	if study := studyFor([]WordState{w}, nil, day); study.Rate != .5 || study.Total != 1 {
+		t.Fatalf("Support score %+v", study)
+	}
+}
+
+func TestStaleRetryDoesNotOverrideFutureDueDate(t *testing.T) {
+	day := "2026-10-12"
+	w := establishedWord(day)
+	for _, name := range []string{"en2tr", "tr2en"} {
+		track := direction(&w, name)
+		track.NextReviewDate = addDays(day, 3)
+		track.RepeatDate = addDays(day, -1)
+		track.RepeatAtSeq = 2
+	}
+	if selectQuestion([]WordState{w}, Study{}, Progress{Sequence: 20}, "mixed", day) != nil {
+		t.Fatal("Yesterday's retry must expire")
+	}
+}
+
+func TestCoolingOnlyWordDoesNotDeadlock(t *testing.T) {
+	day := "2026-10-12"
+	w := establishedWord(day)
+	w.DirectionReview.EnToTr.RepeatDate = day
+	w.DirectionReview.EnToTr.RepeatAtSeq = 9
+	w.DirectionReview.EnToTr.NextReviewDate = addDays(day, 1)
+	if selectQuestion([]WordState{w}, Study{}, Progress{Sequence: 1}, "en2tr", day) == nil {
+		t.Fatal("Only pending retry must be selectable")
+	}
+}
+
+func TestDueReviewsPrecedeFreshAndAvoidConsecutiveWord(t *testing.T) {
+	day := "2026-10-12"
+	a, b, fresh := establishedWord(day), establishedWord(day), testWord()
+	b.ID, fresh.ID = "word2", "fresh"
+	q := selectQuestion([]WordState{a, b, fresh}, Study{NewLimit: 5}, Progress{LastWordID: a.ID, LastDirection: "en2tr"}, "mixed", day)
+	if q == nil || q.Word.ID != b.ID {
+		t.Fatalf("Expected different due word: %+v", q)
+	}
+}
+
+func TestAllWordMeaningsAcceptedInContextWithoutCrossWordLeak(t *testing.T) {
+	w := testWord()
+	w.ContextPack = &ContextPack{Word: "miss", Examples: []ContextExample{{Sentence: "I miss home.", Meanings: []string{"özlemek", ""}}, {Sentence: "I miss the bus.", Meanings: []string{"kaçırmak"}}}}
+	if !matchesContextAnswer(w, 0, "kaçırmak") || !matchesAnswer(w, "en2tr", "özlemek / kaçırmak") {
+		t.Fatal("Every valid word meaning remains accepted")
+	}
+	if matchesAnswer(w, "en2tr", "özlemek / yanlış") || matchesAnswer(w, "en2tr", "") {
+		t.Fatal("Unknown/empty meanings must fail")
+	}
+	w.ContextPack.Word = "other"
+	if matchesContextAnswer(w, 0, "özlemek") {
+		t.Fatal("A stale pack must not validate context")
+	}
+}
+
+func TestMeaningStatisticsDoNotInferUnansweredMeanings(t *testing.T) {
+	day := "2026-10-12"
+	w := establishedWord(day)
+	d := DailyStats{Date: day}
+	p := Progress{}
+	applyAnswer(&w, &d, &p, "en2tr", "özlemek", false, false, 0, day)
+	if w.MeaningStats["özlemek"].Correct != 1 || w.MeaningStats["kaçırmak"].Asked != 0 {
+		t.Fatalf("Unanswered meaning inferred: %+v", w.MeaningStats)
+	}
+	applyAnswer(&w, &d, &p, "tr2en", "miss", false, false, 0, day)
+	if w.MeaningStats["özlemek"].Asked != 1 {
+		t.Fatal("English answer must not infer Turkish meaning")
+	}
+	applyAnswer(&w, &d, &p, "en2tr", "özlemek", true, false, 0, day)
+	if stat := w.MeaningStats["özlemek"]; stat.Supported != 1 || stat.Incorrect != 0 {
+		t.Fatalf("Support is not a wrong meaning: %+v", stat)
+	}
+}
+
+func TestLegacyDoesNotInventRecallAndAccuracySkipsLearningWeight(t *testing.T) {
+	day := "2026-10-12"
+	w := establishedWord(day)
+	if w.DirectionReview.EnToTr.Asked != 0 || len(w.DirectionReview.EnToTr.FirstAttempts) != 0 {
+		t.Fatal("Legacy direction history must not be fabricated")
+	}
+	track := DirectionState{FirstAttempts: []FirstAttempt{{Date: day, Result: "correct", Learning: true}, {Date: day, Result: "wrong"}}}
+	if math.Abs(trackAccuracy(&track)-1.0/3) > 1e-9 {
+		t.Fatal("Learning attempts must not increase recall history weight")
+	}
+}
+
+func TestTomorrowSummaryCountsUniqueDueWordsAndCapsFresh(t *testing.T) {
+	day := "2026-10-12"
+	a, b, legacy, fresh := establishedWord(day), establishedWord(day), testWord(), testWord()
+	b.ID, legacy.ID, fresh.ID = "later", "legacy", "fresh"
+	a.DirectionReview.EnToTr.NextReviewDate = addDays(day, 1)
+	a.DirectionReview.TrToEn.NextReviewDate = addDays(day, 1)
+	a.DirectionReview.EnToTr.FirstAttempts = []FirstAttempt{{Date: addDays(day, -2), Result: "wrong"}, {Date: day, Result: "correct"}}
+	b.DirectionReview.EnToTr.NextReviewDate = addDays(day, 4)
+	b.DirectionReview.TrToEn.NextReviewDate = addDays(day, 4)
+	b.DirectionReview.EnToTr.RepeatAtSeq = 1
+	b.DirectionReview.EnToTr.RepeatDate = day
+	legacy.Asked = 1
+	legacy.NextReviewDate = addDays(day, 1)
+	result := tomorrowSummary([]WordState{a, b, legacy, fresh}, nil, day)
+	if result.Day != addDays(day, 1) || result.ReviewCount != 2 || result.NewLimit != 1 || result.Rate != 1 {
+		t.Fatalf("Tomorrow projection: %+v", result)
+	}
+	if result = tomorrowSummary([]WordState{a, b, legacy}, nil, day); result.NewLimit != 0 {
+		t.Fatal("No unseen words: prediction must be zero")
+	}
+}

@@ -1,0 +1,56 @@
+# Dokploy dağıtımı
+
+## 1. Kaynak ve Compose servisi
+
+1. Dokploy üzerinde `vocab` projesini ve production ortamında bir **Compose** servisini oluşturun.
+2. Kaynak olarak GitHub sağlayıcısını, `muhammetemrevatan/vocab` deposunu ve `main` dalını seçin. Compose dosya yolu `compose.yaml` olmalıdır.
+3. GitHub App deposu listede görünmüyorsa kurulum kapsamına yalnız bu depoyu ekleyin. İzin değiştirmek istemiyorsanız public depo için **Git** sağlayıcısı ve `https://github.com/muhammetemrevatan/vocab.git` kullanılabilir; bu seçenek otomatik dağıtım için ayrı webhook ayarı gerektirebilir.
+4. Ortam değişkenlerini Dokploy Environment sekmesinde girin:
+
+```dotenv
+TZ=Europe/Istanbul
+GEMINI_API_KEY=
+GEMINI_TEXT_MODEL=gemini-3.1-flash-lite
+```
+
+Gemini anahtarı boş bırakıldığında mevcut cümleler kullanılabilir; yeni AI cümle üretimi kullanılamaz. Model erişimi Google hesabının kota ve izinlerine bağlıdır. Gerçek anahtarı GitHub'a veya `VITE_` ile başlayan ön yüz değişkenlerine koymayın.
+
+Servis `vocab`, iç port `8080`, veritabanı birimi `vocab_data:/app/pb_data` şeklindedir. Her yeniden dağıtımda aynı birimi koruyun; **Fresh Volumes** kullanıcı verilerini sıfırlayabilir.
+
+## 2. DNS ve HTTPS
+
+Cloudflare üzerinde `vocab` A kaydını VPS adresine yönlendirin. VPS adresini Dokploy Web Server sayfasındaki **Server IP** alanından doğrulayın. Dokploy DNS Provider bağlıysa kayıt Dokploy içinden de açılabilir.
+
+Dokploy Domains sekmesinde:
+
+- Host: `vocab.muhammetemrevatan.com`
+- Service: `vocab`
+- Container port: `8080`
+- Path: `/`
+- HTTPS: açık; Let's Encrypt sertifikası
+
+Cloudflare SSL/TLS modu **Full (strict)** olmalıdır. API, oturum açma ve yönetici yollarına Cache Everything kuralı uygulamayın. Sertifika kurulumu tamamlandıktan sonra Cloudflare proxy açılabilir. PocketBase yönetici yolu `/_/` için Cloudflare Access veya VPS erişim kısıtı kullanılması önerilir.
+
+## 3. İlk yönetici ve kullanıcı hesabı
+
+PocketBase yönetici hesabı uygulama kullanıcılarından ayrıdır. İlk yönetici hesabını sunucunun başlangıç kurulum ekranından oluşturun ya da Dokploy Terminal bölümünde `vocab superuser upsert` komutunu kullanın. Parolayı loglara veya kaynak depoya yazmayın.
+
+Yönetici panelinde `users` koleksiyonunda her kişi için hesap açın. Uygulama giriş ekranı bu hesapların e-posta ve parolasını kullanır. Herkesin kelimeleri ve skorları `owner` alanıyla ayrılır. Yönetici hesabıyla günlük çalışma yapılmaz.
+
+## 4. Veritabanının korunması
+
+Uygulama kayıtları `pb_data` altında SQLite veritabanında ve dosya depolamasında tutulur. Named volume kalıcılığı yeniden dağıtımlar için yeterlidir; VPS disk kaybına karşı ayrıca sunucu yedeği gerekir.
+
+PocketBase yönetici panelindeki veritabanı snapshot zamanlamasını yapılandırın ve snapshotları VPS dışında saklayın. Alternatif olarak Dokploy Volume Backups üzerinden bir hedef tanımlayın. Canlı SQLite dosyasını tek başına kopyalamayın; PocketBase snapshotını kullanın veya servisi durdurup bütün `pb_data` birimini birlikte alın. Geri yükleme denemesini ayrı bir ortamda yapın.
+
+Bu işlem sunucu işletimi içindir; uygulamada kullanıcının yedek indirme/yükleme akışı bulunmaz.
+
+## 5. Dağıtım kontrolü
+
+- `/api/health` yanıtı başarılı olmalı; Compose healthcheck bunu izler.
+- İki farklı uygulama hesabının verileri birbirine görünmemeli.
+- Servisi yeniden dağıttıktan sonra kelime ve istatistikler korunmalı.
+- Oturum açılmadan kullanıcı verilerine erişilememeli.
+- AI anahtarı tarayıcıya gönderilmemeli.
+
+Aynı SQLite birimine birden fazla PocketBase instance bağlamayın. Bu yapı tek VPS üzerinde tek uygulama instance çalıştırmak içindir.

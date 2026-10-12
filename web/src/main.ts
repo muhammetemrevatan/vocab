@@ -1,0 +1,540 @@
+import "./style.css";
+import * as api from "./api";
+import type { AnswerInput, AppState, Tab, Word } from "./types";
+import { escape, speak } from "./ui";
+import * as views from "./views";
+const root = document.querySelector<HTMLDivElement>("#app")!;
+let view: views.ViewState | null = null;
+let message = "";
+let loading = false;
+let extraQueue: Word[] = [];
+let answerRequest: { input: AnswerInput; key: string } | null = null;
+let formReturn: Tab = "words";
+let renderGeneration = 0;
+function initial(data: AppState): views.ViewState {
+  return {
+    data,
+    tab: "practice",
+    direction: "mixed",
+    question: null,
+    result: null,
+    hint: false,
+    context: null,
+    contextIndex: 0,
+    contextError: "",
+    extra: false,
+    extraCount: 0,
+    search: "",
+    editing: null,
+    selectedDay: null,
+    given: "",
+    busy: false,
+  };
+}
+function errorText(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "Bir hata oluştu. Tekrar deneyebilirsin.";
+}
+function handleError(error: unknown) {
+  message = errorText(error);
+  if (error instanceof api.AuthExpiredError) {
+    view = null;
+    loading = false;
+    render();
+  } else {
+    const notice = root.querySelector<HTMLElement>("#notice");
+    if (notice) {
+      notice.textContent = message;
+      notice.hidden = false;
+    }
+  }
+}
+async function refresh() {
+  const data = await api.loadState();
+  if (view) view.data = data;
+  else view = initial(data);
+}
+function render() {
+  renderGeneration++;
+  if (!api.currentUser()) {
+    loginView();
+    return;
+  }
+  if (!view) {
+    root.innerHTML =
+      '<main class="login"><h1>Vocab</h1><p role="status">Çalışma bilgilerin yükleniyor…</p><p id="notice" class="error"></p></main>';
+    return;
+  }
+  const content =
+    view.tab === "practice"
+      ? views.practice(view)
+      : view.tab === "add"
+        ? views.wordForm(view.editing)
+        : view.tab === "words"
+          ? views.wordList(view.data.words, view.search)
+          : view.tab === "stats"
+            ? views.statsTable(view.data.dailyStats, view.selectedDay)
+            : views.guide();
+  root.innerHTML = `<main class="app">${views.header(view.data)}${views.tabs(view.tab)}<section class="panel"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
+  root
+    .querySelector<HTMLFormElement>("#answerForm")
+    ?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void checkAnswer();
+    });
+  root
+    .querySelector<HTMLInputElement>("#answer")
+    ?.addEventListener("input", (event) => {
+      if (view) view.given = (event.target as HTMLInputElement).value;
+    });
+  root
+    .querySelector<HTMLFormElement>("#wordForm")
+    ?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void saveWord(event.currentTarget as HTMLFormElement);
+    });
+  root
+    .querySelector<HTMLInputElement>("#search")
+    ?.addEventListener("input", (event) => {
+      if (!view) return;
+      const input = event.target as HTMLInputElement;
+      view.search = input.value;
+      const cursor = input.selectionStart;
+      render();
+      const next = root.querySelector<HTMLInputElement>("#search");
+      next?.focus();
+      next?.setSelectionRange(cursor, cursor);
+    });
+  root
+    .querySelector<HTMLSelectElement>("#direction")
+    ?.addEventListener("change", (event) => {
+      if (!view || view.busy) return;
+      view.direction = (event.target as HTMLSelectElement).value;
+      void next();
+    });
+  root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((button) =>
+    button.addEventListener("click", () => {
+      if (!view || view.busy) return;
+      view.tab = button.dataset.tab as Tab;
+      view.editing = null;
+      message = "";
+      render();
+    }),
+  );
+  root
+    .querySelectorAll<HTMLButtonElement>("[data-action]")
+    .forEach((button) =>
+      button.addEventListener("click", () => void action(button)),
+    );
+  root.querySelector<HTMLDialogElement>("#dayDialog")?.showModal();
+  if (view.tab === "practice")
+    root.querySelector<HTMLInputElement>("#answer")?.focus();
+  void renderImages(renderGeneration);
+}
+async function renderImages(generation: number) {
+  if (!view) return;
+  for (const element of root.querySelectorAll<HTMLImageElement>(
+    "[data-word-image]",
+  )) {
+    const word = view.data.words.find(
+      (item) => item.id === element.dataset.wordImage,
+    );
+    if (!word) continue;
+    try {
+      const url = await api.imageUrl(word);
+      if (generation === renderGeneration && element.isConnected)
+        element.src = url;
+    } catch (error) {
+      if (error instanceof api.AuthExpiredError) handleError(error);
+      else if (element.isConnected) {
+        element.hidden = true;
+        const label = document.createElement("small");
+        label.textContent = "Görsel yüklenemedi.";
+        element.after(label);
+      }
+    }
+  }
+}
+function resetQuestion() {
+  if (!view) return;
+  view.result = null;
+  view.given = "";
+  view.hint = false;
+  view.context = null;
+  view.contextError = "";
+  answerRequest = null;
+}
+async function next() {
+  if (!view || loading || view.busy) return;
+  loading = true;
+  try {
+    resetQuestion();
+    if (view.extra) {
+      if (!extraQueue.length)
+        extraQueue = shuffle(view.data.words.filter((word) => word.asked > 0));
+      const word = extraQueue.shift();
+      view.question = word
+        ? {
+            word,
+            direction:
+              view.direction === "mixed"
+                ? Math.random() < 0.5
+                  ? "en2tr"
+                  : "tr2en"
+                : (view.direction as "en2tr" | "tr2en"),
+            contextEligible: false,
+          }
+        : null;
+    } else {
+      const result = await api.nextQuestion(view.direction);
+      view.data.study = result.study;
+      view.question = result.question;
+      if (view.question) {
+        const saved = view.data.words.find(
+          (word) => word.id === view!.question!.word.id,
+        );
+        if (saved)
+          view.question.word = {
+            ...saved,
+            ...view.question.word,
+            image: saved.image,
+          };
+      }
+    }
+    message = "";
+    render();
+    if (view.question?.direction === "en2tr") speak(view.question.word.en);
+  } catch (error) {
+    handleError(error);
+  } finally {
+    loading = false;
+  }
+}
+function shuffle(words: Word[]) {
+  const list = [...words];
+  for (let index = list.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [list[index], list[other]] = [list[other]!, list[index]!];
+  }
+  return list;
+}
+async function checkAnswer() {
+  if (!view?.question || view.busy || loading) return;
+  if (view.result) {
+    await next();
+    return;
+  }
+  const given = view.given.trim();
+  if (!given) return;
+  const key = `${view.question.word.id}|${view.question.direction}|${given}|${view.hint}|${Boolean(view.context)}`;
+  if (!answerRequest || answerRequest.key !== key)
+    answerRequest = {
+      key,
+      input: {
+        requestId: crypto.randomUUID(),
+        wordId: view.question.word.id,
+        direction: view.question.direction,
+        given,
+        hint: view.hint,
+        context: Boolean(view.context),
+        contextIndex: view.contextIndex,
+      },
+    };
+  view.busy = true;
+  render();
+  try {
+    const result = await (view.extra
+      ? api.extraAnswer(answerRequest.input)
+      : api.answer(answerRequest.input));
+    if (!view) return;
+    view.result = result;
+    if (view.extra) view.extraCount++;
+    else await refresh();
+    speak(view.question!.word.en);
+    message = "";
+  } catch (error) {
+    handleError(error);
+  } finally {
+    if (view) {
+      view.busy = false;
+      render();
+    }
+  }
+}
+async function saveWord(form: HTMLFormElement) {
+  if (!view || view.busy) return;
+  const data = new FormData(form);
+  const image = data.get("image");
+  const status = form.querySelector<HTMLElement>("#formNotice")!;
+  if (image instanceof File && image.size > 5 * 1024 * 1024) {
+    status.textContent = "Resim en fazla 5 MB olabilir.";
+    return;
+  }
+  const submit = form.querySelector<HTMLButtonElement>(
+    "button[type=submit], .form-actions .primary",
+  )!;
+  view.busy = true;
+  submit.disabled = true;
+  try {
+    const saved = await api.saveWord({
+      id: view.editing?.id,
+      en: String(data.get("en")).trim(),
+      tr: String(data.get("tr")).trim(),
+      sentence: String(data.get("sentence")).trim(),
+    });
+    view.editing = saved;
+    if (image instanceof File && image.size > 0) {
+      try {
+        await api.uploadImage(saved.id, image);
+      } catch (error) {
+        status.textContent = `Kelime kaydedildi ancak resim yüklenemedi: ${errorText(error)}. Kaydet ile resmi tekrar deneyebilirsin.`;
+        return;
+      }
+    }
+    await refresh();
+    if (view.question?.word.id === saved.id)
+      view.question.word =
+        view.data.words.find((word) => word.id === saved.id) ?? saved;
+    view.editing = null;
+    view.tab = formReturn;
+    message = "Kelime kaydedildi.";
+    view.busy = false;
+    render();
+  } catch (error) {
+    if (error instanceof api.AuthExpiredError) handleError(error);
+    else status.textContent = errorText(error);
+  } finally {
+    if (view) view.busy = false;
+    if (submit.isConnected) submit.disabled = false;
+  }
+}
+async function aiSuggestion(button: HTMLButtonElement) {
+  const form = root.querySelector<HTMLFormElement>("#wordForm");
+  if (!form) return;
+  const status = form.querySelector<HTMLElement>("#formNotice")!;
+  const word = String(new FormData(form).get("en") ?? "").trim();
+  if (!word) {
+    status.textContent = "Önce İngilizce kelimeyi yaz.";
+    return;
+  }
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = "AI hazırlıyor…";
+  try {
+    const suggestion = await api.generateWord(word);
+    if (!form.isConnected) return;
+    (form.elements.namedItem("tr") as HTMLInputElement).value =
+      suggestion.meanings.join(" / ");
+    (form.elements.namedItem("sentence") as HTMLTextAreaElement).value =
+      suggestion.sentence;
+    status.textContent =
+      "AI önerisi eklendi. Kaydetmeden önce kontrol edebilirsin.";
+  } catch (error) {
+    if (error instanceof api.AuthExpiredError) handleError(error);
+    else if (status.isConnected) status.textContent = errorText(error);
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+async function action(button: HTMLButtonElement) {
+  if (!view || view.busy || loading) return;
+  const name = button.dataset.action;
+  const id = button.dataset.id;
+  try {
+    if (name === "logout") {
+      api.logout();
+      view = null;
+      message = "";
+      speechSynthesis.cancel();
+      render();
+      return;
+    }
+    if (name === "next") return await next();
+    if (name === "stats") {
+      view.tab = "stats";
+      render();
+      return;
+    }
+    if (name === "start-extra") {
+      const studied = view.data.words.filter((word) => word.asked > 0);
+      if (!studied.length) {
+        message = "Ek çalışma için önce kelime çalışmalısın.";
+        render();
+        return;
+      }
+      view.extra = true;
+      view.extraCount = 0;
+      extraQueue = shuffle(studied);
+      await next();
+      return;
+    }
+    if (name === "stop-extra") {
+      view.extra = false;
+      extraQueue = [];
+      await refresh();
+      await next();
+      return;
+    }
+    if (name === "hint" && view.question) {
+      view.hint = true;
+      render();
+      if (view.question.direction === "en2tr" && view.question.word.sentence)
+        speak(view.question.word.sentence);
+      return;
+    }
+    if (
+      name === "speak-word" &&
+      view.question &&
+      (view.question.direction === "en2tr" || view.result)
+    ) {
+      speak(view.question.word.en);
+      return;
+    }
+    if (
+      name === "speak-sentence" &&
+      view.question &&
+      (view.question.direction === "en2tr" || view.result)
+    ) {
+      speak(
+        view.context?.examples[view.contextIndex]?.sentence ||
+          view.question.word.sentence ||
+          "",
+      );
+      return;
+    }
+    if (
+      name === "context" &&
+      view.question &&
+      !view.result &&
+      !view.extra &&
+      view.question.direction === "en2tr"
+    ) {
+      button.disabled = true;
+      button.textContent = "Cümle hazırlanıyor…";
+      const questionId = view.question.word.id;
+      try {
+        const context = await api.generateContext(questionId);
+        if (view.question.word.id !== questionId) return;
+        view.context = context;
+        view.contextIndex = Math.floor(Math.random() * context.examples.length);
+        view.contextError = "";
+        const saved = view.data.words.find((word) => word.id === questionId);
+        if (saved) saved.contextPack = context;
+        render();
+        speak(context.examples[view.contextIndex]!.sentence);
+      } catch (error) {
+        if (error instanceof api.AuthExpiredError) handleError(error);
+        else {
+          view.contextError = `Cümle oluşturma başarısız: ${errorText(error)}`;
+          render();
+        }
+      }
+      return;
+    }
+    if (name === "ai-word") return await aiSuggestion(button);
+    if (name === "edit-current" && view.question) {
+      view.editing = view.question.word;
+      formReturn = "practice";
+      view.tab = "add";
+      render();
+      return;
+    }
+    if (name === "edit" && id) {
+      view.editing = view.data.words.find((word) => word.id === id) ?? null;
+      formReturn = "words";
+      view.tab = "add";
+      render();
+      return;
+    }
+    if (name === "cancel-edit") {
+      view.editing = null;
+      view.tab = formReturn;
+      render();
+      return;
+    }
+    if (
+      name === "delete" &&
+      id &&
+      confirm("Bu kelimeyi silmek istiyor musun?")
+    ) {
+      button.disabled = true;
+      await api.removeWord(id);
+      await refresh();
+      if (view.question?.word.id === id) view.question = null;
+      render();
+      return;
+    }
+    if (name === "learned" && id) {
+      const word = view.data.words.find((item) => item.id === id);
+      if (word) {
+        button.disabled = true;
+        await api.toggleLearned(id, !word.learned);
+        await refresh();
+        render();
+      }
+      return;
+    }
+    if (name === "clear-search") {
+      view.search = "";
+      render();
+      root.querySelector<HTMLInputElement>("#search")?.focus();
+      return;
+    }
+    if (name === "day-words") {
+      view.selectedDay =
+        view.data.dailyStats.find((day) => day.date === button.dataset.date) ??
+        null;
+      render();
+      return;
+    }
+    if (name === "close-day") {
+      view.selectedDay = null;
+      render();
+    }
+  } catch (error) {
+    button.disabled = false;
+    handleError(error);
+  }
+}
+function loginView() {
+  root.innerHTML = `<main class="login"><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm"><label>E-posta<input name="email" type="email" required autocomplete="username"></label><label>Şifre<input name="password" type="password" required autocomplete="current-password"></label><button class="primary">Giriş yap</button><p id="notice" class="error" role="status">${escape(message)}</p></form></main>`;
+  root
+    .querySelector<HTMLFormElement>("#loginForm")!
+    .addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (loading) return;
+      const form = event.currentTarget as HTMLFormElement;
+      const data = new FormData(form);
+      const button = form.querySelector("button")!;
+      loading = true;
+      button.disabled = true;
+      try {
+        await api.login(
+          String(data.get("email")),
+          String(data.get("password")),
+        );
+        await refresh();
+        message = "";
+        loading = false;
+        await next();
+      } catch (error) {
+        handleError(error);
+      } finally {
+        loading = false;
+        if (button.isConnected) button.disabled = false;
+      }
+    });
+}
+async function start() {
+  render();
+  if (!api.currentUser()) return;
+  try {
+    await refresh();
+    await next();
+  } catch (error) {
+    handleError(error);
+  }
+}
+void start();

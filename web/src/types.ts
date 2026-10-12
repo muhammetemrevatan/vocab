@@ -1,0 +1,84 @@
+export type Direction = "en2tr" | "tr2en";
+export type DirectionState = {
+  asked: number;
+  correct: number;
+  incorrect: number;
+  hintUsed: number;
+  wrongStreak: number;
+  recallAsked: number;
+  recallCorrect: number;
+  recallSupported: number;
+  lastAskedDate?: string;
+  nextReviewDate?: string;
+  reviewStage?: number;
+};
+export type ContextPack = {
+  version: number;
+  word: string;
+  examples: { sentence: string; meanings: string[] }[];
+};
+export type Word = {
+  id: string;
+  en: string;
+  tr: string;
+  sentence?: string;
+  image?: string;
+  asked: number;
+  correct: number;
+  incorrect: number;
+  hintUsed: number;
+  difficulty: number;
+  wrongStreak: number;
+  learned: boolean;
+  lastAskedDate?: string;
+  nextReviewDate?: string;
+  contextPack?: ContextPack;
+  directionReview?: { en2tr: DirectionState; tr2en: DirectionState };
+};
+export type Daily = {
+  date: string;
+  correct: number;
+  incorrect: number;
+  hints: number;
+  hintedCorrect: number;
+  contextAnswers: number;
+  contextCorrect: number;
+  oldReviews: number;
+  oldIds: string[];
+  newWords: { id: string; en: string; tr: string; learned: boolean }[];
+};
+export type Study = {
+  day: string;
+  newLimit: number;
+  total: number;
+  rate: number;
+  introduced: number;
+};
+export type Question = {
+  word: Word;
+  direction: Direction;
+  contextEligible: boolean;
+};
+export type AppState = {
+  words: Word[];
+  dailyStats: Daily[];
+  study: Study;
+  progress: { sequence: number };
+  tomorrow: {
+    day: string;
+    reviewCount: number;
+    newLimit: number;
+    rate: number;
+  };
+};
+export type AnswerInput = {
+  requestId: string;
+  wordId: string;
+  direction: Direction;
+  given: string;
+  hint: boolean;
+  context: boolean;
+  contextIndex: number;
+};
+export type AnswerResult = { correct: boolean; expected: string; word: Word };
+export type Tab = "practice" | "add" | "words" | "stats" | "guide";

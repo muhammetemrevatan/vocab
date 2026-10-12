@@ -1,0 +1,135 @@
+import type {
+  AnswerInput,
+  AnswerResult,
+  AppState,
+  ContextPack,
+  Question,
+  Word,
+} from "./types";
+const authKey = "vocab_auth";
+type AuthRecord = { token: string; record: { id: string; email: string } };
+export class AuthExpiredError extends Error {
+  constructor() {
+    super("Oturumun sona erdi. Yeniden giriş yap.");
+  }
+}
+function authData(): AuthRecord | null {
+  try {
+    return JSON.parse(
+      localStorage.getItem(authKey) ?? "null",
+    ) as AuthRecord | null;
+  } catch {
+    return null;
+  }
+}
+export const currentUser = () => authData()?.record ?? null;
+export async function login(email: string, password: string) {
+  const response = await fetch("/api/collections/users/auth-with-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identity: email, password }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const result = (await response.json()) as AuthRecord & { message?: string };
+  if (!response.ok)
+    throw new Error("Giriş yapılamadı. E-posta ve şifreni kontrol et.");
+  localStorage.setItem(authKey, JSON.stringify(result));
+}
+export function logout() {
+  localStorage.removeItem(authKey);
+  clearImages();
+}
+async function response(path: string, method = "GET", body?: unknown) {
+  const result = await fetch(`/api/wordbox${path}`, {
+    method,
+    headers:
+      body instanceof FormData
+        ? { Authorization: authData()?.token ?? "" }
+        : {
+            "Content-Type": "application/json",
+            Authorization: authData()?.token ?? "",
+          },
+    body:
+      body instanceof FormData
+        ? body
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
+    signal: AbortSignal.timeout(60000),
+  });
+  if (result.status === 401) {
+    logout();
+    throw new AuthExpiredError();
+  }
+  if (!result.ok) {
+    const value = (await result.json().catch(() => ({}))) as {
+      error?: string;
+      message?: string;
+    };
+    throw new Error(
+      value.error || value.message || `İstek başarısız (${result.status})`,
+    );
+  }
+  return result;
+}
+async function request<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  return (await (await response(path, method, body)).json()) as T;
+}
+const wordPath = (id: string) => `/words/${encodeURIComponent(id)}`;
+export const loadState = () => request<AppState>("/state");
+export const nextQuestion = (direction: string) =>
+  request<{ question: Question | null; study: AppState["study"] }>(
+    "/next",
+    "POST",
+    { direction },
+  );
+export const answer = (input: AnswerInput) =>
+  request<AnswerResult>("/answer", "POST", input);
+export const extraAnswer = (input: AnswerInput) =>
+  request<AnswerResult>("/extra/answer", "POST", input);
+export function saveWord(input: {
+  id?: string;
+  en: string;
+  tr: string;
+  sentence: string;
+}) {
+  const { id, ...body } = input;
+  return request<Word>(
+    id ? wordPath(id) : "/words",
+    id ? "PATCH" : "POST",
+    body,
+  );
+}
+export const removeWord = (id: string) => request(wordPath(id), "DELETE");
+export const toggleLearned = (id: string, learned: boolean) =>
+  request(`${wordPath(id)}/learned`, "POST", { learned });
+export const generateWord = (word: string) =>
+  request<{ meanings: string[]; sentence: string }>("/ai/word", "POST", {
+    word,
+  });
+export const generateContext = (id: string) =>
+  request<ContextPack>(`${wordPath(id)}/context`, "POST");
+export function uploadImage(id: string, file: File) {
+  const form = new FormData();
+  form.set("image", file);
+  return request<{ image: string }>(`${wordPath(id)}/image`, "POST", form);
+}
+const images = new Map<string, string>();
+export async function imageUrl(word: Word) {
+  if (!word.image) return "";
+  const key = `${word.id}/${word.image}`;
+  const cached = images.get(key);
+  if (cached) return cached;
+  const blob = await (await response(`${wordPath(word.id)}/image`)).blob();
+  const url = URL.createObjectURL(blob);
+  images.set(key, url);
+  return url;
+}
+function clearImages() {
+  for (const url of images.values()) URL.revokeObjectURL(url);
+  images.clear();
+}
