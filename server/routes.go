@@ -57,7 +57,17 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 }
 
 func decodeBody(request *http.Request, output any) error {
-	decoder := json.NewDecoder(io.LimitReader(request.Body, 12<<20))
+	// PocketBase rewinds the request body on EOF. Decode a bounded snapshot so
+	// checking for a second JSON value never reads the same payload twice.
+	const maxBodySize = 12 << 20
+	body, err := io.ReadAll(io.LimitReader(request.Body, maxBodySize+1))
+	if err != nil {
+		return err
+	}
+	if len(body) > maxBodySize {
+		return fmt.Errorf("istek gövdesi çok büyük")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(output); err != nil {
 		return err
