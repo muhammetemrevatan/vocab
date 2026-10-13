@@ -46,6 +46,8 @@ function handleError(error: unknown) {
     view = null;
     loading = false;
     render();
+  } else if (!view && api.currentUser()) {
+    render();
   } else {
     const notice = root.querySelector<HTMLElement>("#notice");
     if (notice) {
@@ -70,8 +72,11 @@ function render() {
     return;
   }
   if (!view) {
-    root.innerHTML =
-      '<main class="login"><h1>Vocab</h1><p role="status">Çalışma bilgilerin yükleniyor…</p><p id="notice" class="error"></p></main>';
+    root.innerHTML = `<main class="loading-shell"><section class="loading-card" aria-labelledby="loading-title"><div class="loading-brand"><img src="/favicon.svg" alt="" width="48" height="48"><span>Vocab</span></div><div class="loading-copy"><p class="loading-eyebrow">KELİME ÇALIŞMAN</p><h1 id="loading-title">${message ? "Bağlantı kurulamadı" : "Çalışmana hazırlanıyor"}</h1><p id="notice" role="status" class="${message ? "loading-error" : ""}">${message ? escape(message) : "Kelimelerin ve tekrar planın yükleniyor…"}</p></div>${message ? '<button type="button" class="primary-button loading-retry">Yeniden dene</button>' : '<div class="loading-track" role="progressbar" aria-label="Çalışma bilgileri yükleniyor"><span></span></div>'}</section></main>`;
+    root.querySelector<HTMLButtonElement>(".loading-retry")?.addEventListener("click", () => {
+      message = "";
+      void start();
+    });
     return;
   }
   const content =
