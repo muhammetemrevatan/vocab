@@ -150,19 +150,43 @@ function bindImagePicker(form: HTMLFormElement) {
   const input = form.elements.namedItem("image") as HTMLInputElement | null;
   const drop = form.querySelector<HTMLElement>(".upload-box");
   const notice = form.querySelector<HTMLElement>("#imageNotice");
-  if (!input || !drop || !notice) return;
+  const preview = form.querySelector<HTMLImageElement>(".upload-preview");
+  if (!input || !drop || !notice || !preview) return;
 
+  let previewUrl = "";
+  const clearPreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = "";
+    preview.removeAttribute("src");
+    drop.classList.remove("has-preview");
+  };
   const showFile = (file: File) => {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      clearPreview();
       notice.textContent = "JPG, PNG veya WebP görsel seç.";
       input.value = "";
       return false;
     }
     if (file.size > 5 * 1024 * 1024) {
+      clearPreview();
       notice.textContent = "Görsel en fazla 5 MB olabilir.";
       input.value = "";
       return false;
     }
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const url = URL.createObjectURL(file);
+    previewUrl = url;
+    preview.onload = () => {
+      URL.revokeObjectURL(url);
+      if (previewUrl === url) previewUrl = "";
+    };
+    preview.onerror = () => {
+      clearPreview();
+      notice.textContent = "Görselin önizlemesi açılamadı. Başka bir dosya seç.";
+    };
+    preview.src = url;
+    drop.classList.add("has-preview");
+    form.querySelector<HTMLImageElement>(".image-preview")?.remove();
     notice.textContent = file.name + " seçildi. Kaydettiğinde yüklenecek.";
     return true;
   };
