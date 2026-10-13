@@ -1,28 +1,28 @@
 # Vocab
 
-İngilizce kelimeleri aralıklı tekrarlarla çalışmak için kullanıcı hesabına bağlı web uygulaması. Kelimeler, görseller, iki çeviri yönünün ilerlemesi ve günlük istatistikler sunucudaki PocketBase veritabanında tutulur.
+An account-based web application for learning English vocabulary through spaced repetition. Words, images, progress in both translation directions, and daily statistics are stored in a PocketBase database on the server.
 
-## Teknolojiler
+## Technology stack
 
-- Ön yüz: TypeScript, HTML/CSS ve Vite.
-- Sunucu: Go 1.25 ve PocketBase 0.39.
-- Dağıtım: Docker Compose, Dokploy ve Cloudflare DNS.
-- İsteğe bağlı cümle desteği: sunucudan Gemini API.
+- Frontend: TypeScript, HTML/CSS, and Vite.
+- Backend: Go 1.25 and PocketBase 0.39.
+- Deployment: Docker Compose, Dokploy, and Cloudflare DNS.
+- Optional sentence support: server-side Gemini API integration.
 
-## Proje yapısı
+## Project structure
 
 ```text
-web/                 TypeScript arayüzü
-server/              API ve tekrar hesaplamaları
-server/migrations/   Koleksiyonlar ve erişim kuralları
-compose.yaml         Kalıcı veritabanı birimiyle dağıtım
-Dockerfile           Ön yüz ve sunucu derlemesi
-docs/deployment.md   Kurulum ve sunucu işletimi
+web/                 TypeScript frontend
+server/              API and review scheduling
+server/migrations/   Collections and access rules
+compose.yaml         Deployment with persistent database storage
+Dockerfile           Frontend and backend build
+docs/deployment.md   Deployment and server operations
 ```
 
-## Yerelde çalıştırma
+## Running locally
 
-Go 1.25 ve Node.js 22.12 veya daha yeni bir 22 sürümü gerekir.
+Requires Go 1.25 and Node.js 22.12 or a later release of Node.js 22.
 
 ```sh
 cd web
@@ -32,30 +32,32 @@ cd ../server
 go build -o vocab .
 ```
 
-Üretilen `web/dist` içeriğini sunucunun çalışma dizinindeki `pb_public` klasörüne kopyalayın. Sunucuyu aynı dizinden başlatın:
+Copy the contents of `web/dist` into a `pb_public` directory in the server's working directory. Start the server from that directory:
 
 ```sh
 ./vocab serve --http=127.0.0.1:8080
 ```
 
-Alternatif olarak Docker ile uygulamayı oluşturup başlatın:
+Alternatively, build and start the application with Docker:
 
 ```sh
 docker compose up --build -d
 ```
 
-Compose servisi dışarıya port açmaz; Dokploy ters vekili 8080 portuna yönlendirilir. Yerel tarayıcı kullanımı için ayrı bir geliştirme override dosyasında `127.0.0.1:8080:8080` port eşlemesi ekleyebilirsiniz.
+The Compose service does not publish a host port; Dokploy's reverse proxy routes traffic to port 8080. For local browser access, add a `127.0.0.1:8080:8080` port mapping in a separate development override file.
 
-## Hesaplar ve veriler
+## Accounts and data
 
-Hesaplar PocketBase yöneticisi tarafından açılır; herkese açık kayıt akışı yoktur. Her kullanıcı kendi kelimelerine, görsellerine ve çalışma verilerine erişir. Kullanıcı arayüzünde yedek içe/dışa aktarma bulunmaz. Otomatik kayıt sunucuda yapılır.
+Accounts are created by a PocketBase administrator; public registration is not available. Each user can access only their own words, images, and study data. There is no general-purpose backup import/export workflow in the user interface. Changes are saved automatically on the server.
 
-`pb_data` dizini kalıcı depolamadır. Gerçek kullanıcı verileri, API anahtarları, masaüstü yedekleri ve üçüncü taraf kelime listeleri kaynak depoya eklenmez.
+The `pb_data` directory provides persistent storage. Real user data, API keys, desktop backups, and third-party vocabulary lists are excluded from the source repository.
 
-## Kurulum
+## Deployment
 
-Dokploy, alan adı, ilk yönetici hesabı ve sunucu verilerinin korunması için [dağıtım belgesini](docs/deployment.md) izleyin. Gemini anahtarı yalnız sunucu ortam değişkeninde tutulur.
+Follow the [deployment guide](docs/deployment.md) to configure Dokploy, the domain, the initial administrator account, and protection of server data. The Gemini API key is stored only in a server environment variable.
 
-## Masaüstünden ilk taşıma
+## Initial migration from the desktop app
 
-Boş hesaptaki Kelimelerim sekmesinde masaüstü JSON dosyası seçilebilir. Kelimeler, iki yönün tekrar geçmişi, günlük istatistikler, örnek cümleler ve görseller tek işlemde taşınır. Eski kimlikler günlük kayıtların bağlantıları korunarak yeni sunucu kimliklerine eşlenir. Veriler yalnızca giriş yapan kullanıcıya yazılır. Dolu hesaplara aktarım reddedilir; aynı dosya yeniden gönderilirse önceki taşıma sonucu döner ve kayıtlar çoğalmaz. Bu adım sürekli bir yedek yönetimi akışı değildir. Dosya sınırı 32 MB, görsel sınırı 5 MB'dir.
+An empty account can select a desktop JSON file in the My Words (`Kelimelerim`) tab. Words, review history for both directions, daily statistics, example sentences, and images are migrated in a single transaction. Legacy IDs are mapped to new server IDs while preserving links in daily records. Data is written only to the signed-in user's account.
+
+Imports into nonempty accounts are rejected. Resubmitting the same file returns the previous migration result without duplicating records. This is a one-time migration feature, rather than an ongoing backup management workflow. The file size limit is 32 MB, and the individual image size limit is 5 MB.
