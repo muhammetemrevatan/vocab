@@ -108,6 +108,21 @@ test("practice retains answer, hint, context, direction, and extra-work controls
   assert.match(extra, /etkilemez/);
 });
 
+test("a wrong answer offers hint editing when no media is saved", () => {
+  const markup = views.practice(
+    practiceView({
+      question: {
+        word: { ...word, sentence: "", image: "" },
+        direction: "en2tr",
+        contextEligible: false,
+      },
+      result: { correct: false, expected: word.tr },
+    }),
+  );
+  assert.match(markup, /Bu kelime için henüz resim veya cümle eklenmedi/);
+  assert.match(markup, /data-action="edit-current"[^>]*>Resim veya cümle ekle/);
+});
+
 test("Turkish to English practice keeps the answer and its audio hidden", () => {
   const markup = views.practice(
     practiceView({
@@ -126,6 +141,9 @@ test("word form keeps save, AI suggestion, and image upload hooks", () => {
   assert.match(markup, /data-action="image-search"/);
   assert.match(markup, /type="file"/);
   assert.match(markup, /type="submit"/);
+  const hintForm = views.wordForm(word, true);
+  assert.match(hintForm, /İpucu ekle/);
+  assert.match(hintForm, /Kaydettikten sonra soruya döneceksin/);
 });
 
 test("word list retains migration, search, review details, and row actions", () => {
@@ -153,8 +171,10 @@ test("statistics keep real daily values and the selected-day word dialog", () =>
 });
 
 test("guide keeps the repeat schedule, learning score, and extra-work rules", () => {
-  const markup = views.guide();
+  const markup = views.guide(data);
   assert.match(markup, /14 ve 30 güne/);
   assert.match(markup, /%70/);
+  assert.match(markup, /75% öğrenme puanı/);
+  assert.match(markup, /günlük ilk kalıcılık denemesi/);
   assert.match(markup, /Ek çalışma/);
 });

@@ -10,6 +10,7 @@ let loading = false;
 let extraQueue: Word[] = [];
 let answerRequest: { input: AnswerInput; key: string } | null = null;
 let formReturn: Tab = "words";
+let hintEditWordId: string | null = null;
 let renderGeneration = 0;
 let darkMode = false;
 try {
@@ -83,12 +84,12 @@ function render() {
     view.tab === "practice"
       ? views.practice(view)
       : view.tab === "add"
-        ? views.wordForm(view.editing)
+        ? views.wordForm(view.editing, hintEditWordId === view.editing?.id)
         : view.tab === "words"
           ? views.wordList(view.data.words, view.search)
           : view.tab === "stats"
             ? `${views.statsOverview(view.data)}<section class="content-card">${views.statsTable(view.data.dailyStats, view.selectedDay)}</section>`
-            : views.guide();
+            : views.guide(view.data);
   root.innerHTML = `<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
     .querySelector<HTMLInputElement>("#desktopBackup")
@@ -137,6 +138,7 @@ function render() {
       if (!view || view.busy) return;
       view.tab = button.dataset.tab as Tab;
       view.editing = null;
+      hintEditWordId = null;
       message = "";
       render();
     }),
@@ -257,6 +259,7 @@ function resetQuestion() {
   view.result = null;
   view.given = "";
   view.hint = false;
+  hintEditWordId = null;
   view.context = null;
   view.contextError = "";
   answerRequest = null;
@@ -363,6 +366,15 @@ async function saveWord(form: HTMLFormElement) {
   const data = new FormData(form);
   const image = data.get("image");
   const status = form.querySelector<HTMLElement>("#formNotice")!;
+  if (
+    hintEditWordId === view.editing?.id &&
+    !String(data.get("sentence")).trim() &&
+    !view.editing?.image &&
+    !(image instanceof File && image.size > 0)
+  ) {
+    status.textContent = "İpucu için resim veya İngilizce cümle ekle.";
+    return;
+  }
   if (image instanceof File && image.size > 5 * 1024 * 1024) {
     status.textContent = "Resim en fazla 5 MB olabilir.";
     return;
@@ -389,14 +401,19 @@ async function saveWord(form: HTMLFormElement) {
       }
     }
     await refresh();
-    if (view.question?.word.id === saved.id)
-      view.question.word =
-        view.data.words.find((word) => word.id === saved.id) ?? saved;
+    const updated = view.data.words.find((word) => word.id === saved.id) ?? saved;
+    if (view.question?.word.id === saved.id) view.question.word = updated;
+    const revealHint =
+      hintEditWordId === saved.id && Boolean(updated.sentence || updated.image);
+    if (revealHint) view.hint = true;
+    hintEditWordId = null;
     view.editing = null;
     view.tab = formReturn;
     message = "Kelime kaydedildi.";
     view.busy = false;
     render();
+    if (revealHint && view.question?.direction === "en2tr" && updated.sentence)
+      speak(updated.sentence);
   } catch (error) {
     if (error instanceof api.AuthExpiredError) handleError(error);
     else status.textContent = errorText(error);
@@ -482,10 +499,19 @@ async function action(button: HTMLButtonElement) {
       return;
     }
     if (name === "hint" && view.question) {
+      const word = view.question.word;
+      if (!word.image && !word.sentence && !view.context) {
+        hintEditWordId = word.id;
+        view.editing = word;
+        formReturn = "practice";
+        view.tab = "add";
+        render();
+        return;
+      }
       view.hint = true;
       render();
-      if (view.question.direction === "en2tr" && view.question.word.sentence)
-        speak(view.question.word.sentence);
+      if (view.question.direction === "en2tr" && word.sentence)
+        speak(word.sentence);
       return;
     }
     if (
@@ -555,6 +581,7 @@ async function action(button: HTMLButtonElement) {
       return;
     }
     if (name === "edit-current" && view.question) {
+      hintEditWordId = null;
       view.editing = view.question.word;
       formReturn = "practice";
       view.tab = "add";
@@ -562,6 +589,7 @@ async function action(button: HTMLButtonElement) {
       return;
     }
     if (name === "edit" && id) {
+      hintEditWordId = null;
       view.editing = view.data.words.find((word) => word.id === id) ?? null;
       formReturn = "words";
       view.tab = "add";
@@ -569,6 +597,7 @@ async function action(button: HTMLButtonElement) {
       return;
     }
     if (name === "cancel-edit") {
+      hintEditWordId = null;
       view.editing = null;
       view.tab = formReturn;
       render();
