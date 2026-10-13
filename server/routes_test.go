@@ -163,6 +163,25 @@ func TestRoutesOwnerIsolationAndDuplicateWords(t *testing.T) {
 	requireStatus(t, direct, http.StatusForbidden)
 }
 
+func TestAIRoutesNeedConfiguredKey(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "")
+	f := newRouteFixture(t)
+	word := f.add(t, f.ownerToken, "miss", "özlemek")
+	for _, route := range []struct {
+		path string
+		body any
+	}{
+		{"/api/wordbox/ai/word", map[string]string{"word": "miss"}},
+		{"/api/wordbox/words/" + word.ID + "/context", nil},
+	} {
+		response := f.request(t, "POST", route.path, f.ownerToken, route.body)
+		requireStatus(t, response, http.StatusServiceUnavailable)
+		if got := decodeRoute[map[string]string](t, response); got["error"] != "AI özelliği için sunucuda Gemini API anahtarı ayarlanmamış." {
+			t.Fatalf("Unexpected AI configuration error: %v", got)
+		}
+	}
+}
+
 func TestRoutesAnswerIdempotencyAndPersistence(t *testing.T) {
 	f := newRouteFixture(t)
 	word := f.add(t, f.ownerToken, "miss", "özlemek / kaçırmak")

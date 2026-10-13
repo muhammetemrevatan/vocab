@@ -44,9 +44,10 @@ async function response(path: string, method = "GET", body?: unknown) {
     method,
     headers:
       body instanceof FormData
-        ? { Authorization: authData()?.token ?? "" }
+        ? { Authorization: authData()?.token ?? "", Accept: "application/json" }
         : {
             "Content-Type": "application/json",
+            Accept: "application/json",
             Authorization: authData()?.token ?? "",
           },
     body:

@@ -643,9 +643,9 @@ textarea:focus-visible {
   width: max-content;
   color: var(--text);
   text-decoration: none;
-  font-size: 25px;
-  font-weight: 800;
-  letter-spacing: -0.045em;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .brand-mark {
   width: 42px;
@@ -745,9 +745,9 @@ textarea:focus-visible {
 }
 .remaining-number {
   margin: 14px 0 8px;
-  font-size: clamp(76px, 7vw, 106px);
-  font-weight: 850;
-  letter-spacing: -0.1em;
+  font-size: clamp(54px, 5vw, 76px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
   line-height: 1;
 }
 .remaining-caption {
@@ -780,9 +780,9 @@ textarea:focus-visible {
 }
 .stat-row strong {
   color: var(--text);
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
 }
 .streak-head {
   display: flex;
@@ -798,9 +798,9 @@ textarea:focus-visible {
 }
 .streak-count {
   color: var(--accent);
-  font-size: 27px;
-  font-weight: 800;
-  letter-spacing: -0.06em;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   white-space: nowrap;
 }
 .streak-days {
@@ -852,7 +852,7 @@ textarea:focus-visible {
   color: var(--text);
   padding: 0 20px;
   cursor: pointer;
-  font-weight: 650;
+  font-weight: 600;
   transition:
     border-color 0.15s,
     background 0.15s,
@@ -889,22 +889,28 @@ textarea:focus-visible {
   margin: 0;
   color: var(--faint);
   font-size: 14px;
-  font-weight: 750;
+  font-weight: 600;
   letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 .word-display {
-  min-height: 260px;
+  min-height: 220px;
   display: grid;
   place-items: center;
   margin: 8px 0 15px;
   color: var(--text);
-  font-size: clamp(68px, 9.5vw, 148px);
-  font-weight: 850;
-  letter-spacing: -0.09em;
-  line-height: 0.96;
+  font-size: clamp(42px, 6vw, 88px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
   overflow-wrap: anywhere;
   text-align: center;
+}
+.word-display.context-prompt {
+  font-size: clamp(25px, 4vw, 38px);
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.4;
 }
 .answer-area {
   margin-top: auto;
@@ -988,8 +994,8 @@ textarea:focus-visible {
 .page-heading {
   margin: 0 0 8px;
   font-size: clamp(30px, 4vw, 42px);
-  font-weight: 800;
-  letter-spacing: -0.06em;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 .page-subtitle {
   margin: 0;
@@ -1176,7 +1182,7 @@ td small {
   font-size: 12px;
 }
 .word-cell {
-  font-weight: 750;
+  font-weight: 650;
 }
 .word-badge {
   display: inline-flex;
@@ -1399,7 +1405,7 @@ td small {
     grid-column: 1;
     grid-row: 2/4;
     margin: 0;
-    font-size: 67px;
+    font-size: 54px;
   }
   .remaining-caption {
     grid-column: 2;
@@ -1450,7 +1456,7 @@ td small {
   .word-display {
     min-height: 210px;
     margin: 7px 0 16px;
-    font-size: clamp(58px, 15vw, 104px);
+    font-size: clamp(40px, 10vw, 64px);
   }
   .answer-label {
     margin-bottom: 15px;
@@ -1677,8 +1683,8 @@ td small {
 .page-heading {
   margin: 0 0 8px;
   font-size: clamp(30px, 4vw, 42px);
-  font-weight: 800;
-  letter-spacing: -0.06em;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 .page-subtitle {
   margin: 0;
@@ -1782,6 +1788,30 @@ td small {
 .upload-box small {
   color: var(--faint);
   line-height: 1.5;
+}
+.upload-box.is-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.upload-hint {
+  margin: -12px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.image-search-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.image-search-row small {
+  color: var(--faint);
+  line-height: 1.5;
+}
+.image-search-button {
+  min-height: 44px;
+  font-size: 14px;
 }
 .upload-icon {
   width: 48px;
@@ -1902,7 +1932,7 @@ td small {
   font-size: 12px;
 }
 .word-cell {
-  font-weight: 750;
+  font-weight: 650;
 }
 .word-badge {
   display: inline-flex;
@@ -2357,7 +2387,7 @@ button:disabled {
     grid-column: 1;
     grid-row: 2/4;
     margin: 0;
-    font-size: 67px;
+    font-size: 54px;
   }
   .remaining-caption {
     grid-column: 2;
@@ -2408,7 +2438,7 @@ button:disabled {
   .word-display {
     min-height: 210px;
     margin: 7px 0 16px;
-    font-size: clamp(58px, 15vw, 104px);
+    font-size: clamp(40px, 10vw, 64px);
   }
   .answer-label {
     margin-bottom: 15px;

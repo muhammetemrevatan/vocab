@@ -123,6 +123,7 @@ test("word form keeps save, AI suggestion, and image upload hooks", () => {
   const markup = views.wordForm(null);
   assert.match(markup, /id="wordForm"/);
   assert.match(markup, /data-action="ai-word"/);
+  assert.match(markup, /data-action="image-search"/);
   assert.match(markup, /type="file"/);
   assert.match(markup, /type="submit"/);
 });

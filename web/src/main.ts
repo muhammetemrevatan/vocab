@@ -102,12 +102,12 @@ function render() {
     ?.addEventListener("input", (event) => {
       if (view) view.given = (event.target as HTMLInputElement).value;
     });
-  root
-    .querySelector<HTMLFormElement>("#wordForm")
-    ?.addEventListener("submit", (event) => {
-      event.preventDefault();
-      void saveWord(event.currentTarget as HTMLFormElement);
-    });
+  const wordForm = root.querySelector<HTMLFormElement>("#wordForm");
+  wordForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void saveWord(event.currentTarget as HTMLFormElement);
+  });
+  if (wordForm) bindImagePicker(wordForm);
   root
     .querySelector<HTMLInputElement>("#search")
     ?.addEventListener("input", (event) => {
@@ -146,6 +146,59 @@ function render() {
     root.querySelector<HTMLInputElement>("#answer")?.focus();
   void renderImages(renderGeneration);
 }
+function bindImagePicker(form: HTMLFormElement) {
+  const input = form.elements.namedItem("image") as HTMLInputElement | null;
+  const drop = form.querySelector<HTMLElement>(".upload-box");
+  const notice = form.querySelector<HTMLElement>("#imageNotice");
+  if (!input || !drop || !notice) return;
+
+  const showFile = (file: File) => {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      notice.textContent = "JPG, PNG veya WebP görsel seç.";
+      input.value = "";
+      return false;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      notice.textContent = "Görsel en fazla 5 MB olabilir.";
+      input.value = "";
+      return false;
+    }
+    notice.textContent = file.name + " seçildi. Kaydettiğinde yüklenecek.";
+    return true;
+  };
+  const useFile = (file: File) => {
+    if (!showFile(file)) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+  };
+
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    if (file) showFile(file);
+  });
+  drop.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    drop.classList.add("is-over");
+  });
+  drop.addEventListener("dragleave", () => drop.classList.remove("is-over"));
+  drop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    drop.classList.remove("is-over");
+    const file = event.dataTransfer?.files?.[0];
+    if (file) useFile(file);
+    else notice.textContent = "Görseli kopyala veya indirip yükle.";
+  });
+  form.addEventListener("paste", (event) => {
+    const file = Array.from(event.clipboardData?.files ?? []).find((item) =>
+      item.type.startsWith("image/"),
+    );
+    if (!file) return;
+    event.preventDefault();
+    useFile(file);
+  });
+}
+
 async function renderImages(generation: number) {
   if (!view) return;
   for (const element of root.querySelectorAll<HTMLImageElement>(
@@ -456,6 +509,22 @@ async function action(button: HTMLButtonElement) {
       return;
     }
     if (name === "ai-word") return await aiSuggestion(button);
+    if (name === "image-search") {
+      const form = root.querySelector<HTMLFormElement>("#wordForm");
+      const word = (
+        form?.elements.namedItem("en") as HTMLInputElement | null
+      )?.value.trim();
+      if (!word) {
+        const notice = form?.querySelector<HTMLElement>("#formNotice");
+        if (notice) notice.textContent = "Önce İngilizce kelimeyi yaz.";
+        return;
+      }
+      const search = new URL("https://www.google.com/search");
+      search.searchParams.set("tbm", "isch");
+      search.searchParams.set("q", word);
+      window.open(search.toString(), "_blank", "noopener,noreferrer");
+      return;
+    }
     if (name === "edit-current" && view.question) {
       view.editing = view.question.word;
       formReturn = "practice";

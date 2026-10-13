@@ -587,12 +587,15 @@ func aiWordRoute(event *core.RequestEvent) error {
 	if input.Word == "" || len(input.Word) > 100 {
 		return bad(event, "İngilizce kelime alanı geçersiz.")
 	}
+	if strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) == "" {
+		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI özelliği için sunucuda Gemini API anahtarı ayarlanmamış."})
+	}
 	if !allowAIGeneration(currentUser(event)) {
 		return event.JSON(http.StatusTooManyRequests, map[string]string{"error": "Çok sık AI isteği gönderdin. Bir dakika sonra tekrar dene."})
 	}
 	result, err := askGemini(event, "Bu İngilizce kelime için Türkçe karşılıkları ve A1-A2 seviyesinde tek kısa İngilizce örnek cümle üret. Kelime cümlede doğal biçimde geçsin. Yalnızca JSON döndür: {\"meanings\":[\"...\"],\"sentence\":\"...\"}. Kelime: "+input.Word)
 	if err != nil {
-		return event.JSON(http.StatusBadGateway, map[string]string{"error": "AI önerisi alınamadı: " + err.Error()})
+		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI önerisi alınamadı: " + err.Error()})
 	}
 	var suggestion aiSuggestion
 	if err := json.Unmarshal([]byte(result), &suggestion); err != nil || len(suggestion.Meanings) == 0 || suggestion.Sentence == "" {
@@ -666,6 +669,9 @@ func contextRoute(event *core.RequestEvent) error {
 		return event.JSON(http.StatusOK, word.ContextPack)
 	}
 	prompt := "İngilizce kelime için iki farklı kısa A1-A2 İngilizce cümle yaz. Present simple veya present continuous kullan. Her cümlede hedef kelimeyi aynen kullan. Her cümle hedef kelimenin Türkçe anlamlarından yalnızca birini ölçsün; o cümlede uygun Türkçe karşılığı meanings alanında verilsin. Yalnızca JSON: {\"examples\":[{\"sentence\":\"...\",\"meanings\":[\"...\"]},{\"sentence\":\"...\",\"meanings\":[\"...\"]}]}. Kelime: " + word.En + ". Türkçe anlamları: " + word.Tr
+	if strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) == "" {
+		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI özelliği için sunucuda Gemini API anahtarı ayarlanmamış."})
+	}
 	if !allowAIGeneration(currentUser(event)) {
 		return event.JSON(http.StatusTooManyRequests, map[string]string{"error": "Çok sık AI isteği gönderdin. Bir dakika sonra tekrar dene."})
 	}
