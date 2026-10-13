@@ -11,6 +11,10 @@ let extraQueue: Word[] = [];
 let answerRequest: { input: AnswerInput; key: string } | null = null;
 let formReturn: Tab = "words";
 let renderGeneration = 0;
+let darkMode = false;
+try {
+  darkMode = localStorage.getItem("vocab-theme") === "dark";
+} catch {}
 function initial(data: AppState): views.ViewState {
   return {
     data,
@@ -57,6 +61,10 @@ async function refresh() {
 }
 function render() {
   renderGeneration++;
+  document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+  document
+    .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    ?.setAttribute("content", darkMode ? "#12141a" : "#f2f3f7");
   if (!api.currentUser()) {
     loginView();
     return;
@@ -74,9 +82,9 @@ function render() {
         : view.tab === "words"
           ? views.wordList(view.data.words, view.search)
           : view.tab === "stats"
-            ? views.statsTable(view.data.dailyStats, view.selectedDay)
+            ? `${views.statsOverview(view.data)}<section class="content-card">${views.statsTable(view.data.dailyStats, view.selectedDay)}</section>`
             : views.guide();
-  root.innerHTML = `<main class="app">${views.header(view.data)}${views.tabs(view.tab)}<section class="panel"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
+  root.innerHTML = `<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
     .querySelector<HTMLInputElement>("#desktopBackup")
     ?.addEventListener("change", (event) => {
@@ -357,6 +365,14 @@ async function action(button: HTMLButtonElement) {
       render();
       return;
     }
+    if (name === "toggle-theme") {
+      darkMode = !darkMode;
+      try {
+        localStorage.setItem("vocab-theme", darkMode ? "dark" : "light");
+      } catch {}
+      render();
+      return;
+    }
     if (name === "next") return await next();
     if (name === "stats") {
       view.tab = "stats";
@@ -527,7 +543,16 @@ async function importDesktopFile(file: File) {
   }
 }
 function loginView() {
-  root.innerHTML = `<main class="login"><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm"><label>E-posta<input name="email" type="email" required autocomplete="username"></label><label>Şifre<input name="password" type="password" required autocomplete="current-password"></label><button class="primary">Giriş yap</button><p id="notice" class="error" role="status">${escape(message)}</p></form></main>`;
+  root.innerHTML = `<main class="login-shell"><button type="button" class="icon-button login-theme" data-action="toggle-theme" aria-label="Temayı değiştir">${darkMode ? "☼" : "☾"}</button><section class="login"><div class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm"><label>E-posta<input name="email" type="email" required autocomplete="username"></label><label>Şifre<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Giriş yap</button><p id="notice" class="error" role="status">${escape(message)}</p></form></section></main>`;
+  root
+    .querySelector<HTMLButtonElement>("[data-action='toggle-theme']")
+    ?.addEventListener("click", () => {
+      darkMode = !darkMode;
+      try {
+        localStorage.setItem("vocab-theme", darkMode ? "dark" : "light");
+      } catch {}
+      render();
+    });
   root
     .querySelector<HTMLFormElement>("#loginForm")!
     .addEventListener("submit", async (event) => {
