@@ -19,15 +19,19 @@ const word = {
     en2tr: {
       asked: 2,
       correct: 1,
+      incorrect: 1,
       recallAsked: 1,
       recallCorrect: 0,
+      recallSupported: 0,
       nextReviewDate: "2026-10-14",
     },
     tr2en: {
       asked: 2,
       correct: 1,
+      incorrect: 1,
       recallAsked: 1,
       recallCorrect: 1,
+      recallSupported: 0,
       nextReviewDate: "2026-10-15",
     },
   },
@@ -168,6 +172,28 @@ test("statistics keep real daily values and the selected-day word dialog", () =>
   assert.match(markup, /data-action="day-words"/);
   assert.match(markup, /id="dayDialog"/);
   assert.match(markup, /miss/);
+});
+
+test("statistics aggregate both directions from recorded direction histories", () => {
+  const markup = views.statsOverview({
+    ...data,
+    words: [
+      word,
+      {
+        ...word,
+        id: "word-2",
+        directionReview: {
+          en2tr: { asked: 3, correct: 2, incorrect: 1, recallAsked: 2, recallCorrect: 1, recallSupported: 1 },
+          tr2en: { asked: 1, correct: 0, incorrect: 1, recallAsked: 1, recallCorrect: 0, recallSupported: 0 },
+        },
+      },
+      { ...word, id: "legacy-word", directionReview: undefined },
+    ],
+  });
+  assert.match(markup, /İngilizce → Türkçe<\/th><td>5<\/td><td>3 \/ 2<\/td><td>60%<\/td><td>3<\/td><td>1 \/ 1 \/ 1/);
+  assert.match(markup, /Türkçe → İngilizce<\/th><td>3<\/td><td>1 \/ 2<\/td><td>33%<\/td><td>2<\/td><td>1 \/ 0 \/ 1/);
+  assert.match(markup, /75%/);
+  assert.match(markup, /yönü bilinmeyen eski masaüstü cevapları/);
 });
 
 test("guide keeps the repeat schedule, learning score, and extra-work rules", () => {

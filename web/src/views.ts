@@ -184,6 +184,31 @@ export function wordList(words: Word[], search: string) {
       .join("") || '<tr><td colspan="6">Kelime bulunamadı.</td></tr>'
   }</tbody></table></div></section>`;
 }
+function directionSummary(words: Word[]) {
+  const rows = ([
+    ["en2tr", "İngilizce → Türkçe"],
+    ["tr2en", "Türkçe → İngilizce"],
+  ] as const).map(([key, label]) => {
+    const totals = words.reduce(
+      (sum, word) => {
+        const review = word.directionReview?.[key];
+        if (!review) return sum;
+        sum.asked += review.asked;
+        sum.correct += review.correct;
+        sum.incorrect += review.incorrect;
+        sum.recallAsked += review.recallAsked;
+        sum.recallCorrect += review.recallCorrect;
+        sum.recallSupported += review.recallSupported;
+        return sum;
+      },
+      { asked: 0, correct: 0, incorrect: 0, recallAsked: 0, recallCorrect: 0, recallSupported: 0 },
+    );
+    const recallWrong = totals.recallAsked - totals.recallCorrect - totals.recallSupported;
+    return `<tr><th scope="row">${label}</th><td>${totals.asked.toLocaleString("tr-TR")}</td><td>${totals.correct.toLocaleString("tr-TR")} / ${totals.incorrect.toLocaleString("tr-TR")}</td><td>${percent(totals.correct, totals.asked)}</td><td>${totals.recallAsked.toLocaleString("tr-TR")}</td><td>${totals.recallCorrect.toLocaleString("tr-TR")} / ${totals.recallSupported.toLocaleString("tr-TR")} / ${recallWrong.toLocaleString("tr-TR")}</td></tr>`;
+  });
+  return `<section class="content-card direction-summary"><h2>Çeviri yönlerine göre toplam</h2><p>Genel başarı, her yöndeki tüm normal çalışma cevaplarını içerir. İlk tekrar, kelime ilk öğrenildikten sonraki günlerde o yönde verilen günlük ilk cevaptır.</p><div class="table-wrap"><table><thead><tr><th>Yön</th><th>Toplam cevap</th><th>Doğru / Yanlış</th><th>Genel başarı</th><th>İlk tekrar</th><th>Desteksiz / Destekli / Yanlış</th></tr></thead><tbody>${rows.join("")}</tbody></table></div><p class="direction-summary-note">Ek çalışma ve yönü bilinmeyen eski masaüstü cevapları bu yön toplamlarına dahil değildir. Bu sayılar tüm kayıtlı geçmişi kapsar; üstteki üç günlük öğrenme puanı ayrı hesaplanır.</p></section>`;
+}
+
 export function statsOverview(data: AppState) {
   const answers = data.dailyStats.reduce(
     (sum, day) => sum + day.correct + day.incorrect,
@@ -195,7 +220,7 @@ export function statsOverview(data: AppState) {
         Math.round((data.study.introduced / data.study.newLimit) * 100),
       )
     : 0;
-  return `<header class="page-intro"><h1 class="page-heading">İstatistik</h1><p class="page-subtitle">Günlük çalışma ve kalıcı öğrenme ilerlemen.</p></header><section class="stat-summary"><article class="summary-tile"><span>Son 3 gün öğrenme</span><strong class="accent">${Math.round(data.study.rate * 100)}%</strong></article><article class="summary-tile"><span>Toplam çalışma günü</span><strong>${data.dailyStats.length}</strong></article><article class="summary-tile"><span>Toplam cevap</span><strong>${answers.toLocaleString("tr-TR")}</strong></article><article class="summary-tile"><span>Bugünkü yeni kelime sınırı</span><strong>${data.study.introduced} / ${data.study.newLimit}</strong><div class="progress-track"><span style="width:${goal}%"></span></div></article></section>`;
+  return `<header class="page-intro"><h1 class="page-heading">İstatistik</h1><p class="page-subtitle">Günlük çalışma ve kalıcı öğrenme ilerlemen.</p></header><section class="stat-summary"><article class="summary-tile"><span>Son 3 gün öğrenme</span><strong class="accent">${Math.round(data.study.rate * 100)}%</strong></article><article class="summary-tile"><span>Toplam çalışma günü</span><strong>${data.dailyStats.length}</strong></article><article class="summary-tile"><span>Toplam cevap</span><strong>${answers.toLocaleString("tr-TR")}</strong></article><article class="summary-tile"><span>Bugünkü yeni kelime sınırı</span><strong>${data.study.introduced} / ${data.study.newLimit}</strong><div class="progress-track"><span style="width:${goal}%"></span></div></article></section>${directionSummary(data.words)}`;
 }
 export function statsTable(days: Daily[], selectedDay: Daily | null) {
   return `<h2>Günlük çalışma</h2><p>Yeni: bugün ilk kez çalışılan kelimeler. Öğrenilen: yeni kelimelerden en az bir kez ipucusuz doğru bilinenler. Kalıcı öğrenme için tekrarlar devam eder.</p><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Yeni</th><th>Öğrenilen</th><th>Eski tekrar</th><th>Doğru / Yanlış</th><th>Başarı</th><th>İpucu</th><th></th></tr></thead><tbody>${days.map((day) => `<tr><td>${date(day.date)}</td><td>${(day.newWords ?? []).length}</td><td>${(day.newWords ?? []).filter((word) => word.learned).length}</td><td>${day.oldReviews}<small class="detail">${(day.oldIds ?? []).length} farklı kelime</small></td><td>${day.correct} / ${day.incorrect}</td><td>${percent(day.correct, day.correct + day.incorrect)}</td><td>${day.hints}</td><td>${button("day-words", "Kelimeler", "secondary compact", `data-date="${escape(day.date)}"`)}</td></tr>`).join("") || '<tr><td colspan="8">Henüz çalışma kaydı yok.</td></tr>'}</tbody></table></div><p>Genel başarı tüm cevapları içerir. Üç günlük öğrenme puanı, her yönün günlük ilk denemesini esas alır. Ek çalışma kayıtları değiştirmez.</p>${selectedDay ? `<dialog id="dayDialog"><div class="dialog-head"><h2>${date(selectedDay.date)} · Yeni kelimeler</h2>${button("close-day", "×", "dialog-close", 'aria-label="Kapat"')}</div><ul>${(selectedDay.newWords ?? []).map((word) => `<li><b>${escape(word.en)}</b> — ${escape(word.tr)} ${word.learned ? "✓" : ""}</li>`).join("") || "<li>Bu gün yeni kelime çalışılmadı.</li>"}</ul></dialog>` : ""}`;
@@ -239,7 +264,7 @@ export function guide(data?: AppState) {
     },
     {
       title: "9. İstatistikler, özet ve Öğrenildi yıldızı",
-      body: `<p>İstatistik tablosu her günün yeni kelime, eski tekrar cevabı, doğru, yanlış, başarı ve ipucu sayılarını gösterir. Eski tekrar, cevap sayısıdır; farklı kelime sayısı ayrıca yazılır. Günlük “öğrenilen”, o gün yeni gelenlerden en az bir kez desteksiz doğru bildiklerindir; kalıcı öğrenme garantisi değildir.</p><p>Kelimelerim'deki yıldızla bir kelimeyi Öğrenildi olarak işaretlersen iki yönü 14 gün sonrasına planlanır; işareti kaldırırsan bugüne alınır. Çalışma sonunda bugünün sonuçları ve yarının tahmini tekrar/yeni kelime sayısı gösterilir. Tahmin gelecekteki cevaplarına göre değişebilir.</p>`,
+      body: `<p>İstatistik ekranı İngilizce → Türkçe ve Türkçe → İngilizce yönleri için tüm kayıtlı cevapların doğru/yanlış toplamını, genel başarısını ve ilk tekrar sonuçlarını ayrı gösterir. Yönü bilinmeyen eski masaüstü cevapları bu yön toplamına girmez. Günlük tablo her günün yeni kelime, eski tekrar cevabı, doğru, yanlış, başarı ve ipucu sayılarını gösterir. Eski tekrar, cevap sayısıdır; farklı kelime sayısı ayrıca yazılır. Günlük “öğrenilen”, o gün yeni gelenlerden en az bir kez desteksiz doğru bildiklerindir; kalıcı öğrenme garantisi değildir.</p><p>Kelimelerim'deki yıldızla bir kelimeyi Öğrenildi olarak işaretlersen iki yönü 14 gün sonrasına planlanır; işareti kaldırırsan bugüne alınır. Çalışma sonunda bugünün sonuçları ve yarının tahmini tekrar/yeni kelime sayısı gösterilir. Tahmin gelecekteki cevaplarına göre değişebilir.</p>`,
     },
     {
       title: "10. Kelimeler, AI ve hesabın",
