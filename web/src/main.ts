@@ -74,10 +74,12 @@ function render() {
   }
   if (!view) {
     root.innerHTML = `<main class="loading-shell"><section class="loading-card" aria-labelledby="loading-title"><div class="loading-brand"><img src="/favicon.svg" alt="" width="48" height="48"><span>Vocab</span></div><div class="loading-copy"><p class="loading-eyebrow">KELİME ÇALIŞMAN</p><h1 id="loading-title">${message ? "Bağlantı kurulamadı" : "Çalışmana hazırlanıyor"}</h1><p id="notice" role="status" class="${message ? "loading-error" : ""}">${message ? escape(message) : "Kelimelerin ve tekrar planın yükleniyor…"}</p></div>${message ? '<button type="button" class="primary-button loading-retry">Yeniden dene</button>' : '<div class="loading-track" role="progressbar" aria-label="Çalışma bilgileri yükleniyor"><span></span></div>'}</section></main>`;
-    root.querySelector<HTMLButtonElement>(".loading-retry")?.addEventListener("click", () => {
-      message = "";
-      void start();
-    });
+    root
+      .querySelector<HTMLButtonElement>(".loading-retry")
+      ?.addEventListener("click", () => {
+        message = "";
+        void start();
+      });
     return;
   }
   const content =
@@ -86,11 +88,15 @@ function render() {
       : view.tab === "add"
         ? views.wordForm(view.editing, hintEditWordId === view.editing?.id)
         : view.tab === "words"
-          ? views.wordList(view.data.words, view.search)
+          ? views.wordList(
+              view.data.words,
+              view.search,
+              view.data.wordEditingLocked,
+            )
           : view.tab === "stats"
             ? `${views.statsOverview(view.data)}<section class="content-card">${views.statsTable(view.data.dailyStats, view.selectedDay)}</section>`
             : views.guide(view.data);
-  root.innerHTML = `<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
+  root.innerHTML = `<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
     .querySelector<HTMLInputElement>("#desktopBackup")
     ?.addEventListener("change", (event) => {
@@ -136,6 +142,7 @@ function render() {
   root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((button) =>
     button.addEventListener("click", () => {
       if (!view || view.busy) return;
+      if (button.dataset.tab === "add" && view.data.wordEditingLocked) return;
       view.tab = button.dataset.tab as Tab;
       view.editing = null;
       hintEditWordId = null;
@@ -189,7 +196,8 @@ function bindImagePicker(form: HTMLFormElement) {
     };
     preview.onerror = () => {
       clearPreview();
-      notice.textContent = "Görselin önizlemesi açılamadı. Başka bir dosya seç.";
+      notice.textContent =
+        "Görselin önizlemesi açılamadı. Başka bir dosya seç.";
     };
     preview.src = url;
     drop.classList.add("has-preview");
@@ -288,6 +296,7 @@ async function next() {
     } else {
       const result = await api.nextQuestion(view.direction);
       view.data.study = result.study;
+      view.data.wordEditingLocked = result.wordEditingLocked;
       view.question = result.question;
       if (view.question) {
         const saved = view.data.words.find(
@@ -401,7 +410,8 @@ async function saveWord(form: HTMLFormElement) {
       }
     }
     await refresh();
-    const updated = view.data.words.find((word) => word.id === saved.id) ?? saved;
+    const updated =
+      view.data.words.find((word) => word.id === saved.id) ?? saved;
     if (view.question?.word.id === saved.id) view.question.word = updated;
     const revealHint =
       hintEditWordId === saved.id && Boolean(updated.sentence || updated.image);
@@ -435,7 +445,7 @@ async function aiSuggestion(button: HTMLButtonElement) {
   const original = button.textContent;
   button.textContent = "AI hazırlıyor…";
   try {
-    const suggestion = await api.generateWord(word);
+    const suggestion = await api.generateWord(word, view?.editing?.id);
     if (!form.isConnected) return;
     (form.elements.namedItem("tr") as HTMLInputElement).value =
       suggestion.meanings.join(" / ");
@@ -479,6 +489,11 @@ async function action(button: HTMLButtonElement) {
       return;
     }
     if (name === "start-extra") {
+      if (view.data.wordEditingLocked) {
+        message = "Ek çalışmadan önce günlük alıştırmayı iki yönde tamamla.";
+        render();
+        return;
+      }
       const studied = view.data.words.filter((word) => word.asked > 0);
       if (!studied.length) {
         message = "Ek çalışma için önce kelime çalışmalısın.";
@@ -500,11 +515,48 @@ async function action(button: HTMLButtonElement) {
     }
     if (name === "hint" && view.question) {
       const word = view.question.word;
-      if (!word.image && !word.sentence && !view.context) {
+      if (!word.image && !word.sentence?.trim() && !view.context) {
+        if (!view.result) {
+          const key = `${word.id}|${view.question.direction}|missing-hint`;
+          if (!answerRequest || answerRequest.key !== key) {
+            answerRequest = {
+              key,
+              input: {
+                requestId: crypto.randomUUID(),
+                wordId: word.id,
+                direction: view.question.direction,
+                given: "",
+                hint: false,
+                context: false,
+                contextIndex: 0,
+                missingHint: true,
+              },
+            };
+          }
+          view.busy = true;
+          render();
+          try {
+            const result = await (view.extra
+              ? api.extraAnswer(answerRequest.input)
+              : api.answer(answerRequest.input));
+            if (view.extra) view.extraCount++;
+            else await refresh();
+            view.result = result;
+          } catch (error) {
+            view.busy = false;
+            render();
+            throw error;
+          } finally {
+            view.busy = false;
+          }
+        }
         hintEditWordId = word.id;
         view.editing = word;
         formReturn = "practice";
         view.tab = "add";
+        message = view.extra
+          ? "Bu ek çalışma cevabı yanlış sayıldı. İstatistiklerin değişmedi."
+          : "İpucu bulunmadığı için cevap yanlış olarak kaydedildi. Şimdi bu kelimeye ipucu ekleyebilirsin.";
         render();
         return;
       }
@@ -581,7 +633,16 @@ async function action(button: HTMLButtonElement) {
       return;
     }
     if (name === "edit-current" && view.question) {
-      hintEditWordId = null;
+      const hintException =
+        view.data.progress.hintEditWordId === view.question.word.id &&
+        view.data.progress.hintEditSequence === view.data.progress.sequence;
+      if (view.data.wordEditingLocked && !hintException) {
+        message =
+          "Günlük alıştırma sürerken yalnızca İpucu göster üzerinden ipucusuz kelimeyi düzenleyebilirsin.";
+        render();
+        return;
+      }
+      hintEditWordId = hintException ? view.question.word.id : null;
       view.editing = view.question.word;
       formReturn = "practice";
       view.tab = "add";
@@ -589,6 +650,12 @@ async function action(button: HTMLButtonElement) {
       return;
     }
     if (name === "edit" && id) {
+      if (view.data.wordEditingLocked) {
+        message =
+          "Kelime düzenlemek için önce günlük alıştırmayı iki yönde tamamla.";
+        render();
+        return;
+      }
       hintEditWordId = null;
       view.editing = view.data.words.find((word) => word.id === id) ?? null;
       formReturn = "words";

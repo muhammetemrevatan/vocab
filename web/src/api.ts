@@ -83,11 +83,11 @@ async function request<T>(
 const wordPath = (id: string) => `/words/${encodeURIComponent(id)}`;
 export const loadState = () => request<AppState>("/state");
 export const nextQuestion = (direction: string) =>
-  request<{ question: Question | null; study: AppState["study"] }>(
-    "/next",
-    "POST",
-    { direction },
-  );
+  request<{
+    question: Question | null;
+    study: AppState["study"];
+    wordEditingLocked: boolean;
+  }>("/next", "POST", { direction });
 export const answer = (input: AnswerInput) =>
   request<AnswerResult>("/answer", "POST", input);
 export const extraAnswer = (input: AnswerInput) =>
@@ -108,9 +108,10 @@ export function saveWord(input: {
 export const removeWord = (id: string) => request(wordPath(id), "DELETE");
 export const toggleLearned = (id: string, learned: boolean) =>
   request(`${wordPath(id)}/learned`, "POST", { learned });
-export const generateWord = (word: string) =>
+export const generateWord = (word: string, wordId?: string) =>
   request<{ meanings: string[]; sentence: string }>("/ai/word", "POST", {
     word,
+    wordId,
   });
 export const generateContext = (id: string) =>
   request<ContextPack>(`${wordPath(id)}/context`, "POST");

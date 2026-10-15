@@ -98,9 +98,40 @@ func decodeRoute[T any](t *testing.T, response *httptest.ResponseRecorder) T {
 
 func (f routeFixture) add(t *testing.T, token, en, tr string) wordView {
 	t.Helper()
-	response := f.request(t, "POST", "/api/wordbox/words", token, map[string]string{"en": en, "tr": tr, "sentence": "I miss home."})
-	requireStatus(t, response, http.StatusCreated)
-	return decodeRoute[wordView](t, response)
+	owner := f.owner.Id
+	if token == f.otherToken {
+		owner = f.other.Id
+	}
+	collection, err := f.app.FindCollectionByNameOrId("words")
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := core.NewRecord(collection)
+	record.Set("owner", owner)
+	record.Set("en", en)
+	record.Set("tr", tr)
+	record.Set("en_key", key(en))
+	record.Set("state", WordState{En: en, Tr: tr, Sentence: "I miss home.", NextReviewDate: today(), Difficulty: 1})
+	if err := f.app.Save(record); err != nil {
+		t.Fatal(err)
+	}
+	view, err := wordAsView(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return view
+}
+
+func (f routeFixture) completeStudy(t *testing.T) {
+	t.Helper()
+	record, progress, err := getProgress(f.app, f.owner.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress.CompletedDay = today()
+	if err := saveProgress(f.app, f.owner.Id, record, progress); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func answerPayload(wordID, requestID, given string) map[string]any {
@@ -129,6 +160,7 @@ func TestRoutesRequireLoginAndAdministratorInvitation(t *testing.T) {
 
 func TestRoutesOwnerIsolationAndDuplicateWords(t *testing.T) {
 	f := newRouteFixture(t)
+	f.completeStudy(t)
 	word := f.add(t, f.ownerToken, "miss", "özlemek / kaçırmak")
 	state := f.request(t, "GET", "/api/wordbox/state", f.otherToken, nil)
 	requireStatus(t, state, http.StatusOK)
@@ -167,6 +199,7 @@ func TestAIRoutesNeedConfiguredKey(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "")
 	f := newRouteFixture(t)
 	word := f.add(t, f.ownerToken, "miss", "özlemek")
+	f.completeStudy(t)
 	for _, route := range []struct {
 		path string
 		body any
@@ -261,6 +294,7 @@ func TestRoutesExtraPracticeIsReadOnly(t *testing.T) {
 func TestRoutesPrivateImages(t *testing.T) {
 	f := newRouteFixture(t)
 	word := f.add(t, f.ownerToken, "miss", "özlemek")
+	f.completeStudy(t)
 	png, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7N8AAAAASUVORK5CYII=")
 	if err != nil {
 		t.Fatal(err)
@@ -339,6 +373,7 @@ func TestRoutesConcurrentAnswerSubmissionsCountOnce(t *testing.T) {
 
 func TestRoutesDelayedContextPreservesAnswersAndRejectsRenamedWord(t *testing.T) {
 	f := newRouteFixture(t)
+	f.completeStudy(t)
 	word := f.add(t, f.ownerToken, "miss", "özlemek / kaçırmak")
 	pack := &ContextPack{Version: 1, Word: "miss", Examples: []ContextExample{
 		{Sentence: "I miss home.", Meanings: []string{"özlemek"}},
@@ -388,6 +423,7 @@ func TestRoutesDelayedContextPreservesAnswersAndRejectsRenamedWord(t *testing.T)
 
 func TestRoutesConcurrentEditingAndLearningPreserveAnswerCounts(t *testing.T) {
 	f := newRouteFixture(t)
+	f.completeStudy(t)
 	word := f.add(t, f.ownerToken, "miss", "özlemek / kaçırmak")
 	type operation struct {
 		method, path string

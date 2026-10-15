@@ -57,7 +57,7 @@ export function header(data: AppState, darkMode = false) {
     : '<path d="M20.5 15.2A8.8 8.8 0 0 1 8.8 3.5 8.9 8.9 0 1 0 20.5 15.2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
   return `<header class="topbar"><a class="brand" href="#" aria-label="Vocab ana sayfa"><span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>Vocab</span></a><div class="header-metrics">${chip(data.words.length, "kelime")}${chip(percent(correct, asked), "başarı")}${chip(`${Math.round(data.study.rate * 100)}%`, "3 günlük öğrenme")}</div><div class="header-actions"><button type="button" class="icon-button" data-action="toggle-theme" aria-label="${darkMode ? "Açık temaya geç" : "Koyu temaya geç"}"><svg viewBox="0 0 24 24" aria-hidden="true">${themeIcon}</svg></button>${button("logout", "Çıkış", "logout")}</div></header>`;
 }
-export function tabs(tab: Tab) {
+export function tabs(tab: Tab, editingLocked = false) {
   const items: [Tab, string][] = [
     ["practice", "Alıştırma"],
     ["add", "Kelime Ekle"],
@@ -65,7 +65,7 @@ export function tabs(tab: Tab) {
     ["stats", "İstatistik"],
     ["guide", "Nasıl çalışır?"],
   ];
-  return `<nav class="main-nav" aria-label="Sayfalar">${items.map(([id, title]) => `<button data-tab="${id}" class="nav-button" ${tab === id ? 'aria-current="page"' : ""}>${title}</button>`).join("")}</nav>`;
+  return `<nav class="main-nav" aria-label="Sayfalar">${items.map(([id, title]) => `<button data-tab="${id}" class="nav-button" ${id === "add" && editingLocked ? 'disabled title="Önce günlük alıştırmayı iki yönde tamamla"' : ""} ${tab === id ? 'aria-current="page"' : ""}>${title}</button>`).join("")}</nav>`;
 }
 function localDay() {
   return new Intl.DateTimeFormat("sv-SE", {
@@ -158,17 +158,17 @@ export function practice(view: ViewState) {
 export function wordForm(editing: Word | null, addingHint = false) {
   return `<header class="page-intro"><h1 class="page-heading">${addingHint ? "İpucu ekle" : editing ? "Kelimeyi düzenle" : "Kelime ekle"}</h1><p class="page-subtitle">${addingHint ? "Bu kelime için resim veya İngilizce cümle ekle. Kaydettikten sonra soruya döneceksin." : "Kelime anlamını, cümlesini ve görselini hesabına kaydet."}</p></header><form id="wordForm" class="content-card content-grid"><div class="form-grid"><label class="field">İngilizce kelime<input name="en" maxlength="100" required value="${escape(editing?.en ?? "")}" placeholder="Örn. curious"></label><label class="field">Türkçe karşılığı<input name="tr" maxlength="800" required value="${escape(editing?.tr ?? "")}" placeholder="meraklı"><span class="field-hint">Birden fazla anlamı virgül veya / ile ayırabilirsin.</span></label><label class="field">İngilizce örnek cümle<textarea name="sentence" maxlength="800" placeholder="She is curious about the world.">${escape(editing?.sentence ?? "")}</textarea><span class="field-hint">İsteğe bağlı · Kelimeyi cümle içinde hatırlamana yardımcı olur.</span></label><p id="formNotice" role="status" class="form-notice"></p><div class="form-actions">${button("cancel-edit", "Vazgeç")}<button type="submit" class="primary-button">${editing ? "Kaydet" : "Kelimeyi ekle"}</button></div></div><aside class="form-grid"><label class="upload-box"><input name="image" type="file" accept="image/jpeg,image/png,image/webp"><span class="upload-placeholder"><span class="upload-icon">＋</span><p>Kelime için görsel ekle</p><small>JPG, PNG veya WebP · En fazla 5 MB</small></span><img class="upload-preview" alt="Seçilen görselin önizlemesi"></label><p id="imageNotice" class="upload-hint" role="status">Dosya seç, sürükle veya kopyaladığın görseli yapıştır.</p><div class="image-search-row">${button("image-search", "Google görsel ara ↗", "secondary image-search-button")}<small>Bulduğun görseli kopyalayıp buraya yapıştır veya indirip yükle.</small></div>${editing?.image ? `<img class="image-preview" data-word-image="${escape(editing.id)}" alt="Mevcut görsel">` : ""}<article class="ai-card"><h3>AI ile destekle</h3><p>Kelime için Türkçe anlam ve basit bir İngilizce cümle önerisi al.</p>${button("ai-word", "✦ AI ile öner")}</article></aside></form>`;
 }
-export function wordList(words: Word[], search: string) {
+export function wordList(words: Word[], search: string, editingLocked = false) {
   const filtered = words.filter((word) =>
     `${word.en} ${word.tr}`
       .toLocaleLowerCase("tr")
       .includes(search.toLocaleLowerCase("tr")),
   );
-  return `<header class="page-intro"><h1 class="page-heading">Kelimelerim</h1><p class="page-subtitle">Kelime ilerlemeni ve tekrar zamanlarını gör.</p></header>${words.length === 0 ? `<section class="notice"><p>Masaüstü verilerini bu boş hesabına bir kez taşıyabilirsin. Kelimeler, görseller ve çalışma geçmişin korunur.</p><label>Masaüstü JSON dosyasını seç<input id="desktopBackup" type="file" accept=".json,application/json" aria-label="Masaüstü JSON dosyasını seç"></label></section>` : ""}<div class="list-tools"><div class="search-wrap"><input class="search-input" id="search" type="text" placeholder="Kelime veya anlam ara..." aria-label="Kelimelerde ara" value="${escape(search)}"></div>${search ? button("clear-search", "×", "small-icon clear-search", 'aria-label="Aramayı temizle"') : ""}<span class="result-count">${filtered.length.toLocaleString("tr-TR")} kelime</span></div><section class="content-card"><div class="table-wrap"><table><thead><tr><th>İngilizce</th><th>Türkçe</th><th>Soruldu</th><th>Doğru / Yanlış</th><th>Başarı ve tekrar</th><th>İşlemler</th></tr></thead><tbody>${
+  return `<header class="page-intro"><h1 class="page-heading">Kelimelerim</h1><p class="page-subtitle">Kelime ilerlemeni ve tekrar zamanlarını gör.</p></header>${words.length === 0 ? `<section class="notice"><p>Masaüstü verilerini bu boş hesabına bir kez taşıyabilirsin. Kelimeler, görseller ve çalışma geçmişin korunur.</p><label>Masaüstü JSON dosyasını seç<input id="desktopBackup" type="file" accept=".json,application/json" aria-label="Masaüstü JSON dosyasını seç"></label></section>` : ""}${editingLocked ? '<p class="notice">Kelime ekleme ve düzenleme, günlük alıştırmayı iki yönde tamamladığında açılır.</p>' : ""}<div class="list-tools"><div class="search-wrap"><input class="search-input" id="search" type="text" placeholder="Kelime veya anlam ara..." aria-label="Kelimelerde ara" value="${escape(search)}"></div>${search ? button("clear-search", "×", "small-icon clear-search", 'aria-label="Aramayı temizle"') : ""}<span class="result-count">${filtered.length.toLocaleString("tr-TR")} kelime</span></div><section class="content-card"><div class="table-wrap"><table><thead><tr><th>İngilizce</th><th>Türkçe</th><th>Soruldu</th><th>Doğru / Yanlış</th><th>Başarı ve tekrar</th><th>İşlemler</th></tr></thead><tbody>${
     filtered
       .map(
         (word) =>
-          `<tr><td class="word-cell">${escape(word.en)}${word.sentence ? '<small class="word-badge">cümle</small>' : ""}</td><td>${escape(word.tr)}</td><td>${word.asked}</td><td>${word.correct} / ${word.incorrect}<small class="detail">Art arda yanlış: ${word.wrongStreak ?? 0}<br>İpucu: ${word.hintUsed ?? 0}</small></td><td>${percent(word.correct, word.asked)}<small class="detail">Zorluk: ${(word.difficulty ?? 1).toFixed(1)}<br>Son soru: ${date(word.lastAskedDate)}<br>Tekrar: ${date(word.nextReviewDate)}</small>${
+          `<tr><td class="word-cell">${escape(word.en)}${word.sentence ? '<small class="word-badge">cümle</small>' : ""}</td><td>${escape(word.tr)}</td><td>${word.asked}</td><td>${word.correct} / ${word.incorrect}<small class="detail">İpucu: ${word.hintUsed ?? 0}</small></td><td>${percent(word.correct, word.asked)}<small class="detail">Zorluk: ${(word.difficulty ?? 1).toFixed(1)}<br>Son soru: ${date(word.lastAskedDate)}<br>Tekrar: ${date(word.nextReviewDate)}</small>${
             word.directionReview
               ? `<details class="direction-detail"><summary>Yönler</summary>${(
                   ["en2tr", "tr2en"] as const
@@ -179,16 +179,18 @@ export function wordList(words: Word[], search: string) {
                   })
                   .join("")}</details>`
               : ""
-          }</td><td><div class="row-actions">${button("learned", word.learned ? "★" : "☆", "small-icon", `data-id="${escape(word.id)}" aria-label="${word.learned ? "Öğrenildi işaretini kaldır" : "Öğrenildi işaretle"}"`)}${button("edit", "✎", "small-icon", `data-id="${escape(word.id)}" aria-label="Düzenle"`)}${button("delete", "×", "small-icon", `data-id="${escape(word.id)}" aria-label="Sil"`)}</div></td></tr>`,
+          }</td><td><div class="row-actions">${button("learned", word.learned ? "★" : "☆", "small-icon", `data-id="${escape(word.id)}" aria-label="${word.learned ? "Öğrenildi işaretini kaldır" : "Öğrenildi işaretle"}"`)}${button("edit", "✎", "small-icon", `data-id="${escape(word.id)}" aria-label="Düzenle" ${editingLocked ? 'disabled title="Önce günlük alıştırmayı tamamla"' : ""}`)}${button("delete", "×", "small-icon", `data-id="${escape(word.id)}" aria-label="Sil"`)}</div></td></tr>`,
       )
       .join("") || '<tr><td colspan="6">Kelime bulunamadı.</td></tr>'
   }</tbody></table></div></section>`;
 }
 function directionSummary(words: Word[]) {
-  const rows = ([
-    ["en2tr", "İngilizce → Türkçe"],
-    ["tr2en", "Türkçe → İngilizce"],
-  ] as const).map(([key, label]) => {
+  const rows = (
+    [
+      ["en2tr", "İngilizce → Türkçe"],
+      ["tr2en", "Türkçe → İngilizce"],
+    ] as const
+  ).map(([key, label]) => {
     const totals = words.reduce(
       (sum, word) => {
         const review = word.directionReview?.[key];
@@ -201,9 +203,17 @@ function directionSummary(words: Word[]) {
         sum.recallSupported += review.recallSupported;
         return sum;
       },
-      { asked: 0, correct: 0, incorrect: 0, recallAsked: 0, recallCorrect: 0, recallSupported: 0 },
+      {
+        asked: 0,
+        correct: 0,
+        incorrect: 0,
+        recallAsked: 0,
+        recallCorrect: 0,
+        recallSupported: 0,
+      },
     );
-    const recallWrong = totals.recallAsked - totals.recallCorrect - totals.recallSupported;
+    const recallWrong =
+      totals.recallAsked - totals.recallCorrect - totals.recallSupported;
     return `<tr><th scope="row">${label}</th><td>${totals.asked.toLocaleString("tr-TR")}</td><td>${totals.correct.toLocaleString("tr-TR")} / ${totals.incorrect.toLocaleString("tr-TR")}</td><td>${percent(totals.correct, totals.asked)}</td><td>${totals.recallAsked.toLocaleString("tr-TR")}</td><td>${totals.recallCorrect.toLocaleString("tr-TR")} / ${totals.recallSupported.toLocaleString("tr-TR")} / ${recallWrong.toLocaleString("tr-TR")}</td></tr>`;
   });
   return `<section class="content-card direction-summary"><h2>Çeviri yönlerine göre toplam</h2><p>Genel başarı, her yöndeki tüm normal çalışma cevaplarını içerir. İlk tekrar, kelime ilk öğrenildikten sonraki günlerde o yönde verilen günlük ilk cevaptır.</p><div class="table-wrap"><table><thead><tr><th>Yön</th><th>Toplam cevap</th><th>Doğru / Yanlış</th><th>Genel başarı</th><th>İlk tekrar</th><th>Desteksiz / Destekli / Yanlış</th></tr></thead><tbody>${rows.join("")}</tbody></table></div><p class="direction-summary-note">Ek çalışma ve yönü bilinmeyen eski masaüstü cevapları bu yön toplamlarına dahil değildir. Bu sayılar tüm kayıtlı geçmişi kapsar; üstteki üç günlük öğrenme puanı ayrı hesaplanır.</p></section>`;
@@ -244,7 +254,7 @@ export function guide(data?: AppState) {
     },
     {
       title: "4. İpucu ve ipucu ekleme",
-      body: `<p>İpucu göster, kelimeye kaydedilmiş resmi ve İngilizce örnek cümleyi açar. İkisi de yoksa kelimenin düzenleme ekranı açılır; resim veya cümle ekleyip kaydettiğinde soruya dönersin. Kaydetmeden vazgeçmek ipucu kullanımı sayılmaz. Yanlış cevap sonrası da eksik ipucunu ekleyebilirsin. Eklediğin içerik gösterildikten sonraki doğru cevap destekli kabul edilir.</p><p>Görseli dosyadan seçebilir, sürükleyebilir veya panodan yapıştırabilirsin. İngilizce cümle doğrudan yazılabilir. İpucu ile doğru bilmek günlük doğru sayılır ama kalıcılık ilk denemesinde yarım puan getirir ve o yön kısa aralıkla yeniden sorulur.</p>`,
+      body: `<p>İpucu göster, kelimeye kaydedilmiş resmi ve İngilizce örnek cümleyi açar. İkisi de yoksa önce mevcut cevap yanlış olarak kaydedilir, ardından yalnızca o kelimenin düzenleme ekranı açılır. Kaydetmek veya vazgeçmek kaydedilen yanlışı geri almaz; soruya döndüğünde sonraki kelimeye geçebilirsin. Düzenleme ekranını açmak aynı cevap için ikinci bir yanlış oluşturmaz. Ek çalışmada yanlış sonucu gösterilir ama kayıtlı istatistikler değişmez.</p><p>Görseli dosyadan seçebilir, sürükleyebilir veya panodan yapıştırabilirsin. İngilizce cümle doğrudan yazılabilir. İpucu ile doğru bilmek günlük doğru sayılır ama kalıcılık ilk denemesinde yarım puan getirir ve o yön kısa aralıkla yeniden sorulur.</p>`,
     },
     {
       title: "5. İsteğe bağlı cümle desteği",
@@ -268,7 +278,7 @@ export function guide(data?: AppState) {
     },
     {
       title: "10. Kelimeler, AI ve hesabın",
-      body: `<p>Kelime ekleyebilir, düzenleyebilir, arayabilir ve silebilirsin. Aynı İngilizce kelime yeniden eklenemez. Kelimelerim tablosunda iki yönün çalışma sonuçları ve sonraki tekrarları ayrı görülebilir. Eski masaüstü cevaplarının bilinmeyen yönleri tahmin edilmez.</p><p>AI ile öner Türkçe anlam ve İngilizce cümle hazırlar; kaydetmeden önce kontrol edebilirsin. Google görsel ara dışarıda arama açar; bulduğun resmi kopyalayıp yapıştırır veya indirip yüklersin. Görsel kaydetmeden önce önizlenir; en fazla 5 MB JPG, PNG veya WebP kabul edilir.</p><p>Kelimelerin, görsellerin ve ilerlemen hesabına bağlı veritabanında saklanır. Aynı hesapla başka cihazdan devam edebilirsin. Masaüstü JSON aktarımı yalnızca boş hesaba bir kez yapılır; web uygulamasında günlük yedek indirme akışı yoktur.</p>`,
+      body: `<p>Günlük alıştırmayı iki yönde tamamladıktan sonra kelime ekleyebilir ve düzenleyebilirsin. Tamamlanana kadar kelime ekleme, düzenleme ve görsel yükleme kapalıdır. Boş bir hesapta önce başlangıç kelimelerini ekleyebilirsin. Tek istisna, İpucu göster ile açılan ipucusuz kelimedir: cevap önce yanlış kaydedilir ve yalnızca ilgili kelimeyi düzenleyebilirsin. Sonraki soruya geçince bu istisna kapanır. Kelimelerini arayabilir ve silebilirsin. Aynı İngilizce kelime yeniden eklenemez. Kelimelerim tablosunda iki yönün çalışma sonuçları ve sonraki tekrarları ayrı görülebilir. Eski masaüstü cevaplarının bilinmeyen yönleri tahmin edilmez.</p><p>AI ile öner Türkçe anlam ve İngilizce cümle hazırlar; kaydetmeden önce kontrol edebilirsin. Google görsel ara dışarıda arama açar; bulduğun resmi kopyalayıp yapıştırır veya indirip yüklersin. Görsel kaydetmeden önce önizlenir; en fazla 5 MB JPG, PNG veya WebP kabul edilir.</p><p>Kelimelerin, görsellerin ve ilerlemen hesabına bağlı veritabanında saklanır. Aynı hesapla başka cihazdan devam edebilirsin. Masaüstü JSON aktarımı yalnızca boş hesaba bir kez yapılır; web uygulamasında günlük yedek indirme akışı yoktur.</p>`,
     },
   ];
   return `<header class="page-intro"><h1 class="page-heading">Vocab nasıl çalışır?</h1><p class="page-subtitle">Günlük planın, tekrar kuralları ve çalışma araçları.</p></header>${score}<section class="guide-list">${sections.map((section, index) => `<details class="guide-item" ${index === 0 ? "open" : ""}><summary>${section.title}</summary><div class="guide-copy">${section.body}</div></details>`).join("")}</section>`;

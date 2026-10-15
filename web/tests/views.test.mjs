@@ -163,7 +163,22 @@ test("word list retains migration, search, review details, and row actions", () 
   ]) {
     assert.ok(markup.includes(control), `missing ${control}`);
   }
-  assert.match(markup, /Art arda yanlış/);
+  assert.doesNotMatch(markup, /Art arda yanlış/);
+});
+
+test("unfinished daily work disables adding and editing words", () => {
+  assert.match(views.tabs("practice", true), /data-tab="add"[^>]*disabled/);
+  assert.match(
+    views.wordList([word], "", true),
+    /aria-label="Düzenle" disabled/,
+  );
+  assert.doesNotMatch(
+    views.tabs("practice", false),
+    /data-tab="add"[^>]*disabled/,
+  );
+  const guide = views.guide(data);
+  assert.match(guide, /önce mevcut cevap yanlış olarak kaydedilir/);
+  assert.match(guide, /iki yönde tamamladıktan sonra/);
 });
 
 test("statistics keep real daily values and the selected-day word dialog", () => {
@@ -183,15 +198,35 @@ test("statistics aggregate both directions from recorded direction histories", (
         ...word,
         id: "word-2",
         directionReview: {
-          en2tr: { asked: 3, correct: 2, incorrect: 1, recallAsked: 2, recallCorrect: 1, recallSupported: 1 },
-          tr2en: { asked: 1, correct: 0, incorrect: 1, recallAsked: 1, recallCorrect: 0, recallSupported: 0 },
+          en2tr: {
+            asked: 3,
+            correct: 2,
+            incorrect: 1,
+            recallAsked: 2,
+            recallCorrect: 1,
+            recallSupported: 1,
+          },
+          tr2en: {
+            asked: 1,
+            correct: 0,
+            incorrect: 1,
+            recallAsked: 1,
+            recallCorrect: 0,
+            recallSupported: 0,
+          },
         },
       },
       { ...word, id: "legacy-word", directionReview: undefined },
     ],
   });
-  assert.match(markup, /İngilizce → Türkçe<\/th><td>5<\/td><td>3 \/ 2<\/td><td>60%<\/td><td>3<\/td><td>1 \/ 1 \/ 1/);
-  assert.match(markup, /Türkçe → İngilizce<\/th><td>3<\/td><td>1 \/ 2<\/td><td>33%<\/td><td>2<\/td><td>1 \/ 0 \/ 1/);
+  assert.match(
+    markup,
+    /İngilizce → Türkçe<\/th><td>5<\/td><td>3 \/ 2<\/td><td>60%<\/td><td>3<\/td><td>1 \/ 1 \/ 1/,
+  );
+  assert.match(
+    markup,
+    /Türkçe → İngilizce<\/th><td>3<\/td><td>1 \/ 2<\/td><td>33%<\/td><td>2<\/td><td>1 \/ 0 \/ 1/,
+  );
   assert.match(markup, /75%/);
   assert.match(markup, /yönü bilinmeyen eski masaüstü cevapları/);
 });

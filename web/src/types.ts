@@ -60,10 +60,15 @@ export type Question = {
   contextEligible: boolean;
 };
 export type AppState = {
+  wordEditingLocked: boolean;
   words: Word[];
   dailyStats: Daily[];
   study: Study;
-  progress: { sequence: number };
+  progress: {
+    sequence: number;
+    hintEditWordId?: string;
+    hintEditSequence?: number;
+  };
   tomorrow: {
     day: string;
     reviewCount: number;
@@ -72,6 +77,7 @@ export type AppState = {
   };
 };
 export type AnswerInput = {
+  missingHint?: boolean;
   requestId: string;
   wordId: string;
   direction: Direction;

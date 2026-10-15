@@ -25,15 +25,36 @@ type wordView struct {
 }
 
 type stateResponse struct {
-	Words      []wordView      `json:"words"`
-	DailyStats []DailyStats    `json:"dailyStats"`
-	Study      Study           `json:"study"`
-	Progress   Progress        `json:"progress"`
-	Tomorrow   TomorrowSummary `json:"tomorrow"`
+	WordEditingLocked bool            `json:"wordEditingLocked"`
+	Words             []wordView      `json:"words"`
+	DailyStats        []DailyStats    `json:"dailyStats"`
+	Study             Study           `json:"study"`
+	Progress          Progress        `json:"progress"`
+	Tomorrow          TomorrowSummary `json:"tomorrow"`
 }
 
 var errWordNotFound = errors.New("kelime bulunamadı")
 var errWordChanged = errors.New("kelime değiştirildi")
+var errStudyIncomplete = errors.New("Kelime eklemek veya düzenlemek için önce günlük alıştırmayı iki yönde tamamla.")
+
+func studyIncomplete(words []WordState, days []DailyStats, progress Progress, day string) bool {
+	return progress.CompletedDay != day && selectQuestion(words, studyFor(words, days, day), progress, "mixed", day) != nil
+}
+
+func requireWordEditing(app core.App, owner, id string) error {
+	_, words, days, progress, err := loadAll(app, owner)
+	if err != nil {
+		return err
+	}
+	day := today()
+	if !studyIncomplete(words, days, progress, day) {
+		return nil
+	}
+	if id != "" && progress.HintEditWordID == id && progress.HintEditDay == day && progress.HintEditSequence == progress.Sequence {
+		return nil
+	}
+	return errStudyIncomplete
+}
 
 func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group := router.Group("/api/wordbox")
@@ -185,7 +206,7 @@ func stateRoute(event *core.RequestEvent) error {
 		views = append(views, view)
 	}
 	day := today()
-	return event.JSON(http.StatusOK, stateResponse{Words: views, DailyStats: days, Study: studyFor(words, days, day), Progress: progress, Tomorrow: tomorrowSummary(words, days, day)})
+	return event.JSON(http.StatusOK, stateResponse{Words: views, DailyStats: days, Study: studyFor(words, days, day), Progress: progress, Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: studyIncomplete(words, days, progress, day)})
 }
 
 func nextRoute(event *core.RequestEvent) error {
@@ -202,6 +223,7 @@ func nextRoute(event *core.RequestEvent) error {
 	day := today()
 	var question *Question
 	var study Study
+	var editingLocked bool
 	err := event.App.RunInTransaction(func(tx core.App) error {
 		records, words, days, progress, err := loadAll(tx, owner)
 		if err != nil {
@@ -209,6 +231,22 @@ func nextRoute(event *core.RequestEvent) error {
 		}
 		study = studyFor(words, days, day)
 		question = selectQuestion(words, study, progress, input.Direction, day)
+		progressRecord, _, err := getProgress(tx, owner)
+		if err != nil {
+			return err
+		}
+		progress.HintEditWordID, progress.HintEditDay = "", ""
+		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
+		if question != nil {
+			progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = question.Word.ID, question.Direction, day
+		}
+		if len(words) > 0 && !studyIncomplete(words, days, progress, day) {
+			progress.CompletedDay = day
+		}
+		editingLocked = studyIncomplete(words, days, progress, day)
+		if err := saveProgress(tx, owner, progressRecord, progress); err != nil {
+			return err
+		}
 		if question == nil || question.Word.Asked != 0 || question.Word.FirstStudyDate != "" {
 			return nil
 		}
@@ -230,7 +268,7 @@ func nextRoute(event *core.RequestEvent) error {
 	if err != nil {
 		return bad(event, "Sıradaki kelime hazırlanamadı. Tekrar deneyebilirsin.")
 	}
-	return event.JSON(http.StatusOK, map[string]any{"question": question, "study": study})
+	return event.JSON(http.StatusOK, map[string]any{"question": question, "study": study, "wordEditingLocked": editingLocked})
 }
 
 func ownedWord(app core.App, owner, id string) (*core.Record, error) {
@@ -271,6 +309,9 @@ func updateOwnedWord(app core.App, owner, id string, mutate func(core.App, *core
 }
 
 func wordUpdateError(event *core.RequestEvent, err error, fallback string) error {
+	if errors.Is(err, errStudyIncomplete) {
+		return event.JSON(http.StatusForbidden, map[string]string{"error": errStudyIncomplete.Error()})
+	}
 	if errors.Is(err, errWordNotFound) {
 		return event.JSON(http.StatusNotFound, map[string]string{"error": "Kelime bulunamadı."})
 	}
@@ -289,6 +330,7 @@ func answerRoute(event *core.RequestEvent) error {
 		Hint         bool   `json:"hint"`
 		Context      bool   `json:"context"`
 		ContextIndex int    `json:"contextIndex"`
+		MissingHint  bool   `json:"missingHint"`
 	}
 	if err := decodeBody(event.Request, &input); err != nil {
 		return bad(event, "Geçersiz cevap.")
@@ -314,11 +356,17 @@ func answerRoute(event *core.RequestEvent) error {
 		if err != nil {
 			return err
 		}
+		if input.MissingHint && (record.GetString("image") != "" || strings.TrimSpace(word.Sentence) != "" || input.Given != "" || input.Context || input.Hint) {
+			return errors.New("ipucu mevcut veya istek geçersiz")
+		}
 		progressRecord, progress, err := getProgress(tx, owner)
 		if err != nil {
 			return err
 		}
 		day := today()
+		if input.MissingHint && (progress.ActiveWordID != word.ID || progress.ActiveDirection != input.Direction || progress.ActiveDay != day) {
+			return errors.New("aktif soru değişti")
+		}
 		dailyRecords, err := tx.FindRecordsByFilter("daily_stats", "owner = {:owner} && day = {:day}", "", 1, 0, dbx.Params{"owner": owner, "day": day})
 		if err != nil {
 			return err
@@ -341,6 +389,11 @@ func answerRoute(event *core.RequestEvent) error {
 			dailyRecord.Set("day", day)
 		}
 		outcome = applyAnswer(&word, &daily, &progress, input.Direction, input.Given, input.Hint, input.Context, input.ContextIndex, day)
+		progress.HintEditWordID, progress.HintEditDay = "", ""
+		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
+		if input.MissingHint {
+			progress.HintEditWordID, progress.HintEditDay, progress.HintEditSequence = word.ID, day, progress.Sequence
+		}
 		record.Set("state", word)
 		if err := tx.Save(record); err != nil {
 			return err
@@ -348,6 +401,13 @@ func answerRoute(event *core.RequestEvent) error {
 		dailyRecord.Set("stats", daily)
 		if err := tx.Save(dailyRecord); err != nil {
 			return err
+		}
+		_, allWords, allDays, _, err := loadAll(tx, owner)
+		if err != nil {
+			return err
+		}
+		if !studyIncomplete(allWords, allDays, progress, day) {
+			progress.CompletedDay = day
 		}
 		if err := saveProgress(tx, owner, progressRecord, progress); err != nil {
 			return err
@@ -399,8 +459,22 @@ func addWordRoute(event *core.RequestEvent) error {
 	record.Set("en", input.En)
 	record.Set("tr", input.Tr)
 	record.Set("state", word)
-	if err := event.App.Save(record); err != nil {
-		return bad(event, "Bu kelime zaten kayıtlı veya geçersiz.")
+	err = event.App.RunInTransaction(func(tx core.App) error {
+		if err := requireWordEditing(tx, owner, ""); err != nil {
+			return err
+		}
+		progressRecord, progress, err := getProgress(tx, owner)
+		if err != nil {
+			return err
+		}
+		progress.CompletedDay = today()
+		if err := saveProgress(tx, owner, progressRecord, progress); err != nil {
+			return err
+		}
+		return tx.Save(record)
+	})
+	if err != nil {
+		return wordUpdateError(event, err, "Bu kelime zaten kayıtlı veya geçersiz.")
 	}
 	view, err := wordAsView(record)
 	if err != nil {
@@ -425,6 +499,9 @@ func editWordRoute(event *core.RequestEvent) error {
 		return bad(event, "Kelime alanları geçersiz.")
 	}
 	view, err := updateOwnedWord(event.App, currentUser(event), event.Request.PathValue("id"), func(tx core.App, record *core.Record, word *WordState) error {
+		if err := requireWordEditing(tx, currentUser(event), record.Id); err != nil {
+			return err
+		}
 		if key(word.En) != key(input.En) {
 			word.ContextPack = nil
 			word.ContextRun = 0
@@ -504,6 +581,9 @@ func imageRoute(event *core.RequestEvent) error {
 		return bad(event, "Görsel okunamadı.")
 	}
 	view, err := updateOwnedWord(event.App, currentUser(event), event.Request.PathValue("id"), func(tx core.App, record *core.Record, word *WordState) error {
+		if err := requireWordEditing(tx, currentUser(event), record.Id); err != nil {
+			return err
+		}
 		record.Set("image", file)
 		return nil
 	})
@@ -539,6 +619,7 @@ func readImageRoute(event *core.RequestEvent) error {
 // Extra practice evaluates answers but never changes any saved study data.
 func extraAnswerRoute(event *core.RequestEvent) error {
 	var input struct {
+		MissingHint  bool   `json:"missingHint"`
 		RequestID    string `json:"requestId"`
 		WordID       string `json:"wordId"`
 		Direction    string `json:"direction"`
@@ -578,7 +659,8 @@ type aiSuggestion struct {
 
 func aiWordRoute(event *core.RequestEvent) error {
 	var input struct {
-		Word string `json:"word"`
+		Word   string `json:"word"`
+		WordID string `json:"wordId,omitempty"`
 	}
 	if err := decodeBody(event.Request, &input); err != nil {
 		return bad(event, "Geçersiz kelime.")
@@ -586,6 +668,14 @@ func aiWordRoute(event *core.RequestEvent) error {
 	input.Word = strings.TrimSpace(input.Word)
 	if input.Word == "" || len(input.Word) > 100 {
 		return bad(event, "İngilizce kelime alanı geçersiz.")
+	}
+	if input.WordID != "" {
+		if _, err := ownedWord(event.App, currentUser(event), input.WordID); err != nil {
+			return wordUpdateError(event, err, "Kelime bulunamadı.")
+		}
+	}
+	if err := requireWordEditing(event.App, currentUser(event), input.WordID); err != nil {
+		return wordUpdateError(event, err, "Günlük çalışma kontrol edilemedi.")
 	}
 	if strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) == "" {
 		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI özelliği için sunucuda Gemini API anahtarı ayarlanmamış."})
