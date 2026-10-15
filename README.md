@@ -1,6 +1,17 @@
 # Vocab
 
-An account-based web application for learning English vocabulary through spaced repetition. Words, images, progress in both translation directions, and daily statistics are stored in a PocketBase database on the server.
+An account-based web application for learning English vocabulary and everyday phrases through spaced repetition. Words, images, progress in both translation directions, and daily statistics are stored in a PocketBase database on the server. The interface supports English (default) and Turkish, with a language selector on the sign-in screen and in the header.
+
+## Practice modes
+
+- Daily word practice uses independent English-to-Turkish and Turkish-to-English review histories, with adaptive daily new-word limits.
+- Extra practice reviews previously studied words without changing scores, statistics or review dates.
+- Hard word practice unlocks after daily word practice and includes studied words with a difficulty score of 3 or higher. Rounds are shuffled and answers do not modify saved learning data.
+- Phrase practice has its own daily plan, new-phrase allowance, translation-direction histories and statistics. The initial catalog contains 255 unique phrases from the supplied learning document, with repeated entries merged and clear spelling errors corrected. Case, punctuation, apostrophes and supported contraction forms are normalized when checking phrase answers.
+
+The Statistics page has a Words/Phrases selector. Phrase data is stored in separate `phrases`, `phrase_daily_stats`, `phrase_progress` and `phrase_answer_receipts` collections, scoped to each user. The catalog is initialized when a user first opens phrase practice or phrase statistics.
+
+Adding and editing words unlocks after daily word practice is complete. If Show hint is used on a word without saved hint content, an incorrect answer is recorded before editing that word is allowed. The exception expires at the next question.
 
 ## Technology stack
 
@@ -50,7 +61,7 @@ The Compose service does not publish a host port; Dokploy's reverse proxy routes
 
 Accounts are created by a PocketBase administrator; public registration is not available. Each user can access only their own words, images, and study data. There is no general-purpose backup import/export workflow in the user interface. Changes are saved automatically on the server.
 
-The `pb_data` directory provides persistent storage. Real user data, API keys, desktop backups, and third-party vocabulary lists are excluded from the source repository.
+The `pb_data` directory provides persistent storage. Real user records, API keys and desktop backups are excluded from the source repository. The initial phrase catalog is versioned with the application; the original Word document is not included.
 
 ## Deployment
 

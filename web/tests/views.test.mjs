@@ -1,3 +1,5 @@
+import { setLanguage } from "../src/i18n.ts";
+setLanguage("tr");
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as views from "../src/views.ts";

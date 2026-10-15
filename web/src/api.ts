@@ -6,11 +6,13 @@ import type {
   Question,
   Word,
 } from "./types";
+import { translate } from "./i18n";
+import "./api-messages";
 const authKey = "vocab_auth";
 type AuthRecord = { token: string; record: { id: string; email: string } };
 export class AuthExpiredError extends Error {
   constructor() {
-    super("Oturumun sona erdi. Yeniden giriş yap.");
+    super(translate("Oturumun sona erdi. Yeniden giriş yap."));
   }
 }
 function authData(): AuthRecord | null {
@@ -32,7 +34,9 @@ export async function login(email: string, password: string) {
   });
   const result = (await response.json()) as AuthRecord & { message?: string };
   if (!response.ok)
-    throw new Error("Giriş yapılamadı. E-posta ve şifreni kontrol et.");
+    throw new Error(
+      translate("Giriş yapılamadı. E-posta ve şifreni kontrol et."),
+    );
   localStorage.setItem(authKey, JSON.stringify(result));
 }
 export function logout() {
@@ -68,7 +72,9 @@ async function response(path: string, method = "GET", body?: unknown) {
       message?: string;
     };
     throw new Error(
-      value.error || value.message || `İstek başarısız (${result.status})`,
+      translate(
+        value.error || value.message || `İstek başarısız (${result.status})`,
+      ),
     );
   }
   return result;
@@ -92,6 +98,24 @@ export const answer = (input: AnswerInput) =>
   request<AnswerResult>("/answer", "POST", input);
 export const extraAnswer = (input: AnswerInput) =>
   request<AnswerResult>("/extra/answer", "POST", input);
+export const hardWords = () =>
+  request<{ words: Word[]; threshold: number }>("/hard/words");
+export const hardAnswer = (input: AnswerInput) =>
+  request<AnswerResult>("/hard/answer", "POST", input);
+export const phraseState = () => request<AppState>("/phrases/state");
+export const phraseNext = (direction: string) =>
+  request<{ question: Question | null; study: AppState["study"] }>(
+    "/phrases/next",
+    "POST",
+    { direction },
+  );
+export const phraseAnswer = (input: {
+  requestId: string;
+  wordId: string;
+  direction: string;
+  given: string;
+  hint: boolean;
+}) => request<AnswerResult>("/phrases/answer", "POST", input);
 export function saveWord(input: {
   id?: string;
   en: string;

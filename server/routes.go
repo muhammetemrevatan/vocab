@@ -68,6 +68,11 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.POST("/desktop-import", desktopImportRoute).Bind(apis.BodyLimit(34 << 20))
 	group.POST("/answer", answerRoute)
 	group.POST("/extra/answer", extraAnswerRoute)
+	group.GET("/hard/words", hardWordsRoute)
+	group.POST("/hard/answer", hardAnswerRoute)
+	group.GET("/phrases/state", phraseStateRoute)
+	group.POST("/phrases/next", phraseNextRoute)
+	group.POST("/phrases/answer", phraseAnswerRoute)
 	group.POST("/words", addWordRoute)
 	group.PATCH("/words/{id}", editWordRoute)
 	group.DELETE("/words/{id}", deleteWordRoute)
@@ -618,6 +623,19 @@ func readImageRoute(event *core.RequestEvent) error {
 
 // Extra practice evaluates answers but never changes any saved study data.
 func extraAnswerRoute(event *core.RequestEvent) error {
+	return practiceAnswerRoute(event, false)
+}
+
+func hardAnswerRoute(event *core.RequestEvent) error {
+	return practiceAnswerRoute(event, true)
+}
+
+func practiceAnswerRoute(event *core.RequestEvent, hard bool) error {
+	if hard {
+		if err := requireFinishedStudy(event.App, currentUser(event)); err != nil {
+			return wordUpdateError(event, err, "Günlük çalışma kontrol edilemedi.")
+		}
+	}
 	var input struct {
 		MissingHint  bool   `json:"missingHint"`
 		RequestID    string `json:"requestId"`
@@ -644,6 +662,9 @@ func extraAnswerRoute(event *core.RequestEvent) error {
 	}
 	if word.Asked == 0 {
 		return bad(event, "Ek çalışma yalnızca önceden çalışılan kelimeler içindir.")
+	}
+	if hard && word.Difficulty < 3 {
+		return bad(event, "Zor kelime alıştırması için zorluk en az 3 olmalı.")
 	}
 	expected := word.Tr
 	if input.Direction == "tr2en" {

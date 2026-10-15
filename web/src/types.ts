@@ -87,4 +87,4 @@ export type AnswerInput = {
   contextIndex: number;
 };
 export type AnswerResult = { correct: boolean; expected: string; word: Word };
-export type Tab = "practice" | "add" | "words" | "stats" | "guide";
+export type Tab = "practice" | "phrases" | "add" | "words" | "stats" | "guide";

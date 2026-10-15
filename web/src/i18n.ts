@@ -1,0 +1,407 @@
+export type Language = "en" | "tr";
+let language: Language = "en";
+const translations: Record<string, string> = {};
+let matcher: RegExp | null = null;
+export function registerTranslations(entries: Record<string, string>) {
+  Object.assign(translations, entries);
+  matcher = null;
+}
+export function setLanguage(value: Language) {
+  language = value;
+}
+export function getLanguage(): Language {
+  return language;
+}
+export function locale(): string {
+  return language === "en" ? "en-US" : "tr-TR";
+}
+export function translate(source: string): string {
+  if (language === "tr") return source;
+  source = source.replace(/\s+/g, " ");
+  if (Object.hasOwn(translations, source)) return translations[source]!;
+  if (!matcher) {
+    const keys = Object.keys(translations).sort((a, b) => b.length - a.length);
+    matcher = new RegExp(
+      "(?<![\\p{L}])(?:" +
+        keys
+          .map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+          .join("|") +
+        ")(?![\\p{L}])",
+      "gu",
+    );
+  }
+  return source.replace(matcher, (value) => translations[value]!);
+}
+export function html(
+  strings: TemplateStringsArray,
+  ...values: unknown[]
+): string {
+  return strings.reduce(
+    (result, part, index) =>
+      result +
+      translate(part) +
+      (index < values.length ? String(values[index] ?? "") : ""),
+    "",
+  );
+}
+registerTranslations({
+  kelime: "words",
+  başarı: "accuracy",
+  "3 günlük öğrenme": "3-day learning",
+  "Vocab ana sayfa": "Vocab home",
+  "Açık temaya geç": "Switch to light mode",
+  "Koyu temaya geç": "Switch to dark mode",
+  Çıkış: "Log out",
+  Alıştırma: "Practice",
+  "Kelime Ekle": "Add word",
+  Kelimelerim: "My words",
+  İstatistik: "Statistics",
+  "Nasıl çalışır?": "How it works",
+  Sayfalar: "Pages",
+  "Önce günlük alıştırmayı iki yönde tamamla":
+    "Complete daily practice in both directions first",
+  "Kalıp alıştırması": "Phrase practice",
+  Dil: "Language",
+  "Yarın (": "Tomorrow (",
+  "farklı kelime tekrarı · Tahmini": "different words to review · Estimated",
+  "yeni kelime.": "new words.",
+  "Önce tekrarlar tamamlanacak. Tahmin mevcut kayıtlara dayanır; cevaplarınla değişebilir.":
+    "Reviews come first. This estimate is based on your current records and may change with your answers.",
+  "SERBEST PRATİK": "FREE PRACTICE",
+  "BUGÜNÜN ÖZETİ": "TODAY'S SUMMARY",
+  "Ek çalışma tamamlandı.": "Extra practice complete.",
+  "Bugünkü çalışma tamamlandı.": "Today's practice is complete.",
+  "cevap verdin. Serbest pratik, günlük istatistikleri ve tekrar planını değiştirmez.":
+    "answers completed. Free practice does not change daily statistics or your review schedule.",
+  Bugün: "Today",
+  "farklı kelime çalıştın (": "different words studied (",
+  "cevap).": "answers).",
+  Doğru: "Correct",
+  Yanlış: "Incorrect",
+  Başarı: "Accuracy",
+  "Yeni kelime": "New words",
+  "Yeni kelime sınırı:": "New word limit:",
+  "/gün · Üç günlük öğrenme puanı:": "/day · Three-day learning score:",
+  "Ek çalışmaya başla": "Start extra practice",
+  "✓ Doğru!": "✓ Correct!",
+  "✕ Yanlış. Doğrusu:": "✕ Incorrect. Correct answer:",
+  "Anlamlar:": "Meanings:",
+  "Bu cümlede:": "In this sentence:",
+  "Türkçe karşılığı": "Turkish meaning",
+  "İngilizce karşılığı": "English equivalent",
+  "Çalışma özeti": "Practice summary",
+  KALAN: "REMAINING",
+  "Ek çalışma": "Extra practice",
+  "Bugünkü çalışma": "Today's practice",
+  "Toplam kelime": "Total words",
+  Öğrenildi: "Learned",
+  "Öğrenme serisi": "Learning streak",
+  gün: "days",
+  "Son yedi gün": "Last seven days",
+  "Günlük hedefin": "Daily goal",
+  tamamlandı: "complete",
+  "Soru yönü": "Question direction",
+  Karışık: "Mixed",
+  "İngilizce → Türkçe": "English → Turkish",
+  "Türkçe → İngilizce": "Turkish → English",
+  "cevap · puan ve tekrar planı etkilenmez":
+    "answers · score and review schedule are unaffected",
+  "İngilizce kelimeyi dinle": "Listen to the English word",
+  "Koyu kelimenin Türkçe karşılığını yaz.":
+    "Enter the Turkish meaning of the bold word.",
+  "Karşılığını yaz...": "Type your answer...",
+  Cevabın: "Your answer",
+  "Sonraki kelime": "Next word",
+  "Kontrol ediliyor…": "Checking…",
+  "Kontrol et": "Check answer",
+  "İpucu açık": "Hint shown",
+  "İpucu göster": "Show hint",
+  "Enter ile kontrol et": "Press Enter to check",
+  "Bu kelimede zorlandın. Cümle desteği ekleyelim mi?":
+    "You've found this word difficult. Add sentence support?",
+  "↻ Tekrar dene": "↻ Try again",
+  "Cümle desteği ekle": "Add sentence support",
+  "Cümle desteğiyle doğru cevap öğrenme puanında yarım sayılır.":
+    "A correct answer with sentence support earns half a point toward your learning score.",
+  görseli: "image",
+  "🔊 Cümleyi dinle": "🔊 Listen to the sentence",
+  "Cevabı açıklamamak için seslendirme, cevap verdikten sonra açılır.":
+    "Audio becomes available after your answer to avoid revealing it.",
+  "Bu kelime için henüz resim veya cümle eklenmedi.":
+    "This word has no image or sentence yet.",
+  "Resmi veya cümleyi düzenle": "Edit image or sentence",
+  "Resim veya cümle ekle": "Add image or sentence",
+  "Serbest pratik: cevaplar istatistiklerini ve tekrar planını etkilemez.":
+    "Free practice: answers do not affect your statistics or review schedule.",
+  "Yanlış kelimeler daha kısa aralıklarla tekrar gelir.":
+    "Words you miss return at shorter intervals.",
+  "Ek çalışmayı bitir": "Finish extra practice",
+  "İpucu ekle": "Add a hint",
+  "Kelimeyi düzenle": "Edit word",
+  "Kelime ekle": "Add word",
+  "Bu kelime için resim veya İngilizce cümle ekle. Kaydettikten sonra soruya döneceksin.":
+    "Add an image or an English sentence for this word. You'll return to the question after saving.",
+  "Kelime anlamını, cümlesini ve görselini hesabına kaydet.":
+    "Save a word's meaning, sentence and image to your account.",
+  "İngilizce kelime": "English word",
+  "Örn. curious": "e.g. curious",
+  meraklı: "meraklı",
+  "Birden fazla anlamı virgül veya / ile ayırabilirsin.":
+    "Separate multiple meanings with a comma or /.",
+  "İngilizce örnek cümle": "English example sentence",
+  "İsteğe bağlı · Kelimeyi cümle içinde hatırlamana yardımcı olur.":
+    "Optional · Helps you remember the word in context.",
+  Vazgeç: "Cancel",
+  Kaydet: "Save",
+  "Kelimeyi ekle": "Add word",
+  "Kelime için görsel ekle": "Add an image for this word",
+  "JPG, PNG veya WebP · En fazla 5 MB": "JPG, PNG or WebP · Up to 5 MB",
+  "Seçilen görselin önizlemesi": "Selected image preview",
+  "Dosya seç, sürükle veya kopyaladığın görseli yapıştır.":
+    "Choose a file, drag an image or paste one from your clipboard.",
+  "Google görsel ara ↗": "Search Google Images ↗",
+  "Bulduğun görseli kopyalayıp buraya yapıştır veya indirip yükle.":
+    "Copy and paste an image here, or download and upload it.",
+  "Mevcut görsel": "Current image",
+  "AI ile destekle": "AI assistance",
+  "Kelime için Türkçe anlam ve basit bir İngilizce cümle önerisi al.":
+    "Get a suggested Turkish meaning and a simple English sentence.",
+  "✦ AI ile öner": "✦ Suggest with AI",
+  "Kelime ilerlemeni ve tekrar zamanlarını gör.":
+    "See your word progress and review dates.",
+  "Masaüstü verilerini bu boş hesabına bir kez taşıyabilirsin. Kelimeler, görseller ve çalışma geçmişin korunur.":
+    "Import your desktop data into this empty account once. Your words, images and practice history are preserved.",
+  "Masaüstü JSON dosyasını seç": "Choose desktop JSON file",
+  "Kelime ekleme ve düzenleme, günlük alıştırmayı iki yönde tamamladığında açılır.":
+    "Adding and editing words unlocks after you complete daily practice in both directions.",
+  "Kelime veya anlam ara...": "Search words or meanings...",
+  "Kelimelerde ara": "Search words",
+  "Aramayı temizle": "Clear search",
+  İngilizce: "English",
+  Türkçe: "Turkish",
+  Soruldu: "Asked",
+  "Doğru / Yanlış": "Correct / Incorrect",
+  "Başarı ve tekrar": "Accuracy and review",
+  İşlemler: "Actions",
+  cümle: "sentence",
+  "İpucu:": "Hints:",
+  "Zorluk:": "Difficulty:",
+  "Son soru:": "Last asked:",
+  "Tekrar:": "Review:",
+  Yönler: "Directions",
+  "Genel:": "Overall:",
+  cevap: "answers",
+  "İlk deneme:": "First attempt:",
+  deneme: "attempts",
+  "Öğrenildi işaretini kaldır": "Unmark as learned",
+  "Öğrenildi işaretle": "Mark as learned",
+  Düzenle: "Edit",
+  "Önce günlük alıştırmayı tamamla": "Complete daily practice first",
+  Sil: "Delete",
+  "Kelime bulunamadı.": "No words found.",
+  "Çeviri yönlerine göre toplam": "Totals by translation direction",
+  "Genel başarı, her yöndeki tüm normal çalışma cevaplarını içerir. İlk tekrar, kelime ilk öğrenildikten sonraki günlerde o yönde verilen günlük ilk cevaptır.":
+    "Overall accuracy includes all regular practice answers in each direction. First recall is the first answer of the day in that direction after the word's initial learning day.",
+  Yön: "Direction",
+  "Toplam cevap": "Total answers",
+  "Genel başarı": "Overall accuracy",
+  "İlk tekrar": "First recall",
+  "Desteksiz / Destekli / Yanlış": "Unaided / Supported / Incorrect",
+  "Ek çalışma ve yönü bilinmeyen eski masaüstü cevapları bu yön toplamlarına dahil değildir. Bu sayılar tüm kayıtlı geçmişi kapsar; üstteki üç günlük öğrenme puanı ayrı hesaplanır.":
+    "Extra practice and old desktop answers with an unknown direction are excluded. These totals cover your entire recorded history; the three-day learning score is calculated separately.",
+  "Günlük çalışma ve kalıcı öğrenme ilerlemen.":
+    "Your daily practice and long-term learning progress.",
+  "Son 3 gün öğrenme": "3-day learning",
+  "Toplam çalışma günü": "Total practice days",
+  "Bugünkü yeni kelime sınırı": "Today's new word limit",
+  "Günlük çalışma": "Daily practice",
+  "Yeni: bugün ilk kez çalışılan kelimeler. Öğrenilen: yeni kelimelerden en az bir kez ipucusuz doğru bilinenler. Kalıcı öğrenme için tekrarlar devam eder.":
+    "New: words first studied that day. Learned: new words answered correctly without a hint at least once. Reviews continue to build long-term memory.",
+  Tarih: "Date",
+  Yeni: "New",
+  Öğrenilen: "Learned",
+  "Eski tekrar": "Reviews",
+  İpucu: "Hints",
+  "farklı kelime": "different words",
+  Kelimeler: "Words",
+  "Henüz çalışma kaydı yok.": "No practice records yet.",
+  "Genel başarı tüm cevapları içerir. Üç günlük öğrenme puanı, her yönün günlük ilk denemesini esas alır. Ek çalışma kayıtları değiştirmez.":
+    "Overall accuracy includes all answers. The three-day learning score uses each direction's first recall attempt of the day. Extra practice does not change these records.",
+  "Yeni kelimeler": "New words",
+  Kapat: "Close",
+  "Bu gün yeni kelime çalışılmadı.": "No new words were studied on this day.",
+  "SON 3 TAKVİM GÜNÜ": "LAST 3 CALENDAR DAYS",
+  "Güncel öğrenme puanın": "Your current learning score",
+  "% öğrenme puanı": "% learning score",
+  "ölçülebilir ilk deneme · Bugün": "measured first attempts · Today",
+  "yeni kelime": "new words",
+  "Üstteki genel başarı tüm normal çalışma cevaplarını içerir. Bu puan yalnızca kalıcılık için ölçülen ilk denemeleri içerir.":
+    "Overall accuracy includes every regular practice answer. This score includes only first attempts measured for retention.",
+  "Vocab nasıl çalışır?": "How does Vocab work?",
+  "Günlük planın, tekrar kuralları ve çalışma araçları.":
+    "Your daily plan, review rules and study tools.",
+  "1. Günlük çalışma ve soru sırası": "1. Daily practice and question order",
+  "2. Doğru, yanlış ve tekrar aralıkları": "2. Answers and review intervals",
+  "3. Öğrenme puanı ve yeni kelime limiti":
+    "3. Learning score and new word limit",
+  "4. İpucu ve ipucu ekleme": "4. Using and adding hints",
+  "5. İsteğe bağlı cümle desteği": "5. Optional sentence support",
+  "6. Anlamlar ve cevap kontrolü": "6. Meanings and answer checking",
+  "7. Sesli okuma": "7. Audio",
+  "8. Ek çalışma": "8. Extra practice",
+  "9. İstatistikler, özet ve Öğrenildi yıldızı":
+    "9. Statistics, summary and the Learned star",
+  "10. Kelimeler, AI ve hesabın": "10. Words, AI and your account",
+  "Öğrenme puanı": "Learning score",
+  "Günlük yeni kelime": "Daily new words",
+  "%70 altı": "Below 70%",
+  "%70–79": "70–79%",
+  "%80–89": "80–89%",
+  "%90 ve üzeri": "90% or higher",
+  "İngilizce → Türkçe, Türkçe → İngilizce veya karışık yönü seçebilirsin. Her yönün tekrar tarihi ve başarı kaydı ayrıdır. Karışık modda aynı kelime iki yönde de gelebilir; tek yön seçersen yalnız o yöndeki sorular gelir.":
+    "Choose English → Turkish, Turkish → English or mixed directions. Each direction has its own review date and performance record. In mixed mode, the same word may appear in both directions; a single-direction filter shows only that direction.",
+  "Önce aynı gün yeniden sorulması gerekenler ve zamanı gelen tekrarlar çalışılır. Aynı tarihte zorlanılan yönler öne çıkar; mümkün olduğunda aynı kelime art arda sorulmaz. Sonra günlük limite göre yeni kelime açılır. Cevabı Kontrol et veya Enter ile gönderir, sonucu gördükten sonra aynı düğmeyle sonraki soruya geçersin.":
+    "Same-day retries and due reviews come first. For the same due date, difficult directions take priority; the same word is not repeated immediately when another question is available. New words then open up to your daily limit. Submit with Check answer or Enter, then use the same button to continue after seeing the result.",
+  "Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla 1, 2, 3, 7, 14 ve 30 güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.":
+    "On a word's first learning day, that direction is scheduled for tomorrow. On later days, an unaided correct first attempt advances its interval through 1, 2, 3, 7, 14 and up to 30 days. Low recent first-attempt performance may cap the interval at 1 or 3 days.",
+  "Yanlış veya ipucu/cümle desteğiyle doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime genellikle araya üç cevap girdikten sonra aynı gün yeniden gelir ve yarına da planlanır. Başka soru kalmadıysa daha erken gelebilir. Aynı gün sonraki desteksiz doğru, yakın tekrarı bitirir; o günün ilk denemesini değiştirmez veya aşamayı ilerletmez. Diğer çeviri yönünün aşaması etkilenmez.":
+    "An incorrect answer or a correct answer with hint/sentence support resets that direction's streak and stage. The word usually returns after three intervening answers and is also scheduled for tomorrow. It may return sooner if no other questions remain. A later unaided correct answer that day clears the retry without changing the day's first attempt or advancing the stage. The other direction is unaffected.",
+  "Son üç takvim gününde her kelimenin her yöndeki günlük ilk kalıcılık denemesi sayılır. İlk öğrenme günündeki cevaplar bu ölçüme girmez. Desteksiz doğru 1 puan, ipucu veya cümle desteğiyle doğru 0,5 puan, yanlış 0 puandır. Aynı cevapta iki desteği kullanmak puanı ikinci kez düşürmez.":
+    "The score uses each word's first daily retention attempt in each direction over the last three calendar days. Answers on the initial learning day are excluded. An unaided correct answer earns 1 point, a supported correct answer earns 0.5 and an incorrect answer earns 0. Using both kinds of support does not reduce the score twice.",
+  "Öğrenme puanı = ilk denemelerden kazanılan puan ÷ ölçülen ilk deneme sayısı × 100.":
+    "Learning score = points earned on first attempts ÷ measured first attempts × 100.",
+  "Günlük sonraki cevaplar genel başarıyı ve çalışma kayıtlarını etkiler; öğrenme puanını değiştirmez.":
+    "Later answers on the same day affect overall accuracy and practice records, but not the learning score.",
+  "Ölçülebilir ilk deneme henüz yoksa limit 1'dir. Önce zamanı gelen tekrarlar tamamlanır; çalışılmamış kelime kalmadıysa yeni kelime gelmez.":
+    "The limit is 1 when there are no measured first attempts yet. Due reviews must be completed first; no new word appears if all words have already been studied.",
+  "İpucu göster, kelimeye kaydedilmiş resmi ve İngilizce örnek cümleyi açar. İkisi de yoksa önce mevcut cevap yanlış olarak kaydedilir, ardından yalnızca o kelimenin düzenleme ekranı açılır. Kaydetmek veya vazgeçmek kaydedilen yanlışı geri almaz; soruya döndüğünde sonraki kelimeye geçebilirsin. Düzenleme ekranını açmak aynı cevap için ikinci bir yanlış oluşturmaz. Ek çalışmada yanlış sonucu gösterilir ama kayıtlı istatistikler değişmez.":
+    "Show hint reveals the word's saved image and English example sentence. If neither exists, the current answer is first recorded as incorrect, then editing opens for that word only. Saving or cancelling does not undo the incorrect answer; you can continue to the next word when you return. Opening the editor does not count a second incorrect answer. Extra practice shows the incorrect result without changing saved statistics.",
+  "Görseli dosyadan seçebilir, sürükleyebilir veya panodan yapıştırabilirsin. İngilizce cümle doğrudan yazılabilir. İpucu ile doğru bilmek günlük doğru sayılır ama kalıcılık ilk denemesinde yarım puan getirir ve o yön kısa aralıkla yeniden sorulur.":
+    "Choose an image file, drag it in or paste it from the clipboard. You can type an English sentence directly. A supported correct answer counts as correct in daily records, but earns half a point on a first retention attempt and schedules that direction sooner.",
+  "İngilizce → Türkçe yönünde en az iki yanlış birikmiş ve o yöndeki ağırlıklı başarı %70'in altındaysa cümle desteği teklif edilir. İki yanlışın art arda olması gerekmez. Teklifi kabul etmeden AI isteği gönderilmez ve cümle sorusu açılmaz.":
+    "Sentence support is offered in English → Turkish when that direction has at least two incorrect answers and weighted accuracy below 70%. The incorrect answers need not be consecutive. No AI request or sentence question starts until you accept.",
+  "Kayıtlı iki örnek varsa yeniden kullanılır; yoksa AI iki kısa İngilizce örnek üretip kelimeye kaydeder. Farklı anlamlar örneklenebilir. Cümle gerçekten gösterilirse cevap destekli sayılır; teklifi görmek veya AI hatası almak sayılmaz. İki cümle destekli sorunun ardından en az bir cümlesiz soru gelir.":
+    "Two saved examples are reused when available; otherwise AI generates and saves two short English examples. They may illustrate different meanings. An answer counts as supported only when a sentence is actually shown; seeing the offer or an AI error does not count. At least one question without a sentence follows two supported questions.",
+  "Türkçe karşılıkları virgül veya / ile ayırabilirsin. Örneğin “miss → özlemek / kaçırmak” için kayıtlı karşılıklardan biri yeterlidir. Birden fazla cevap yazarsan yazdıklarının hepsi kayıtlı karşılıklar arasında olmalıdır.":
+    "Separate Turkish meanings with commas or /. For example, either saved meaning of “miss → özlemek / kaçırmak” is accepted. If you enter multiple answers, every one must match a saved meaning.",
+  "Cümle içinde başka bir anlam gösterilse bile kelimeye kaydedilmiş Türkçe karşılıklardan biri kabul edilir; cevap sonrasında cümledeki anlam ayrıca gösterilir. Kayıtlı olmayan eş anlamlılar ve yazım hataları otomatik doğru sayılmaz.":
+    "Any saved Turkish meaning is accepted even if a sentence illustrates another meaning; the sentence's meaning is shown after your answer. Unsaved synonyms and spelling mistakes are not automatically accepted.",
+  "Yalnızca İngilizce seslendirilir. İngilizce soru gösterildiğinde kelime okunur; o yönde kayıtlı cümle ipucu açıldığında cümle de okunur. Hoparlör düğmeleriyle tekrar dinleyebilirsin.":
+    "Only English is spoken. The word is read when an English question appears, and the saved sentence is read when you open its hint in that direction. Use the speaker buttons to listen again.",
+  "Türkçe → İngilizce sorusunda cevap verilmeden önce İngilizce kelime veya cümle seslendirilmez; örnek cümlede hedef kelime gizlenir. Cevaptan sonra İngilizce kelime okunur.":
+    "For Turkish → English, the English word and sentence are silent before your answer, and the target word is hidden in the example sentence. The English word is read after you answer.",
+  "Günlük çalışma bittikten sonra daha önce cevapladığın kelimelerle serbest pratik yapabilirsin. Kelimeler karıştırılır; tur bitince yeni karışık tur başlar. İstediğin zaman Ek çalışmayı bitir ile çıkabilirsin.":
+    "After daily practice, you can freely practise previously answered words. Words are shuffled, and a new shuffled round starts when the current one ends. Leave at any time with Finish extra practice.",
+  "Ek çalışma yeni kelime açmaz. Doğru, yanlış ve ipucu cevapları; kayıtlı başarıyı, öğrenme puanını, zorluğu, tekrar tarihlerini veya günlük istatistikleri değiştirmez.":
+    "Extra practice introduces no new words. Correct, incorrect and supported answers do not change saved accuracy, learning score, difficulty, review dates or daily statistics.",
+  "İstatistik ekranı İngilizce → Türkçe ve Türkçe → İngilizce yönleri için tüm kayıtlı cevapların doğru/yanlış toplamını, genel başarısını ve ilk tekrar sonuçlarını ayrı gösterir. Yönü bilinmeyen eski masaüstü cevapları bu yön toplamına girmez. Günlük tablo her günün yeni kelime, eski tekrar cevabı, doğru, yanlış, başarı ve ipucu sayılarını gösterir. Eski tekrar, cevap sayısıdır; farklı kelime sayısı ayrıca yazılır. Günlük “öğrenilen”, o gün yeni gelenlerden en az bir kez desteksiz doğru bildiklerindir; kalıcı öğrenme garantisi değildir.":
+    "Statistics show correct/incorrect totals, overall accuracy and first recall results separately for English → Turkish and Turkish → English. Old desktop answers with an unknown direction are excluded from direction totals. The daily table shows new words, review answers, correct and incorrect answers, accuracy and hints. Reviews count answers; distinct words are shown separately. Daily “learned” counts new words answered correctly unaided at least once that day; it does not guarantee long-term retention.",
+  "Kelimelerim'deki yıldızla bir kelimeyi Öğrenildi olarak işaretlersen iki yönü 14 gün sonrasına planlanır; işareti kaldırırsan bugüne alınır. Çalışma sonunda bugünün sonuçları ve yarının tahmini tekrar/yeni kelime sayısı gösterilir. Tahmin gelecekteki cevaplarına göre değişebilir.":
+    "Marking a word Learned with the star in My words schedules both directions for 14 days later; removing the mark makes them due today. At the end of practice, you see today's results and tomorrow's estimated reviews and new words. The estimate may change with future answers.",
+  "Günlük alıştırmayı iki yönde tamamladıktan sonra kelime ekleyebilir ve düzenleyebilirsin. Tamamlanana kadar kelime ekleme, düzenleme ve görsel yükleme kapalıdır. Boş bir hesapta önce başlangıç kelimelerini ekleyebilirsin. Tek istisna, İpucu göster ile açılan ipucusuz kelimedir: cevap önce yanlış kaydedilir ve yalnızca ilgili kelimeyi düzenleyebilirsin. Sonraki soruya geçince bu istisna kapanır. Kelimelerini arayabilir ve silebilirsin. Aynı İngilizce kelime yeniden eklenemez. Kelimelerim tablosunda iki yönün çalışma sonuçları ve sonraki tekrarları ayrı görülebilir. Eski masaüstü cevaplarının bilinmeyen yönleri tahmin edilmez.":
+    "Adding and editing words unlocks after completing daily practice in both directions. Until then, adding, editing and image uploads are locked. An empty account can add starter words first. The only exception is a word without a hint opened through Show hint: the answer is recorded as incorrect first, and only that word may be edited. This exception ends at the next question. You can search and delete words. Duplicate English words cannot be added. My words shows separate results and review dates for both directions. Unknown directions in old desktop answers are not guessed.",
+  "AI ile öner Türkçe anlam ve İngilizce cümle hazırlar; kaydetmeden önce kontrol edebilirsin. Google görsel ara dışarıda arama açar; bulduğun resmi kopyalayıp yapıştırır veya indirip yüklersin. Görsel kaydetmeden önce önizlenir; en fazla 5 MB JPG, PNG veya WebP kabul edilir.":
+    "Suggest with AI prepares a Turkish meaning and an English sentence for you to check before saving. Search Google Images opens an external search; copy and paste an image or download and upload it. Images are previewed before saving; JPG, PNG and WebP files up to 5 MB are accepted.",
+  "Kelimelerin, görsellerin ve ilerlemen hesabına bağlı veritabanında saklanır. Aynı hesapla başka cihazdan devam edebilirsin. Masaüstü JSON aktarımı yalnızca boş hesaba bir kez yapılır; web uygulamasında günlük yedek indirme akışı yoktur.":
+    "Your words, images and progress are stored in a database linked to your account. Sign in on another device to continue. Desktop JSON import is available once for an empty account; the web app has no daily backup download flow.",
+});
+registerTranslations({
+  "11. Zor kelime alıştırması": "11. Hard word practice",
+  "Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru 3 veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.":
+    "After completing daily word practice in both directions, practise previously studied words with a difficulty score of 3 or higher. Eligible words are shuffled. You can finish at any time.",
+  "Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru normal çalışmadaki sonuçlarından hesaplanmaya devam eder.":
+    "This works like extra practice: answers do not change your learning score, difficulty, review schedule or saved statistics. Difficulty continues to be calculated from your regular practice results.",
+  "12. Kalıp alıştırması": "12. Phrase practice",
+  "Kalıp alıştırması, günlük kelime çalışmasından bağımsızdır. İngilizce → Türkçe, Türkçe → İngilizce veya karışık çalışabilirsin. Kalıpların kendi günlük planı, yeni kalıp limiti, tekrar tarihleri ve öğrenme puanı vardır; kelimelerle aynı öğrenme kuralları uygulanır.":
+    "Phrase practice is independent of daily word practice. Choose English → Turkish, Turkish → English or mixed directions. Phrases have their own daily plan, new phrase limit, review dates and learning score, using the same learning rules as words.",
+  "Kalıplar, cevaplar ve ilerleme ayrı veritabanı kayıtlarında tutulur; kelime puanını veya tekrar planını etkilemez. İstatistik sayfasının sağ üstündeki listeden Kelimeler veya Kalıplar seçerek ilgili kayıtları görebilirsin.":
+    "Phrases, answers and progress are stored in separate database records and do not affect word scores or review schedules. Select Words or Phrases at the top right of Statistics to view the corresponding records.",
+  "13. Arayüz dili": "13. Interface language",
+  "Üstteki dil listesinden English veya Türkçe seçebilirsin. Seçimin bu tarayıcıda hatırlanır. Arayüz dili, kelimelerin ve kalıpların kayıtlı anlamlarını veya alıştırmanın çeviri yönünü değiştirmez.":
+    "Choose English or Türkçe from the language selector at the top. Your choice is remembered in this browser. The interface language does not change saved word or phrase meanings or your practice direction.",
+});
+registerTranslations({
+  "Başlangıç kataloğunda 255 farklı kalıp vardır. Her yönün günlük ilk kalıcılık denemesi ayrı ölçülür. Cevap kontrolü noktalama, kesme işareti ve yaygın İngilizce kısaltma farklarına tolerans gösterir.":
+    "The initial catalog contains 255 distinct phrases. Each direction's first daily retention attempt is measured separately. Answer checking tolerates differences in punctuation, apostrophes and common English contractions.",
+  "Zor kelime alıştırması": "Hard word practice",
+  "Zor kelime alıştırması tamamlandı.": "Hard word practice complete.",
+  "Zor kelime alıştırmasını bitir": "Finish hard word practice",
+});
+const phraseEntries: Record<string, string> = {};
+for (const [source, english] of Object.entries(translations)) {
+  if (/kelime|Kelime/.test(source)) {
+    const phrase = source
+      .replace(/kelimelerin/g, "kalıpların")
+      .replace(/kelimelerden/g, "kalıplardan")
+      .replace(/kelimeler/g, "kalıplar")
+      .replace(/kelime/g, "kalıp")
+      .replace(/Kelimeler/g, "Kalıplar")
+      .replace(/Kelime/g, "Kalıp");
+    phraseEntries[phrase] = english
+      .replace(/words/g, "phrases")
+      .replace(/Words/g, "Phrases")
+      .replace(/word/g, "phrase")
+      .replace(/Word/g, "Phrase");
+  }
+}
+registerTranslations(phraseEntries);
+registerTranslations({
+  "Bir hata oluştu. Tekrar deneyebilirsin.":
+    "Something went wrong. Please try again.",
+  "KELİME ÇALIŞMAN": "YOUR WORD PRACTICE",
+  "Bağlantı kurulamadı": "Unable to connect",
+  "Çalışmana hazırlanıyor": "Preparing your practice",
+  "Kelimelerin ve tekrar planın yükleniyor…":
+    "Loading your words and review schedule…",
+  "Yeniden dene": "Try again",
+  "Çalışma bilgileri yükleniyor": "Loading practice data",
+  "JPG, PNG veya WebP görsel seç.": "Choose a JPG, PNG or WebP image.",
+  "Görsel en fazla 5 MB olabilir.": "Images must be 5 MB or smaller.",
+  "Görselin önizlemesi açılamadı. Başka bir dosya seç.":
+    "Unable to preview this image. Choose another file.",
+  " seçildi. Kaydettiğinde yüklenecek.":
+    " selected. It will upload when you save.",
+  "Görseli kopyala veya indirip yükle.":
+    "Copy the image or download and upload it.",
+  "Görsel yüklenemedi.": "Unable to load the image.",
+  "İpucu için resim veya İngilizce cümle ekle.":
+    "Add an image or an English sentence as a hint.",
+  "Resim en fazla 5 MB olabilir.": "Images must be 5 MB or smaller.",
+  "Kelime kaydedildi.": "Word saved.",
+  "Önce İngilizce kelimeyi yaz.": "Enter the English word first.",
+  "AI hazırlıyor…": "AI is preparing a suggestion…",
+  "AI önerisi eklendi. Kaydetmeden önce kontrol edebilirsin.":
+    "AI suggestion added. Review it before saving.",
+  "Ek çalışmadan önce günlük alıştırmayı iki yönde tamamla.":
+    "Complete daily practice in both directions before extra practice.",
+  "Ek çalışma için önce kelime çalışmalısın.":
+    "Study some words before starting extra practice.",
+  "Bu ek çalışma cevabı yanlış sayıldı. İstatistiklerin değişmedi.":
+    "This extra practice answer was marked incorrect. Your statistics have not changed.",
+  "İpucu bulunmadığı için cevap yanlış olarak kaydedildi. Şimdi bu kelimeye ipucu ekleyebilirsin.":
+    "No hint was available, so the answer was recorded as incorrect. You can now add a hint for this word.",
+  "Cümle hazırlanıyor…": "Preparing a sentence…",
+  "Günlük alıştırma sürerken yalnızca İpucu göster üzerinden ipucusuz kelimeyi düzenleyebilirsin.":
+    "During daily practice, only a word with no hint opened through Show hint can be edited.",
+  "Kelime düzenlemek için önce günlük alıştırmayı iki yönde tamamla.":
+    "Complete daily practice in both directions before editing words.",
+  "Bu kelimeyi silmek istiyor musun?": "Delete this word?",
+  "JSON dosyası en fazla 32 MB olabilir.":
+    "The JSON file must be 32 MB or smaller.",
+  "Masaüstü verilerin taşınıyor; bu sayfayı açık tut.":
+    "Importing your desktop data; keep this page open.",
+  "Bu dosya zaten taşınmıştı.": "This file has already been imported.",
+  "Taşıma tamamlandı.": "Import complete.",
+  "günlük kayıt ve": "daily records and",
+  "görsel hesabında.": "images in your account.",
+  "Temayı değiştir": "Switch theme",
+  "Kelime çalışmana giriş yap": "Sign in to your word practice",
+  "E-posta": "Email",
+  Şifre: "Password",
+  "Giriş yap": "Sign in",
+  "Oturumun sona erdi. Yeniden giriş yap.":
+    "Your session has expired. Please sign in again.",
+  "Giriş yapılamadı. E-posta ve şifreni kontrol et.":
+    "Unable to sign in. Check your email and password.",
+  "İstek başarısız (": "Request failed (",
+});

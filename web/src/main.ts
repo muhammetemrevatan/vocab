@@ -3,18 +3,45 @@ import * as api from "./api";
 import type { AnswerInput, AppState, Tab, Word } from "./types";
 import { escape, speak } from "./ui";
 import * as views from "./views";
+import { html, translate, getLanguage, setLanguage } from "./i18n";
+import {
+  phrasePractice,
+  statisticsSource,
+  type PhraseViewState,
+} from "./phrase-views";
 const root = document.querySelector<HTMLDivElement>("#app")!;
+const freshPhraseView = (): PhraseViewState => ({
+  data: null,
+  question: null,
+  result: null,
+  direction: "mixed",
+  given: "",
+  hint: false,
+  busy: false,
+});
+let phrases = freshPhraseView();
+let phraseStarted = false;
+let statisticsKind: "words" | "phrases" = "words";
+let phraseRequest: {
+  input: Parameters<typeof api.phraseAnswer>[0];
+  key: string;
+} | null = null;
+let hardPool: Word[] = [];
 let view: views.ViewState | null = null;
 let message = "";
 let loading = false;
 let extraQueue: Word[] = [];
-let answerRequest: { input: AnswerInput; key: string } | null = null;
+let answerRequest: {
+  input: AnswerInput;
+  key: string;
+} | null = null;
 let formReturn: Tab = "words";
 let hintEditWordId: string | null = null;
 let renderGeneration = 0;
 let darkMode = false;
 try {
   darkMode = localStorage.getItem("vocab-theme") === "dark";
+  setLanguage(localStorage.getItem("vocab-language") === "tr" ? "tr" : "en");
 } catch {}
 function initial(data: AppState): views.ViewState {
   return {
@@ -38,13 +65,18 @@ function initial(data: AppState): views.ViewState {
 }
 function errorText(error: unknown) {
   return error instanceof Error
-    ? error.message
-    : "Bir hata oluştu. Tekrar deneyebilirsin.";
+    ? translate(error.message)
+    : translate("Bir hata oluştu. Tekrar deneyebilirsin.");
 }
 function handleError(error: unknown) {
   message = errorText(error);
   if (error instanceof api.AuthExpiredError) {
     view = null;
+    phrases = freshPhraseView();
+    phraseStarted = false;
+    phraseRequest = null;
+    statisticsKind = "words";
+    hardPool = [];
     loading = false;
     render();
   } else if (!view && api.currentUser()) {
@@ -62,8 +94,146 @@ async function refresh() {
   if (view) view.data = data;
   else view = initial(data);
 }
+function bindLanguage() {
+  root
+    .querySelector<HTMLSelectElement>("#language")
+    ?.addEventListener("change", (event) => {
+      if (view?.busy || phrases.busy) return;
+      const language =
+        (event.target as HTMLSelectElement).value === "tr" ? "tr" : "en";
+      const form = root.querySelector<HTMLFormElement>(
+        translate("#wordForm, #loginForm"),
+      );
+      const draft = form ? new FormData(form) : null;
+      setLanguage(language);
+      message = "";
+      try {
+        localStorage.setItem("vocab-language", language);
+      } catch {}
+      render();
+      const restored = root.querySelector<HTMLFormElement>(
+        translate("#wordForm, #loginForm"),
+      );
+      if (draft && restored)
+        for (const [name, value] of draft) {
+          const field = restored.elements.namedItem(name) as
+            HTMLInputElement | HTMLTextAreaElement | null;
+          if (!field) continue;
+          if (
+            value instanceof File &&
+            field instanceof HTMLInputElement &&
+            value.size > 0
+          ) {
+            const files = new DataTransfer();
+            files.items.add(value);
+            field.files = files.files;
+            field.dispatchEvent(new Event("change"));
+          } else if (typeof value === "string") field.value = value;
+        }
+    });
+}
+async function loadPhraseStatistics() {
+  const session = phrases;
+  try {
+    const data = await api.phraseState();
+    if (session !== phrases) return;
+    phrases.data = data;
+  } catch (error) {
+    if (session === phrases) handleError(error);
+  }
+  if (session === phrases) renderPhraseSurface();
+}
+function renderPhraseSurface() {
+  if (
+    view?.tab === "phrases" ||
+    (view?.tab === "stats" && statisticsKind === "phrases")
+  )
+    render();
+}
+async function enterPhrases() {
+  if (!view) return;
+  view.tab = "phrases";
+  message = "";
+  render();
+  if (!phraseStarted && !phrases.busy) await nextPhrase();
+}
+async function nextPhrase() {
+  if (!view || phrases.busy) return;
+  const session = phrases;
+  phrases.busy = true;
+  render();
+  try {
+    const data = await api.phraseState();
+    if (session !== phrases) return;
+    phrases.data = data;
+    const result = await api.phraseNext(phrases.direction);
+    if (session !== phrases) return;
+    phrases.result = null;
+    phrases.given = "";
+    phrases.hint = false;
+    phrases.ready = true;
+    phraseRequest = null;
+    phrases.question = result.question;
+    phrases.data.study = result.study;
+    phraseStarted = true;
+    message = "";
+    if (view?.tab === "phrases" && phrases.question?.direction === "en2tr")
+      speak(phrases.question.word.en);
+  } catch (error) {
+    if (session === phrases) handleError(error);
+  } finally {
+    if (session === phrases) {
+      phrases.busy = false;
+      renderPhraseSurface();
+    }
+  }
+}
+async function submitPhrase() {
+  if (!phrases.question || phrases.busy) return;
+  const session = phrases;
+  if (phrases.result) {
+    await nextPhrase();
+    return;
+  }
+  const given = phrases.given.trim();
+  if (!given) return;
+  const key = html`${phrases.question.word.id}|${phrases.question.direction}|${given}|${phrases.hint}`;
+  if (!phraseRequest || phraseRequest.key !== key)
+    phraseRequest = {
+      key,
+      input: {
+        requestId: crypto.randomUUID(),
+        wordId: phrases.question.word.id,
+        direction: phrases.question.direction,
+        given,
+        hint: phrases.hint,
+      },
+    };
+  phrases.busy = true;
+  render();
+  try {
+    const result = await api.phraseAnswer(phraseRequest.input);
+    if (session !== phrases) return;
+    phrases.result = result;
+    message = "";
+    if (view?.tab === "phrases") speak(phrases.question.word.en);
+    const data = await api.phraseState();
+    if (session !== phrases) return;
+    phrases.data = data;
+  } catch (error) {
+    if (session === phrases) handleError(error);
+  } finally {
+    if (session === phrases) {
+      phrases.busy = false;
+      renderPhraseSurface();
+    }
+  }
+}
 function render() {
   renderGeneration++;
+  document.documentElement.lang = getLanguage();
+  document.title =
+    getLanguage() === "en" ? "Vocab · Word practice" : "Vocab · Kelime Kutusu";
   document.documentElement.dataset.theme = darkMode ? "dark" : "light";
   document
     .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
@@ -73,7 +243,7 @@ function render() {
     return;
   }
   if (!view) {
-    root.innerHTML = `<main class="loading-shell"><section class="loading-card" aria-labelledby="loading-title"><div class="loading-brand"><img src="/favicon.svg" alt="" width="48" height="48"><span>Vocab</span></div><div class="loading-copy"><p class="loading-eyebrow">KELİME ÇALIŞMAN</p><h1 id="loading-title">${message ? "Bağlantı kurulamadı" : "Çalışmana hazırlanıyor"}</h1><p id="notice" role="status" class="${message ? "loading-error" : ""}">${message ? escape(message) : "Kelimelerin ve tekrar planın yükleniyor…"}</p></div>${message ? '<button type="button" class="primary-button loading-retry">Yeniden dene</button>' : '<div class="loading-track" role="progressbar" aria-label="Çalışma bilgileri yükleniyor"><span></span></div>'}</section></main>`;
+    root.innerHTML = html`<main class="loading-shell"><section class="loading-card" aria-labelledby="loading-title"><div class="loading-brand"><img src="/favicon.svg" alt="" width="48" height="48"><span>Vocab</span></div><div class="loading-copy"><p class="loading-eyebrow">KELİME ÇALIŞMAN</p><h1 id="loading-title">${message ? translate("Bağlantı kurulamadı") : translate("Çalışmana hazırlanıyor")}</h1><p id="notice" role="status" class="${message ? "loading-error" : ""}">${message ? escape(message) : translate("Kelimelerin ve tekrar planın yükleniyor…")}</p></div>${message ? translate('<button type="button" class="primary-button loading-retry">Yeniden dene</button>') : translate('<div class="loading-track" role="progressbar" aria-label="Çalışma bilgileri yükleniyor"><span></span></div>')}</section></main>`;
     root
       .querySelector<HTMLButtonElement>(".loading-retry")
       ?.addEventListener("click", () => {
@@ -85,23 +255,55 @@ function render() {
   const content =
     view.tab === "practice"
       ? views.practice(view)
-      : view.tab === "add"
-        ? views.wordForm(view.editing, hintEditWordId === view.editing?.id)
-        : view.tab === "words"
-          ? views.wordList(
-              view.data.words,
-              view.search,
-              view.data.wordEditingLocked,
-            )
-          : view.tab === "stats"
-            ? `${views.statsOverview(view.data)}<section class="content-card">${views.statsTable(view.data.dailyStats, view.selectedDay)}</section>`
-            : views.guide(view.data);
-  root.innerHTML = `<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
+      : view.tab === "phrases"
+        ? phrasePractice(phrases)
+        : view.tab === "add"
+          ? views.wordForm(view.editing, hintEditWordId === view.editing?.id)
+          : view.tab === "words"
+            ? views.wordList(
+                view.data.words,
+                view.search,
+                view.data.wordEditingLocked,
+              )
+            : view.tab === "stats"
+              ? statisticsSource(statisticsKind) +
+                (statisticsKind === "phrases" && !phrases.data
+                  ? html`<section class="content-card">Kalıp istatistikleri hazırlanıyor…</section>`
+                  : html`${views.statsOverview(statisticsKind === "phrases" ? phrases.data! : view.data, statisticsKind)}<section class="content-card">${views.statsTable((statisticsKind === "phrases" ? phrases.data! : view.data).dailyStats, view.selectedDay, statisticsKind)}</section>`)
+              : views.guide(view.data);
+  root.innerHTML = html`<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
     .querySelector<HTMLInputElement>("#desktopBackup")
     ?.addEventListener("change", (event) => {
       const file = (event.target as HTMLInputElement).files?.[0];
       if (file) void importDesktopFile(file);
+    });
+  bindLanguage();
+  root
+    .querySelector<HTMLFormElement>("#phraseAnswerForm")
+    ?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void submitPhrase();
+    });
+  root
+    .querySelector<HTMLInputElement>("#phraseAnswer")
+    ?.addEventListener("input", (event) => {
+      phrases.given = (event.target as HTMLInputElement).value;
+    });
+  root
+    .querySelector<HTMLSelectElement>("#phraseDirection")
+    ?.addEventListener("change", (event) => {
+      phrases.direction = (event.target as HTMLSelectElement).value;
+      void nextPhrase();
+    });
+  root
+    .querySelector<HTMLSelectElement>("#statisticsSource")
+    ?.addEventListener("change", (event) => {
+      statisticsKind = (event.target as HTMLSelectElement).value as
+        "words" | "phrases";
+      if (view) view.selectedDay = null;
+      render();
+      if (statisticsKind === "phrases") void loadPhraseStatistics();
     });
   root
     .querySelector<HTMLFormElement>("#answerForm")
@@ -143,6 +345,10 @@ function render() {
     button.addEventListener("click", () => {
       if (!view || view.busy) return;
       if (button.dataset.tab === "add" && view.data.wordEditingLocked) return;
+      if (button.dataset.tab === "phrases") {
+        void enterPhrases();
+        return;
+      }
       view.tab = button.dataset.tab as Tab;
       view.editing = null;
       hintEditWordId = null;
@@ -158,6 +364,8 @@ function render() {
   root.querySelector<HTMLDialogElement>("#dayDialog")?.showModal();
   if (view.tab === "practice")
     root.querySelector<HTMLInputElement>("#answer")?.focus();
+  if (view.tab === "phrases" && !phrases.busy)
+    root.querySelector<HTMLInputElement>("#phraseAnswer")?.focus();
   void renderImages(renderGeneration);
 }
 function bindImagePicker(form: HTMLFormElement) {
@@ -166,7 +374,6 @@ function bindImagePicker(form: HTMLFormElement) {
   const notice = form.querySelector<HTMLElement>("#imageNotice");
   const preview = form.querySelector<HTMLImageElement>(".upload-preview");
   if (!input || !drop || !notice || !preview) return;
-
   let previewUrl = "";
   const clearPreview = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -177,13 +384,13 @@ function bindImagePicker(form: HTMLFormElement) {
   const showFile = (file: File) => {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       clearPreview();
-      notice.textContent = "JPG, PNG veya WebP görsel seç.";
+      notice.textContent = translate("JPG, PNG veya WebP görsel seç.");
       input.value = "";
       return false;
     }
     if (file.size > 5 * 1024 * 1024) {
       clearPreview();
-      notice.textContent = "Görsel en fazla 5 MB olabilir.";
+      notice.textContent = translate("Görsel en fazla 5 MB olabilir.");
       input.value = "";
       return false;
     }
@@ -196,13 +403,15 @@ function bindImagePicker(form: HTMLFormElement) {
     };
     preview.onerror = () => {
       clearPreview();
-      notice.textContent =
-        "Görselin önizlemesi açılamadı. Başka bir dosya seç.";
+      notice.textContent = translate(
+        "Görselin önizlemesi açılamadı. Başka bir dosya seç.",
+      );
     };
     preview.src = url;
     drop.classList.add("has-preview");
     form.querySelector<HTMLImageElement>(".image-preview")?.remove();
-    notice.textContent = file.name + " seçildi. Kaydettiğinde yüklenecek.";
+    notice.textContent =
+      file.name + translate(" seçildi. Kaydettiğinde yüklenecek.");
     return true;
   };
   const useFile = (file: File) => {
@@ -211,7 +420,6 @@ function bindImagePicker(form: HTMLFormElement) {
     transfer.items.add(file);
     input.files = transfer.files;
   };
-
   input.addEventListener("change", () => {
     const file = input.files?.[0];
     if (file) showFile(file);
@@ -226,7 +434,7 @@ function bindImagePicker(form: HTMLFormElement) {
     drop.classList.remove("is-over");
     const file = event.dataTransfer?.files?.[0];
     if (file) useFile(file);
-    else notice.textContent = "Görseli kopyala veya indirip yükle.";
+    else notice.textContent = translate("Görseli kopyala veya indirip yükle.");
   });
   form.addEventListener("paste", (event) => {
     const file = Array.from(event.clipboardData?.files ?? []).find((item) =>
@@ -237,7 +445,6 @@ function bindImagePicker(form: HTMLFormElement) {
     useFile(file);
   });
 }
-
 async function renderImages(generation: number) {
   if (!view) return;
   for (const element of root.querySelectorAll<HTMLImageElement>(
@@ -256,7 +463,7 @@ async function renderImages(generation: number) {
       else if (element.isConnected) {
         element.hidden = true;
         const label = document.createElement("small");
-        label.textContent = "Görsel yüklenemedi.";
+        label.textContent = translate("Görsel yüklenemedi.");
         element.after(label);
       }
     }
@@ -279,8 +486,16 @@ async function next() {
     resetQuestion();
     if (view.extra) {
       if (!extraQueue.length)
-        extraQueue = shuffle(view.data.words.filter((word) => word.asked > 0));
-      const word = extraQueue.shift();
+        extraQueue = shuffle(
+          view.hard
+            ? hardPool
+            : view.data.words.filter((word) => word.asked > 0),
+        );
+      const queued = extraQueue.shift();
+      view.extraRemaining = queued ? extraQueue.length + 1 : 0;
+      const word = queued
+        ? (view.data.words.find((item) => item.id === queued.id) ?? queued)
+        : undefined;
       view.question = word
         ? {
             word,
@@ -335,7 +550,7 @@ async function checkAnswer() {
   }
   const given = view.given.trim();
   if (!given) return;
-  const key = `${view.question.word.id}|${view.question.direction}|${given}|${view.hint}|${Boolean(view.context)}`;
+  const key = html`${view.question.word.id}|${view.question.direction}|${given}|${view.hint}|${Boolean(view.context)}`;
   if (!answerRequest || answerRequest.key !== key)
     answerRequest = {
       key,
@@ -353,12 +568,16 @@ async function checkAnswer() {
   render();
   try {
     const result = await (view.extra
-      ? api.extraAnswer(answerRequest.input)
+      ? view.hard
+        ? api.hardAnswer(answerRequest.input)
+        : api.extraAnswer(answerRequest.input)
       : api.answer(answerRequest.input));
     if (!view) return;
     view.result = result;
-    if (view.extra) view.extraCount++;
-    else await refresh();
+    if (view.extra) {
+      view.extraCount++;
+      view.extraRemaining = extraQueue.length;
+    } else await refresh();
     speak(view.question!.word.en);
     message = "";
   } catch (error) {
@@ -381,15 +600,17 @@ async function saveWord(form: HTMLFormElement) {
     !view.editing?.image &&
     !(image instanceof File && image.size > 0)
   ) {
-    status.textContent = "İpucu için resim veya İngilizce cümle ekle.";
+    status.textContent = translate(
+      "İpucu için resim veya İngilizce cümle ekle.",
+    );
     return;
   }
   if (image instanceof File && image.size > 5 * 1024 * 1024) {
-    status.textContent = "Resim en fazla 5 MB olabilir.";
+    status.textContent = translate("Resim en fazla 5 MB olabilir.");
     return;
   }
   const submit = form.querySelector<HTMLButtonElement>(
-    "button[type=submit], .form-actions .primary",
+    translate("button[type=submit], .form-actions .primary"),
   )!;
   view.busy = true;
   submit.disabled = true;
@@ -405,7 +626,7 @@ async function saveWord(form: HTMLFormElement) {
       try {
         await api.uploadImage(saved.id, image);
       } catch (error) {
-        status.textContent = `Kelime kaydedildi ancak resim yüklenemedi: ${errorText(error)}. Kaydet ile resmi tekrar deneyebilirsin.`;
+        status.textContent = html`Kelime kaydedildi ancak resim yüklenemedi: ${errorText(error)}. Kaydet ile resmi tekrar deneyebilirsin.`;
         return;
       }
     }
@@ -419,7 +640,7 @@ async function saveWord(form: HTMLFormElement) {
     hintEditWordId = null;
     view.editing = null;
     view.tab = formReturn;
-    message = "Kelime kaydedildi.";
+    message = translate("Kelime kaydedildi.");
     view.busy = false;
     render();
     if (revealHint && view.question?.direction === "en2tr" && updated.sentence)
@@ -438,21 +659,22 @@ async function aiSuggestion(button: HTMLButtonElement) {
   const status = form.querySelector<HTMLElement>("#formNotice")!;
   const word = String(new FormData(form).get("en") ?? "").trim();
   if (!word) {
-    status.textContent = "Önce İngilizce kelimeyi yaz.";
+    status.textContent = translate("Önce İngilizce kelimeyi yaz.");
     return;
   }
   button.disabled = true;
   const original = button.textContent;
-  button.textContent = "AI hazırlıyor…";
+  button.textContent = translate("AI hazırlıyor…");
   try {
     const suggestion = await api.generateWord(word, view?.editing?.id);
     if (!form.isConnected) return;
     (form.elements.namedItem("tr") as HTMLInputElement).value =
-      suggestion.meanings.join(" / ");
+      suggestion.meanings.join(translate(" / "));
     (form.elements.namedItem("sentence") as HTMLTextAreaElement).value =
       suggestion.sentence;
-    status.textContent =
-      "AI önerisi eklendi. Kaydetmeden önce kontrol edebilirsin.";
+    status.textContent = translate(
+      "AI önerisi eklendi. Kaydetmeden önce kontrol edebilirsin.",
+    );
   } catch (error) {
     if (error instanceof api.AuthExpiredError) handleError(error);
     else if (status.isConnected) status.textContent = errorText(error);
@@ -469,6 +691,11 @@ async function action(button: HTMLButtonElement) {
     if (name === "logout") {
       api.logout();
       view = null;
+      phrases = freshPhraseView();
+      phraseStarted = false;
+      phraseRequest = null;
+      statisticsKind = "words";
+      hardPool = [];
       message = "";
       speechSynthesis.cancel();
       render();
@@ -488,19 +715,61 @@ async function action(button: HTMLButtonElement) {
       render();
       return;
     }
-    if (name === "start-extra") {
+    if (name === "phrase-retry") {
+      await nextPhrase();
+      return;
+    }
+    if (
+      name === "phrase-hint" &&
+      phrases.question &&
+      !phrases.result &&
+      !phrases.busy
+    ) {
+      phrases.hint = true;
+      render();
+      return;
+    }
+    if (
+      name === "phrase-speak" &&
+      phrases.question &&
+      (phrases.question.direction === "en2tr" || phrases.result)
+    ) {
+      speak(phrases.question.word.en);
+      return;
+    }
+    if (name === "start-extra" || name === "start-hard") {
       if (view.data.wordEditingLocked) {
-        message = "Ek çalışmadan önce günlük alıştırmayı iki yönde tamamla.";
+        message = translate(
+          "Ek çalışmadan önce günlük alıştırmayı iki yönde tamamla.",
+        );
         render();
         return;
       }
-      const studied = view.data.words.filter((word) => word.asked > 0);
+      let studied: Word[];
+      view.busy = true;
+      render();
+      try {
+        studied =
+          name === "start-hard"
+            ? (await api.hardWords()).words
+            : view.data.words.filter((word) => word.asked > 0);
+      } finally {
+        view.busy = false;
+      }
       if (!studied.length) {
-        message = "Ek çalışma için önce kelime çalışmalısın.";
+        message =
+          name === "start-hard"
+            ? translate(
+                "Zorluk skoru 3 veya üzeri olan çalışılmış kelimen yok.",
+              )
+            : translate("Ek çalışma için önce kelime çalışmalısın.");
         render();
         return;
       }
       view.extra = true;
+      view.hard = name === "start-hard";
+      if (view.hard) hardPool = studied;
+      view.extraPoolSize = studied.length;
       view.extraCount = 0;
       extraQueue = shuffle(studied);
       await next();
@@ -508,6 +777,9 @@ async function action(button: HTMLButtonElement) {
     }
     if (name === "stop-extra") {
       view.extra = false;
+      view.hard = false;
+      view.extraPoolSize = undefined;
+      view.extraRemaining = undefined;
       extraQueue = [];
       await refresh();
       await next();
@@ -517,7 +789,7 @@ async function action(button: HTMLButtonElement) {
       const word = view.question.word;
       if (!word.image && !word.sentence?.trim() && !view.context) {
         if (!view.result) {
-          const key = `${word.id}|${view.question.direction}|missing-hint`;
+          const key = html`${word.id}|${view.question.direction}|missing-hint`;
           if (!answerRequest || answerRequest.key !== key) {
             answerRequest = {
               key,
@@ -537,10 +809,14 @@ async function action(button: HTMLButtonElement) {
           render();
           try {
             const result = await (view.extra
-              ? api.extraAnswer(answerRequest.input)
+              ? view.hard
+                ? api.hardAnswer(answerRequest.input)
+                : api.extraAnswer(answerRequest.input)
               : api.answer(answerRequest.input));
-            if (view.extra) view.extraCount++;
-            else await refresh();
+            if (view.extra) {
+              view.extraCount++;
+              view.extraRemaining = extraQueue.length;
+            } else await refresh();
             view.result = result;
           } catch (error) {
             view.busy = false;
@@ -555,8 +831,12 @@ async function action(button: HTMLButtonElement) {
         formReturn = "practice";
         view.tab = "add";
         message = view.extra
-          ? "Bu ek çalışma cevabı yanlış sayıldı. İstatistiklerin değişmedi."
-          : "İpucu bulunmadığı için cevap yanlış olarak kaydedildi. Şimdi bu kelimeye ipucu ekleyebilirsin.";
+          ? translate(
+              "Bu ek çalışma cevabı yanlış sayıldı. İstatistiklerin değişmedi.",
+            )
+          : translate(
+              "İpucu bulunmadığı için cevap yanlış olarak kaydedildi. Şimdi bu kelimeye ipucu ekleyebilirsin.",
+            );
         render();
         return;
       }
@@ -594,7 +874,7 @@ async function action(button: HTMLButtonElement) {
       view.question.direction === "en2tr"
     ) {
       button.disabled = true;
-      button.textContent = "Cümle hazırlanıyor…";
+      button.textContent = translate("Cümle hazırlanıyor…");
       const questionId = view.question.word.id;
       try {
         const context = await api.generateContext(questionId);
@@ -609,7 +889,7 @@ async function action(button: HTMLButtonElement) {
       } catch (error) {
         if (error instanceof api.AuthExpiredError) handleError(error);
         else {
-          view.contextError = `Cümle oluşturma başarısız: ${errorText(error)}`;
+          view.contextError = html`Cümle oluşturma başarısız: ${errorText(error)}`;
           render();
         }
       }
@@ -623,7 +903,8 @@ async function action(button: HTMLButtonElement) {
       )?.value.trim();
       if (!word) {
         const notice = form?.querySelector<HTMLElement>("#formNotice");
-        if (notice) notice.textContent = "Önce İngilizce kelimeyi yaz.";
+        if (notice)
+          notice.textContent = translate("Önce İngilizce kelimeyi yaz.");
         return;
       }
       const search = new URL("https://www.google.com/search");
@@ -637,8 +918,9 @@ async function action(button: HTMLButtonElement) {
         view.data.progress.hintEditWordId === view.question.word.id &&
         view.data.progress.hintEditSequence === view.data.progress.sequence;
       if (view.data.wordEditingLocked && !hintException) {
-        message =
-          "Günlük alıştırma sürerken yalnızca İpucu göster üzerinden ipucusuz kelimeyi düzenleyebilirsin.";
+        message = translate(
+          "Günlük alıştırma sürerken yalnızca İpucu göster üzerinden ipucusuz kelimeyi düzenleyebilirsin.",
+        );
         render();
         return;
       }
@@ -651,8 +933,9 @@ async function action(button: HTMLButtonElement) {
     }
     if (name === "edit" && id) {
       if (view.data.wordEditingLocked) {
-        message =
-          "Kelime düzenlemek için önce günlük alıştırmayı iki yönde tamamla.";
+        message = translate(
+          "Kelime düzenlemek için önce günlük alıştırmayı iki yönde tamamla.",
+        );
         render();
         return;
       }
@@ -673,7 +956,7 @@ async function action(button: HTMLButtonElement) {
     if (
       name === "delete" &&
       id &&
-      confirm("Bu kelimeyi silmek istiyor musun?")
+      confirm(translate("Bu kelimeyi silmek istiyor musun?"))
     ) {
       button.disabled = true;
       await api.removeWord(id);
@@ -700,8 +983,10 @@ async function action(button: HTMLButtonElement) {
     }
     if (name === "day-words") {
       view.selectedDay =
-        view.data.dailyStats.find((day) => day.date === button.dataset.date) ??
-        null;
+        (statisticsKind === "phrases"
+          ? phrases.data!.dailyStats
+          : view.data.dailyStats
+        ).find((day) => day.date === button.dataset.date) ?? null;
       render();
       return;
     }
@@ -717,18 +1002,18 @@ async function action(button: HTMLButtonElement) {
 async function importDesktopFile(file: File) {
   if (!view || view.busy || loading) return;
   if (file.size > 32 * 1024 * 1024) {
-    message = "JSON dosyası en fazla 32 MB olabilir.";
+    message = translate("JSON dosyası en fazla 32 MB olabilir.");
     render();
     return;
   }
   view.busy = true;
-  message = "Masaüstü verilerin taşınıyor; bu sayfayı açık tut.";
+  message = translate("Masaüstü verilerin taşınıyor; bu sayfayı açık tut.");
   render();
   try {
     const result = await api.importDesktop(file);
     await refresh();
     view.tab = "stats";
-    message = `${result.alreadyImported ? "Bu dosya zaten taşınmıştı." : "Taşıma tamamlandı."} ${result.words} kelime, ${result.days} günlük kayıt ve ${result.images} görsel hesabında.`;
+    message = html`${result.alreadyImported ? translate("Bu dosya zaten taşınmıştı.") : translate("Taşıma tamamlandı.")} ${result.words} kelime, ${result.days} günlük kayıt ve ${result.images} görsel hesabında.`;
   } catch (error) {
     message = errorText(error);
   } finally {
@@ -737,7 +1022,8 @@ async function importDesktopFile(file: File) {
   }
 }
 function loginView() {
-  root.innerHTML = `<main class="login-shell"><button type="button" class="icon-button login-theme" data-action="toggle-theme" aria-label="Temayı değiştir">${darkMode ? "☼" : "☾"}</button><section class="login"><div class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm"><label>E-posta<input name="email" type="email" required autocomplete="username"></label><label>Şifre<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Giriş yap</button><p id="notice" class="error" role="status">${escape(message)}</p></form></section></main>`;
+  root.innerHTML = html`<main class="login-shell"><label class="login-language" for="language">Dil<select id="language" class="filter-button"><option value="en" ${getLanguage() === "en" ? "selected" : ""}>English</option><option value="tr" ${getLanguage() === "tr" ? "selected" : ""}>Türkçe</option></select></label><button type="button" class="icon-button login-theme" data-action="toggle-theme" aria-label="Temayı değiştir">${darkMode ? "☼" : "☾"}</button><section class="login"><div class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm"><label>E-posta<input name="email" type="email" required autocomplete="username"></label><label>Şifre<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Giriş yap</button><p id="notice" class="error" role="status">${escape(message)}</p></form></section></main>`;
+  bindLanguage();
   root
     .querySelector<HTMLButtonElement>("[data-action='toggle-theme']")
     ?.addEventListener("click", () => {
