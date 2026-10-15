@@ -11,7 +11,7 @@ An account-based web application for learning English vocabulary and everyday ph
 
 The Statistics page has a Words/Phrases selector. Phrase data is stored in separate `phrases`, `phrase_daily_stats`, `phrase_progress` and `phrase_answer_receipts` collections, scoped to each user. The catalog is initialized when a user first opens phrase practice or phrase statistics.
 
-Adding and editing words unlocks after daily word practice is complete. If Show hint is used on a word without saved hint content, an incorrect answer is recorded before editing that word is allowed. The exception expires at the next question.
+Adding and editing words unlocks after daily word practice is complete. If Show hint is used on a word without saved hint content, an incorrect answer is recorded before editing that word is allowed. An incorrect answer also allows hint editing on that word without recording another incorrect answer. The exception expires at the next question.
 
 ## Technology stack
 

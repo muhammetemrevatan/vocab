@@ -919,7 +919,7 @@ async function action(button: HTMLButtonElement) {
         view.data.progress.hintEditSequence === view.data.progress.sequence;
       if (view.data.wordEditingLocked && !hintException) {
         message = translate(
-          "Günlük alıştırma sürerken yalnızca İpucu göster üzerinden ipucusuz kelimeyi düzenleyebilirsin.",
+          "Günlük alıştırma sürerken yalnızca yanlış cevapladığın kelimeye ipucu ekleyebilirsin.",
         );
         render();
         return;

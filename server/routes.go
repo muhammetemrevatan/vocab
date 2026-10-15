@@ -396,7 +396,7 @@ func answerRoute(event *core.RequestEvent) error {
 		outcome = applyAnswer(&word, &daily, &progress, input.Direction, input.Given, input.Hint, input.Context, input.ContextIndex, day)
 		progress.HintEditWordID, progress.HintEditDay = "", ""
 		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
-		if input.MissingHint {
+		if !outcome.Correct {
 			progress.HintEditWordID, progress.HintEditDay, progress.HintEditSequence = word.ID, day, progress.Sequence
 		}
 		record.Set("state", word)

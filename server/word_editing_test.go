@@ -134,6 +134,49 @@ func TestEmptyAccountCanAddStarterWordsAndImages(t *testing.T) {
 	requireStatus(t, f.request(t, "POST", "/api/wordbox/words", f.ownerToken, map[string]string{"en": "visit", "tr": "ziyaret etmek"}), http.StatusCreated)
 }
 
+func TestWrongAnswerAllowsHintEditingWithoutAnotherWrongAnswer(t *testing.T) {
+	for _, hasHint := range []bool{false, true} {
+		t.Run(map[bool]string{false: "missing hint", true: "existing hint"}[hasHint], func(t *testing.T) {
+			f := newRouteFixture(t)
+			word := f.add(t, f.ownerToken, "ahead", "ileride / önde")
+			if !hasHint {
+				_, err := updateOwnedWord(f.app, f.owner.Id, word.ID, func(_ core.App, _ *core.Record, w *WordState) error { w.Sentence = ""; return nil })
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			requireStatus(t, f.request(t, "POST", "/api/wordbox/next", f.ownerToken, map[string]string{"direction": "en2tr"}), http.StatusOK)
+			other := f.add(t, f.ownerToken, "other", "diğer")
+			input := answerPayload(word.ID, "wrong-answer-hint-edit-001", "başlık")
+			requireStatus(t, f.request(t, "POST", "/api/wordbox/answer", f.ownerToken, input), http.StatusOK)
+			state := decodeRoute[stateResponse](t, f.request(t, "GET", "/api/wordbox/state", f.ownerToken, nil))
+			if !state.WordEditingLocked || state.Progress.HintEditWordID != word.ID {
+				t.Fatal("wrong answer must unlock only the current word's hint editor")
+			}
+			requireStatus(t, f.request(t, "PATCH", "/api/wordbox/words/"+word.ID, f.ownerToken, map[string]string{"en": word.En, "tr": word.Tr, "sentence": "Go straight ahead."}), http.StatusOK)
+			requireStatus(t, f.uploadHintImage(t, word.ID), http.StatusOK)
+			requireStatus(t, f.request(t, "PATCH", "/api/wordbox/words/"+other.ID, f.ownerToken, map[string]string{"en": other.En, "tr": other.Tr, "sentence": "Other hint."}), http.StatusForbidden)
+			state = decodeRoute[stateResponse](t, f.request(t, "GET", "/api/wordbox/state", f.ownerToken, nil))
+			if state.Progress.Sequence != 1 || state.DailyStats[0].Incorrect != 1 || state.DailyStats[0].Correct != 0 {
+				t.Fatal("hint editing must not submit another answer")
+			}
+			requireStatus(t, f.request(t, "POST", "/api/wordbox/next", f.ownerToken, map[string]string{"direction": "mixed"}), http.StatusOK)
+			requireStatus(t, f.request(t, "PATCH", "/api/wordbox/words/"+word.ID, f.ownerToken, map[string]string{"en": word.En, "tr": word.Tr, "sentence": "Another hint."}), http.StatusForbidden)
+		})
+	}
+}
+
+func TestCorrectAnswerDoesNotUnlockHintEditingDuringDailyWork(t *testing.T) {
+	f := newRouteFixture(t)
+	word := f.add(t, f.ownerToken, "ahead", "ileride")
+	requireStatus(t, f.request(t, "POST", "/api/wordbox/answer", f.ownerToken, answerPayload(word.ID, "correct-answer-no-exception", "ileride")), http.StatusOK)
+	state := decodeRoute[stateResponse](t, f.request(t, "GET", "/api/wordbox/state", f.ownerToken, nil))
+	if state.Progress.HintEditWordID != "" {
+		t.Fatal("correct answer must not grant a hint exception")
+	}
+	requireStatus(t, f.request(t, "PATCH", "/api/wordbox/words/"+word.ID, f.ownerToken, map[string]string{"en": word.En, "tr": word.Tr, "sentence": "Changed."}), http.StatusForbidden)
+}
+
 func TestDailyCompletionRequiresBothDirectionsAndUnlocksWordManagement(t *testing.T) {
 	f := newRouteFixture(t)
 	word := f.add(t, f.ownerToken, "miss", "özlemek")
