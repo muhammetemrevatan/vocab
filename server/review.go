@@ -600,15 +600,7 @@ func studyFor(words []WordState, days []DailyStats, day string) Study {
 			study.Introduced++
 		}
 	}
-	if study.Total == 0 {
-		study.NewLimit = 1
-	} else if study.Rate >= .9 {
-		study.NewLimit = 5
-	} else if study.Rate >= .8 {
-		study.NewLimit = 3
-	} else if study.Rate >= .7 {
-		study.NewLimit = 1
-	}
+	study.NewLimit = 5
 	return study
 }
 

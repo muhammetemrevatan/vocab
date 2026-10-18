@@ -4,7 +4,7 @@ An account-based web application for learning English vocabulary and everyday ph
 
 ## Practice modes
 
-- Daily word practice uses independent English-to-Turkish and Turkish-to-English review histories, with adaptive daily new-word limits.
+- Daily word practice uses independent English-to-Turkish and Turkish-to-English review histories, with a fixed daily limit of five new words.
 - Extra practice reviews previously studied words without changing scores, statistics or review dates.
 - Hard word practice unlocks after daily word practice and includes studied words with a difficulty score of 3 or higher. Rounds are shuffled and answers do not modify saved learning data.
 - Phrase practice has its own daily plan, new-phrase allowance, translation-direction histories and statistics. The initial catalog contains 255 unique phrases from the supplied learning document, with repeated entries merged and clear spelling errors corrected. Case, punctuation, apostrophes and supported contraction forms are normalized when checking phrase answers.

@@ -48,7 +48,7 @@ func TestPhraseRoutesKeepDailyPlansAndHistoriesSeparate(t *testing.T) {
 	response := f.request(t, "GET", "/api/wordbox/phrases/state", f.ownerToken, nil)
 	requireStatus(t, response, http.StatusOK)
 	state := decodeRoute[stateResponse](t, response)
-	if len(state.Words) != 255 || state.Study.NewLimit != 1 {
+	if len(state.Words) != 255 || state.Study.NewLimit != 5 {
 		t.Fatal("phrases must have their own starter limit")
 	}
 	f.request(t, "GET", "/api/wordbox/phrases/state", f.ownerToken, nil)
@@ -87,8 +87,8 @@ func TestPhraseRoutesKeepDailyPlansAndHistoriesSeparate(t *testing.T) {
 			Question *Question `json:"question"`
 		}](t, f.request(t, "POST", "/api/wordbox/phrases/next", f.ownerToken, map[string]string{"direction": "mixed"}))
 	}
-	if end.Question != nil {
-		t.Fatal("phrase practice ignored its own daily new-item limit")
+	if end.Question == nil || end.Question.Word.ID == question.Word.ID {
+		t.Fatal("phrase practice should offer another phrase within the five-item limit")
 	}
 	_, _, days, progress, err := loadPhrases(f.app, f.owner.Id)
 	if err != nil || len(days) != 1 || days[0].Correct != 3 || days[0].HintedCorrect != 1 || progress.Sequence != 3 {

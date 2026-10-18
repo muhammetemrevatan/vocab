@@ -35,14 +35,14 @@ func TestLearningScoreUsesFirstRecallNotDailyRetries(t *testing.T) {
 	if daily.Correct != 11 || daily.Incorrect != 1 {
 		t.Fatalf("Daily workload must include retries: %+v", daily)
 	}
-	if study.NewLimit != 0 {
-		t.Fatal("Low recall should not open fresh words")
+	if study.NewLimit != 5 {
+		t.Fatal("Low recall must not reduce the fixed daily limit")
 	}
 }
 
 func TestThreeCalendarDaysAndLimits(t *testing.T) {
 	day := "2026-10-12"
-	for _, tc := range []struct{ correct, supported, limit int }{{7, 0, 1}, {8, 0, 3}, {9, 0, 5}, {6, 0, 0}, {6, 2, 1}} {
+	for _, tc := range []struct{ correct, supported, limit int }{{7, 0, 5}, {8, 0, 5}, {9, 0, 5}, {6, 0, 5}, {6, 2, 5}} {
 		words := make([]WordState, 10)
 		for i := range words {
 			words[i] = establishedWord(day)
@@ -70,7 +70,7 @@ func TestColdStartAndReservationSurviveReload(t *testing.T) {
 	day := "2026-10-12"
 	words := []WordState{testWord()}
 	study := studyFor(words, nil, day)
-	if study.NewLimit != 1 || study.Total != 0 {
+	if study.NewLimit != 5 || study.Total != 0 {
 		t.Fatalf("Starter missing: %+v", study)
 	}
 	q := selectQuestion(words, study, Progress{}, "mixed", day)
@@ -238,5 +238,35 @@ func TestTomorrowSummaryCountsUniqueDueWordsAndCapsFresh(t *testing.T) {
 	}
 	if result = tomorrowSummary([]WordState{a, b, legacy}, nil, day); result.NewLimit != 0 {
 		t.Fatal("No unseen words: prediction must be zero")
+	}
+}
+
+func TestFixedDailyQuotaStopsAtFiveAndResetsTomorrow(t *testing.T) {
+	day := "2026-10-18"
+	words := make([]WordState, 6)
+	for i := range words {
+		words[i] = testWord()
+		words[i].ID = string(rune('a' + i))
+		if i < 5 {
+			words[i].FirstStudyDate = day
+			words[i].Asked = 2
+			ensureDirections(&words[i], day, 0)
+			for _, name := range []string{"en2tr", "tr2en"} {
+				track := direction(&words[i], name)
+				track.Established = true
+				track.LastAttemptDate = day
+				track.NextReviewDate = addDays(day, 2)
+			}
+		}
+	}
+	study := studyFor(words, nil, day)
+	if study.Introduced != 5 || selectQuestion(words, study, Progress{}, "mixed", day) != nil {
+		t.Fatal("Five distinct new words must exhaust today's quota in both directions")
+	}
+	tomorrow := addDays(day, 1)
+	study = studyFor(words, nil, tomorrow)
+	question := selectQuestion(words, study, Progress{}, "mixed", tomorrow)
+	if study.Introduced != 0 || study.NewLimit != 5 || question == nil || question.Word.ID != words[5].ID {
+		t.Fatal("Tomorrow must restore five slots and offer the remaining unstudied word")
 	}
 }
