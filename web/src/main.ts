@@ -3,6 +3,7 @@ import * as api from "./api";
 import type { AnswerInput, AppState, Tab, Word } from "./types";
 import { escape, speak } from "./ui";
 import * as views from "./views";
+import { matchingWords, paginate } from "./pagination";
 import { html, translate, getLanguage, setLanguage } from "./i18n";
 import {
   phrasePractice,
@@ -22,6 +23,8 @@ const freshPhraseView = (): PhraseViewState => ({
 let phrases = freshPhraseView();
 let phraseStarted = false;
 let statisticsKind: "words" | "phrases" = "words";
+let wordPage = 1;
+let statisticsPages = { words: 1, phrases: 1 };
 let phraseRequest: {
   input: Parameters<typeof api.phraseAnswer>[0];
   key: string;
@@ -76,6 +79,8 @@ function handleError(error: unknown) {
     phraseStarted = false;
     phraseRequest = null;
     statisticsKind = "words";
+    wordPage = 1;
+    statisticsPages = { words: 1, phrases: 1 };
     hardPool = [];
     loading = false;
     render();
@@ -252,6 +257,17 @@ function render() {
       });
     return;
   }
+  wordPage = paginate(
+    matchingWords(view.data.words, view.search),
+    wordPage,
+  ).page;
+  const statisticsData =
+    statisticsKind === "phrases" ? phrases.data : view.data;
+  if (statisticsData)
+    statisticsPages[statisticsKind] = paginate(
+      statisticsData.dailyStats,
+      statisticsPages[statisticsKind],
+    ).page;
   const content =
     view.tab === "practice"
       ? views.practice(view)
@@ -264,12 +280,13 @@ function render() {
                 view.data.words,
                 view.search,
                 view.data.wordEditingLocked,
+                wordPage,
               )
             : view.tab === "stats"
               ? statisticsSource(statisticsKind) +
                 (statisticsKind === "phrases" && !phrases.data
                   ? html`<section class="content-card">Kalıp istatistikleri hazırlanıyor…</section>`
-                  : html`${views.statsOverview(statisticsKind === "phrases" ? phrases.data! : view.data, statisticsKind)}<section class="content-card">${views.statsTable((statisticsKind === "phrases" ? phrases.data! : view.data).dailyStats, view.selectedDay, statisticsKind)}</section>`)
+                  : html`${views.statsOverview(statisticsKind === "phrases" ? phrases.data! : view.data, statisticsKind)}<section class="content-card">${views.statsTable((statisticsKind === "phrases" ? phrases.data! : view.data).dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
               : views.guide(view.data);
   root.innerHTML = html`<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
@@ -328,6 +345,7 @@ function render() {
       if (!view) return;
       const input = event.target as HTMLInputElement;
       view.search = input.value;
+      wordPage = 1;
       const cursor = input.selectionStart;
       render();
       const next = root.querySelector<HTMLInputElement>("#search");
@@ -695,6 +713,8 @@ async function action(button: HTMLButtonElement) {
       phraseStarted = false;
       phraseRequest = null;
       statisticsKind = "words";
+      wordPage = 1;
+      statisticsPages = { words: 1, phrases: 1 };
       hardPool = [];
       message = "";
       speechSynthesis.cancel();
@@ -977,8 +997,23 @@ async function action(button: HTMLButtonElement) {
     }
     if (name === "clear-search") {
       view.search = "";
+      wordPage = 1;
       render();
       root.querySelector<HTMLInputElement>("#search")?.focus();
+      return;
+    }
+    if (name === "page-words" || name === "page-stats") {
+      const page = Number(button.dataset.page);
+      if (!Number.isInteger(page) || page < 1) return;
+      if (name === "page-words") wordPage = page;
+      else {
+        statisticsPages[statisticsKind] = page;
+        view.selectedDay = null;
+      }
+      render();
+      root
+        .querySelector(name === "page-words" ? ".list-tools" : "#dailyStats")
+        ?.scrollIntoView({ block: "start" });
       return;
     }
     if (name === "day-words") {

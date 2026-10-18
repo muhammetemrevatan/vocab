@@ -2776,6 +2776,60 @@ button:disabled {
   color: var(--muted);
   font-size: 14px;
 }
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-top: 20px;
+}
+.pagination-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.page-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.page-button {
+  min-width: 38px;
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.page-button[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.page-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.page-gap {
+  color: var(--muted);
+  padding-inline: 3px;
+}
+@media (min-width: 1024px) {
+  .app {
+    zoom: 0.8;
+  }
+}
+@media (max-width: 640px) {
+  .pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
 .stats-toolbar .filter-button {
   min-width: 130px;
 }
