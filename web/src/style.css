@@ -2886,3 +2886,36 @@ button:disabled {
     justify-content: space-between;
   }
 }
+
+.login .field-error {
+  color: #b42332;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.login input[aria-invalid="true"] {
+  border-color: #b42332;
+  box-shadow: 0 0 0 1px #b42332;
+}
+.login input[aria-invalid="true"]:focus-visible {
+  outline: 3px solid #b4233240;
+  outline-offset: 3px;
+}
+.login-alert {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #b4233260;
+  border-radius: 10px;
+  color: #b42332;
+  background: #b423320c;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+[data-theme="dark"] .login .field-error,
+[data-theme="dark"] .login-alert {
+  color: #ff9ba5;
+}
+[data-theme="dark"] .login input[aria-invalid="true"] {
+  border-color: #ff9ba5;
+  box-shadow: 0 0 0 1px #ff9ba5;
+}
+.login [hidden] { display: none; }

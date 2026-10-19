@@ -405,3 +405,17 @@ registerTranslations({
     "Unable to sign in. Check your email and password.",
   "İstek başarısız (": "Request failed (",
 });
+
+registerTranslations({
+  "E-posta adresini yaz.": "Enter your email address.",
+  "Geçerli bir e-posta adresi yaz.": "Enter a valid email address.",
+  "Şifreni yaz.": "Enter your password.",
+  "E-posta ve şifre eşleşmedi.": "Email and password do not match.",
+  "Giriş yapılıyor…": "Signing in…",
+  "Çok fazla deneme yaptın. Biraz bekleyip yeniden dene.":
+    "Too many attempts. Please wait before trying again.",
+  "Giriş hizmetine şu anda ulaşılamıyor. Biraz sonra tekrar dene.":
+    "Sign-in is temporarily unavailable. Please try again later.",
+  "Bağlantı kurulamadı. İnternet bağlantını kontrol edip yeniden dene.":
+    "Could not connect. Check your internet connection and try again.",
+});

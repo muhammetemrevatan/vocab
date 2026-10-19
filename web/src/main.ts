@@ -1057,7 +1057,7 @@ async function importDesktopFile(file: File) {
   }
 }
 function loginView() {
-  root.innerHTML = html`<main class="login-shell"><label class="login-language" for="language">Dil<select id="language" class="filter-button"><option value="en" ${getLanguage() === "en" ? "selected" : ""}>English</option><option value="tr" ${getLanguage() === "tr" ? "selected" : ""}>Türkçe</option></select></label><button type="button" class="icon-button login-theme" data-action="toggle-theme" aria-label="Temayı değiştir">${darkMode ? "☼" : "☾"}</button><section class="login"><div class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm"><label>E-posta<input name="email" type="email" required autocomplete="username"></label><label>Şifre<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Giriş yap</button><p id="notice" class="error" role="status">${escape(message)}</p></form></section></main>`;
+  root.innerHTML = html`<main class="login-shell"><label class="login-language" for="language">Dil<select id="language" class="filter-button"><option value="en" ${getLanguage() === "en" ? "selected" : ""}>English</option><option value="tr" ${getLanguage() === "tr" ? "selected" : ""}>Türkçe</option></select></label><button type="button" class="icon-button login-theme" data-action="toggle-theme" aria-label="Temayı değiştir">${darkMode ? "☼" : "☾"}</button><section class="login"><div class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm" novalidate><label for="loginEmail">E-posta<input id="loginEmail" name="email" type="email" required autocomplete="username" aria-describedby="emailError"><span id="emailError" class="field-error" hidden></span></label><label for="loginPassword">Şifre<input id="loginPassword" name="password" type="password" required autocomplete="current-password" aria-describedby="passwordError"><span id="passwordError" class="field-error" hidden></span></label><p id="notice" class="login-alert" role="alert" tabindex="-1" ${message ? "" : "hidden"}>${escape(message)}</p><button class="primary-button">Giriş yap</button></form></section></main>`;
   bindLanguage();
   root
     .querySelector<HTMLButtonElement>("[data-action='toggle-theme']")
@@ -1068,32 +1068,84 @@ function loginView() {
       } catch {}
       render();
     });
-  root
-    .querySelector<HTMLFormElement>("#loginForm")!
-    .addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (loading) return;
-      const form = event.currentTarget as HTMLFormElement;
-      const data = new FormData(form);
-      const button = form.querySelector("button")!;
-      loading = true;
-      button.disabled = true;
-      try {
-        await api.login(
-          String(data.get("email")),
-          String(data.get("password")),
-        );
-        await refresh();
-        message = "";
-        loading = false;
-        await next();
-      } catch (error) {
-        handleError(error);
-      } finally {
-        loading = false;
-        if (button.isConnected) button.disabled = false;
+  const form = root.querySelector<HTMLFormElement>("#loginForm")!;
+  const email = form.elements.namedItem("email") as HTMLInputElement;
+  const password = form.elements.namedItem("password") as HTMLInputElement;
+  const notice = form.querySelector<HTMLElement>("#notice")!;
+  const setError = (input: HTMLInputElement, text: string) => {
+    input.setAttribute("aria-invalid", String(Boolean(text)));
+    const hint = form.querySelector<HTMLElement>(`#${input.name}Error`)!;
+    hint.textContent = text;
+    hint.hidden = !text;
+  };
+  form.addEventListener("input", (event) => {
+    const input = event.target as HTMLInputElement;
+    if (input === email || input === password) {
+      setError(input, "");
+      notice.hidden = true;
+      message = "";
+    }
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (loading) return;
+    email.value = email.value.trim();
+    setError(
+      email,
+      !email.value
+        ? translate("E-posta adresini yaz.")
+        : !email.validity.valid
+          ? translate("Geçerli bir e-posta adresi yaz.")
+          : "",
+    );
+    setError(password, !password.value ? translate("Şifreni yaz.") : "");
+    const invalid = form.querySelector<HTMLInputElement>(
+      '[aria-invalid="true"]',
+    );
+    notice.hidden = true;
+    if (invalid) {
+      invalid.focus();
+      return;
+    }
+    const button = form.querySelector("button")!;
+    loading = true;
+    form.setAttribute("aria-busy", "true");
+    button.disabled = true;
+    button.textContent = translate("Giriş yapılıyor…");
+    try {
+      await api.login(email.value, password.value);
+      await refresh();
+      message = "";
+      loading = false;
+      await next();
+    } catch (error) {
+      if (!api.currentUser()) {
+        const credentials =
+          error instanceof api.LoginError &&
+          [400, 401, 403].includes(error.status);
+        const text =
+          error instanceof api.LoginError
+            ? error.message
+            : translate(
+                "Bağlantı kurulamadı. İnternet bağlantını kontrol edip yeniden dene.",
+              );
+        if (credentials) {
+          setError(email, translate("E-posta ve şifre eşleşmedi."));
+          setError(password, translate("E-posta ve şifre eşleşmedi."));
+        }
+        notice.textContent = text;
+        notice.hidden = false;
+        notice.focus();
+      } else handleError(error);
+    } finally {
+      loading = false;
+      if (button.isConnected) {
+        button.disabled = false;
+        button.textContent = translate("Giriş yap");
+        form.removeAttribute("aria-busy");
       }
-    });
+    }
+  });
 }
 async function start() {
   render();

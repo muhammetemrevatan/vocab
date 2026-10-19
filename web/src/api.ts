@@ -25,6 +25,19 @@ function authData(): AuthRecord | null {
   }
 }
 export const currentUser = () => authData()?.record ?? null;
+export class LoginError extends Error {
+  constructor(public status: number) {
+    super(
+      translate(
+        status === 429
+          ? "Çok fazla deneme yaptın. Biraz bekleyip yeniden dene."
+          : status >= 500
+            ? "Giriş hizmetine şu anda ulaşılamıyor. Biraz sonra tekrar dene."
+            : "Giriş yapılamadı. E-posta ve şifreni kontrol et.",
+      ),
+    );
+  }
+}
 export async function login(email: string, password: string) {
   const response = await fetch("/api/collections/users/auth-with-password", {
     method: "POST",
@@ -32,11 +45,8 @@ export async function login(email: string, password: string) {
     body: JSON.stringify({ identity: email, password }),
     signal: AbortSignal.timeout(30000),
   });
-  const result = (await response.json()) as AuthRecord & { message?: string };
-  if (!response.ok)
-    throw new Error(
-      translate("Giriş yapılamadı. E-posta ve şifreni kontrol et."),
-    );
+  if (!response.ok) throw new LoginError(response.status);
+  const result = (await response.json()) as AuthRecord;
   localStorage.setItem(authKey, JSON.stringify(result));
 }
 export function logout() {
