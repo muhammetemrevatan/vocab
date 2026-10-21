@@ -8,6 +8,8 @@ services:
       TZ: Europe/Istanbul
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_TEXT_MODEL: ${GEMINI_TEXT_MODEL:-gemini-3.1-flash-lite}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_TEXT_MODEL: ${OPENROUTER_TEXT_MODEL:-openrouter/free}
     volumes:
       - vocab_data:/app/pb_data
     healthcheck:

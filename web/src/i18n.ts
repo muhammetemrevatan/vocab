@@ -419,3 +419,8 @@ registerTranslations({
   "Bağlantı kurulamadı. İnternet bağlantını kontrol edip yeniden dene.":
     "Could not connect. Check your internet connection and try again.",
 });
+
+registerTranslations({
+  "AI önerisi alınamazsa otomatik olarak diğer yapılandırılmış AI servisi denenir. Sonucu kaydetmeden önce kontrol et.":
+    "If an AI suggestion fails, the other configured AI service is tried automatically. Review the result before saving.",
+});

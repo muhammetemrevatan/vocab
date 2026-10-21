@@ -197,6 +197,7 @@ func TestRoutesOwnerIsolationAndDuplicateWords(t *testing.T) {
 
 func TestAIRoutesNeedConfiguredKey(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("OPENROUTER_API_KEY", "")
 	f := newRouteFixture(t)
 	word := f.add(t, f.ownerToken, "miss", "özlemek")
 	f.completeStudy(t)
@@ -209,7 +210,7 @@ func TestAIRoutesNeedConfiguredKey(t *testing.T) {
 	} {
 		response := f.request(t, "POST", route.path, f.ownerToken, route.body)
 		requireStatus(t, response, http.StatusServiceUnavailable)
-		if got := decodeRoute[map[string]string](t, response); got["error"] != "AI özelliği için sunucuda Gemini API anahtarı ayarlanmamış." {
+		if got := decodeRoute[map[string]string](t, response); got["error"] != "AI özelliği için sunucuda Gemini veya OpenRouter API anahtarı ayarlanmamış." {
 			t.Fatalf("Unexpected AI configuration error: %v", got)
 		}
 	}

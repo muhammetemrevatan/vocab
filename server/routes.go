@@ -2,13 +2,11 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -720,13 +718,13 @@ func aiWordRoute(event *core.RequestEvent) error {
 	if err := requireWordEditing(event.App, currentUser(event), input.WordID); err != nil {
 		return wordUpdateError(event, err, "Günlük çalışma kontrol edilemedi.")
 	}
-	if strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) == "" {
-		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI özelliği için sunucuda Gemini API anahtarı ayarlanmamış."})
+	if !aiConfigured() {
+		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI özelliği için sunucuda Gemini veya OpenRouter API anahtarı ayarlanmamış."})
 	}
 	if !allowAIGeneration(currentUser(event)) {
 		return event.JSON(http.StatusTooManyRequests, map[string]string{"error": "Çok sık AI isteği gönderdin. Bir dakika sonra tekrar dene."})
 	}
-	result, err := askGemini(event, "Bu İngilizce kelime için Türkçe karşılıkları ve A1-A2 seviyesinde tek kısa İngilizce örnek cümle üret. Kelime cümlede doğal biçimde geçsin. Yalnızca JSON döndür: {\"meanings\":[\"...\"],\"sentence\":\"...\"}. Kelime: "+input.Word)
+	result, err := askAI(event.Request.Context(), "Bu İngilizce kelime için Türkçe karşılıkları ve A1-A2 seviyesinde tek kısa İngilizce örnek cümle üret. Kelime cümlede doğal biçimde geçsin. Yalnızca JSON döndür: {\"meanings\":[\"...\"],\"sentence\":\"...\"}. Kelime: "+input.Word, validateSuggestion)
 	if err != nil {
 		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI önerisi alınamadı: " + err.Error()})
 	}
@@ -735,58 +733,6 @@ func aiWordRoute(event *core.RequestEvent) error {
 		return event.JSON(http.StatusBadGateway, map[string]string{"error": "AI geçerli anlam ve örnek cümle üretemedi. Tekrar deneyebilirsin."})
 	}
 	return event.JSON(http.StatusOK, suggestion)
-}
-
-func askGemini(event *core.RequestEvent, prompt string) (string, error) {
-	key := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
-	if key == "" {
-		return "", fmt.Errorf("sunucuda Gemini API anahtarı ayarlanmamış")
-	}
-	model := strings.TrimSpace(os.Getenv("GEMINI_TEXT_MODEL"))
-	if model == "" {
-		model = "gemini-3.1-flash-lite"
-	}
-	body, _ := json.Marshal(map[string]any{
-		"contents":         []any{map[string]any{"parts": []any{map[string]string{"text": prompt}}}},
-		"generationConfig": map[string]any{"responseMimeType": "application/json"},
-	})
-	ctx, cancel := context.WithTimeout(event.Request.Context(), 35*time.Second)
-	defer cancel()
-	url := "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("x-goog-api-key", key)
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	responseBytes, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-	if err != nil {
-		return "", err
-	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", fmt.Errorf("Gemini isteği başarısız oldu (%d)", response.StatusCode)
-	}
-	var output struct {
-		Candidates []struct {
-			Content struct {
-				Parts []struct {
-					Text string `json:"text"`
-				} `json:"parts"`
-			} `json:"content"`
-		} `json:"candidates"`
-	}
-	if err := json.Unmarshal(responseBytes, &output); err != nil {
-		return "", err
-	}
-	if len(output.Candidates) == 0 || len(output.Candidates[0].Content.Parts) == 0 {
-		return "", fmt.Errorf("Gemini boş yanıt döndürdü")
-	}
-	return output.Candidates[0].Content.Parts[0].Text, nil
 }
 
 func contextRoute(event *core.RequestEvent) error {
@@ -802,15 +748,15 @@ func contextRoute(event *core.RequestEvent) error {
 		return event.JSON(http.StatusOK, word.ContextPack)
 	}
 	prompt := "İngilizce kelime için iki farklı kısa A1-A2 İngilizce cümle yaz. Present simple veya present continuous kullan. Her cümlede hedef kelimeyi aynen kullan. Her cümle hedef kelimenin Türkçe anlamlarından yalnızca birini ölçsün; o cümlede uygun Türkçe karşılığı meanings alanında verilsin. Yalnızca JSON: {\"examples\":[{\"sentence\":\"...\",\"meanings\":[\"...\"]},{\"sentence\":\"...\",\"meanings\":[\"...\"]}]}. Kelime: " + word.En + ". Türkçe anlamları: " + word.Tr
-	if strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) == "" {
-		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI özelliği için sunucuda Gemini API anahtarı ayarlanmamış."})
+	if !aiConfigured() {
+		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI özelliği için sunucuda Gemini veya OpenRouter API anahtarı ayarlanmamış."})
 	}
 	if !allowAIGeneration(currentUser(event)) {
 		return event.JSON(http.StatusTooManyRequests, map[string]string{"error": "Çok sık AI isteği gönderdin. Bir dakika sonra tekrar dene."})
 	}
-	result, err := askGemini(event, prompt)
+	result, err := askAI(event.Request.Context(), prompt, func(result string) error { return validateContext(result, word.En) })
 	if err != nil {
-		return event.JSON(http.StatusBadGateway, map[string]string{"error": "Cümle oluşturulamadı. Tekrar deneyebilirsin."})
+		return event.JSON(http.StatusBadGateway, map[string]string{"error": "AI önerisi alınamadı: " + err.Error()})
 	}
 	var generated struct {
 		Examples []ContextExample `json:"examples"`

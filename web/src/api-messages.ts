@@ -42,3 +42,25 @@ registerTranslations({
   "Kelime değiştirilmiş. Yeni kelime için cümle oluşturmayı tekrar dene.":
     "The word has changed. Generate sentence support again.",
 });
+
+registerTranslations({
+  "AI özelliği için sunucuda Gemini veya OpenRouter API anahtarı ayarlanmamış.":
+    "Configure a Gemini or OpenRouter API key on the server to use AI.",
+  "AI yanıtı zaman aşımına uğradı.": "The AI request timed out.",
+  "AI servisine bağlanılamadı.": "Could not connect to the AI service.",
+  "AI geçersiz yanıt döndürdü.": "AI returned an invalid response.",
+  "AI boş yanıt döndürdü.": "AI returned an empty response.",
+  "AI yanıtı okunamadı.": "Could not read the AI response.",
+  "AI geçerli anlam ve örnek cümle üretemedi.":
+    "AI did not return valid meanings and a sentence.",
+  "AI iki geçerli cümle oluşturamadı.":
+    "AI did not return two valid sentences.",
+  "AI isteği iptal edildi.": "The AI request was cancelled.",
+  "AI isteği hazırlanamadı.": "Could not prepare the AI request.",
+  "AI API anahtarı ayarlanmamış.": "No AI API key is configured.",
+});
+
+registerTranslations({
+  "Yalnızca ücretsiz OpenRouter modelleri kullanılabilir.":
+    "Only free OpenRouter models are allowed.",
+});

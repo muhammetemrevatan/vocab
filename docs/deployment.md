@@ -11,9 +11,11 @@
 TZ=Europe/Istanbul
 GEMINI_API_KEY=
 GEMINI_TEXT_MODEL=gemini-3.1-flash-lite
+OPENROUTER_API_KEY=
+OPENROUTER_TEXT_MODEL=openrouter/free
 ```
 
-Gemini anahtarı boş bırakıldığında mevcut cümleler kullanılabilir; yeni AI cümle üretimi kullanılamaz. Model erişimi Google hesabının kota ve izinlerine bağlıdır. Gerçek anahtarı GitHub'a veya `VITE_` ile başlayan ön yüz değişkenlerine koymayın.
+Gemini ve OpenRouter anahtarlarının ikisi de boşsa mevcut cümleler kullanılabilir; yeni AI önerisi üretilemez. Gemini başarısız olursa OpenRouter otomatik denenir. Yalnız OpenRouter anahtarıyla da çalışır. OpenRouter yalnızca openrouter/free veya :free ile biten ücretsiz modelleri kabul eder. Gemini ücretlendirmesi Google hesabı ayarlarına bağlıdır. Model erişimi Google hesabının kota ve izinlerine bağlıdır. Gerçek anahtarı GitHub'a veya `VITE_` ile başlayan ön yüz değişkenlerine koymayın.
 
 Servis `vocab`, iç port `8080`, veritabanı birimi `vocab_data:/app/pb_data` şeklindedir. Her yeniden dağıtımda aynı birimi koruyun; **Fresh Volumes** kullanıcı verilerini sıfırlayabilir.
 
