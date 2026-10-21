@@ -1,3 +1,4 @@
+import { applyAnswerUpdate } from "./answer-state";
 import "./style.css";
 import * as api from "./api";
 import type { AnswerInput, AppState, Tab, Word } from "./types";
@@ -168,9 +169,11 @@ async function nextPhrase() {
   phrases.busy = true;
   render();
   try {
-    const data = await api.phraseState();
-    if (session !== phrases) return;
-    phrases.data = data;
+    if (!phrases.data) {
+      const data = await api.phraseState();
+      if (session !== phrases) return;
+      phrases.data = data;
+    }
     const result = await api.phraseNext(phrases.direction);
     if (session !== phrases) return;
     phrases.result = null;
@@ -222,9 +225,11 @@ async function submitPhrase() {
     phrases.result = result;
     message = "";
     if (view?.tab === "phrases") speak(phrases.question.word.en);
-    const data = await api.phraseState();
-    if (session !== phrases) return;
-    phrases.data = data;
+    if (!phrases.data || !applyAnswerUpdate(phrases.data, result)) {
+      const data = await api.phraseState();
+      if (session !== phrases) return;
+      phrases.data = data;
+    }
   } catch (error) {
     if (session === phrases) handleError(error);
   } finally {
@@ -595,7 +600,7 @@ async function checkAnswer() {
     if (view.extra) {
       view.extraCount++;
       view.extraRemaining = extraQueue.length;
-    } else await refresh();
+    } else if (!applyAnswerUpdate(view.data, result)) await refresh();
     speak(view.question!.word.en);
     message = "";
   } catch (error) {
@@ -836,7 +841,7 @@ async function action(button: HTMLButtonElement) {
             if (view.extra) {
               view.extraCount++;
               view.extraRemaining = extraQueue.length;
-            } else await refresh();
+            } else if (!applyAnswerUpdate(view.data, result)) await refresh();
             view.result = result;
           } catch (error) {
             view.busy = false;

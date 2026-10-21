@@ -227,6 +227,10 @@ func TestRoutesAnswerIdempotencyAndPersistence(t *testing.T) {
 	if !a.Correct || !reflect.DeepEqual(a, b) {
 		t.Fatal("Repeated submission must return the original result")
 	}
+	state := decodeRoute[stateResponse](t, f.request(t, "GET", "/api/wordbox/state", f.ownerToken, nil))
+	if a.Update == nil || !reflect.DeepEqual(a.Update.Study, state.Study) || !reflect.DeepEqual(a.Update.Progress, state.Progress) || !reflect.DeepEqual(a.Update.Tomorrow, state.Tomorrow) || a.Update.WordEditingLocked != state.WordEditingLocked || !reflect.DeepEqual(a.Daily, state.DailyStats[0]) {
+		t.Fatal("Compact answer update must match the full account state")
+	}
 	check := func() {
 		_, words, days, progress, err := loadAll(f.app, f.owner.Id)
 		if err != nil {

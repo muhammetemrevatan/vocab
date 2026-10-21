@@ -168,6 +168,26 @@ func saveProgress(app core.App, owner string, record *core.Record, state Progres
 	return app.Save(record)
 }
 
+func answerWordStates(app core.App, collection, owner string) ([]WordState, error) {
+	records, err := allRecords(app, collection, owner, "created")
+	if err != nil {
+		return nil, err
+	}
+	words := make([]WordState, 0, len(records))
+	for _, record := range records {
+		word, err := loadWord(record)
+		if err != nil {
+			return nil, err
+		}
+		words = append(words, word)
+	}
+	return words, nil
+}
+
+func answerUpdate(words []WordState, progress Progress, day string, locked bool) *AnswerUpdate {
+	return &AnswerUpdate{Study: studyFor(words, nil, day), Progress: progress, Tomorrow: tomorrowSummary(words, nil, day), WordEditingLocked: locked}
+}
+
 func loadAll(app core.App, owner string) ([]*core.Record, []WordState, []DailyStats, Progress, error) {
 	records, err := allRecords(app, "words", owner, "created")
 	if err != nil {
@@ -407,16 +427,18 @@ func answerRoute(event *core.RequestEvent) error {
 		if err := tx.Save(dailyRecord); err != nil {
 			return err
 		}
-		_, allWords, allDays, _, err := loadAll(tx, owner)
+		allWords, err := answerWordStates(tx, "words", owner)
 		if err != nil {
 			return err
 		}
-		if !studyIncomplete(allWords, allDays, progress, day) {
+		locked := studyIncomplete(allWords, nil, progress, day)
+		if !locked {
 			progress.CompletedDay = day
 		}
 		if err := saveProgress(tx, owner, progressRecord, progress); err != nil {
 			return err
 		}
+		outcome.Update = answerUpdate(allWords, progress, day, locked)
 		collection, err := tx.FindCollectionByNameOrId("answer_receipts")
 		if err != nil {
 			return err

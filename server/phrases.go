@@ -318,6 +318,11 @@ func phraseAnswerRoute(event *core.RequestEvent) error {
 		if err := savePhraseProgress(tx, owner, progressRecord, progress); err != nil {
 			return err
 		}
+		words, err := answerWordStates(tx, "phrases", owner)
+		if err != nil {
+			return err
+		}
+		outcome.Update = answerUpdate(words, progress, day, false)
 		collection, err := tx.FindCollectionByNameOrId("phrase_answer_receipts")
 		if err != nil {
 			return err

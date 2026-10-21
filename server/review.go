@@ -197,16 +197,24 @@ type Question struct {
 	ContextEligible bool      `json:"contextEligible"`
 }
 
+type AnswerUpdate struct {
+	Study             Study           `json:"study"`
+	Progress          Progress        `json:"progress"`
+	Tomorrow          TomorrowSummary `json:"tomorrow"`
+	WordEditingLocked bool            `json:"wordEditingLocked"`
+}
+
 type AnswerOutcome struct {
-	Correct        bool       `json:"correct"`
-	Expected       string     `json:"expected"`
-	First          bool       `json:"first"`
-	Learning       bool       `json:"learning"`
-	Result         string     `json:"result"`
-	NextReviewDate string     `json:"nextReviewDate"`
-	ReviewStage    int        `json:"reviewStage"`
-	Word           WordState  `json:"word"`
-	Daily          DailyStats `json:"daily"`
+	Update         *AnswerUpdate `json:"update,omitempty"`
+	Correct        bool          `json:"correct"`
+	Expected       string        `json:"expected"`
+	First          bool          `json:"first"`
+	Learning       bool          `json:"learning"`
+	Result         string        `json:"result"`
+	NextReviewDate string        `json:"nextReviewDate"`
+	ReviewStage    int           `json:"reviewStage"`
+	Word           WordState     `json:"word"`
+	Daily          DailyStats    `json:"daily"`
 }
 
 func today() string { return time.Now().In(istanbul).Format(dateLayout) }

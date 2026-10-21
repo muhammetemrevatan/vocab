@@ -86,5 +86,14 @@ export type AnswerInput = {
   context: boolean;
   contextIndex: number;
 };
-export type AnswerResult = { correct: boolean; expected: string; word: Word };
+export type AnswerResult = {
+  correct: boolean;
+  expected: string;
+  word: Word;
+  daily?: Daily;
+  update?: Pick<
+    AppState,
+    "study" | "progress" | "tomorrow" | "wordEditingLocked"
+  >;
+};
 export type Tab = "practice" | "phrases" | "add" | "words" | "stats" | "guide";
