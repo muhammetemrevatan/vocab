@@ -22,6 +22,7 @@ export type Word = {
   en: string;
   tr: string;
   sentence?: string;
+  sentenceTr?: string;
   image?: string;
   asked: number;
   correct: number;
@@ -96,4 +97,19 @@ export type AnswerResult = {
     "study" | "progress" | "tomorrow" | "wordEditingLocked"
   >;
 };
-export type Tab = "practice" | "phrases" | "add" | "words" | "stats" | "guide";
+export type Tab =
+  "practice" | "phrases" | "sentences" | "add" | "words" | "stats" | "guide";
+
+export type StatisticsKind = "words" | "phrases" | "sentences";
+export type SentenceCandidate = {
+  wordId: string;
+  word: string;
+  en: string;
+  tr: string;
+  approved: boolean;
+};
+export type SentenceState = { data: AppState; candidates: SentenceCandidate[] };
+export type SentenceResult = Partial<AnswerResult> & {
+  pending?: boolean;
+  feedback?: string;
+};

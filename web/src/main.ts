@@ -1,7 +1,8 @@
+import { SentencePractice, sentencePractice } from "./sentences";
 import { applyAnswerUpdate } from "./answer-state";
 import "./style.css";
 import * as api from "./api";
-import type { AnswerInput, AppState, Tab, Word } from "./types";
+import type { AnswerInput, AppState, Tab, Word, StatisticsKind } from "./types";
 import { escape, speak } from "./ui";
 import * as views from "./views";
 import { matchingWords, paginate } from "./pagination";
@@ -21,11 +22,25 @@ const freshPhraseView = (): PhraseViewState => ({
   hint: false,
   busy: false,
 });
+const sentences = new SentencePractice(
+  () => {
+    if (
+      view?.tab === "sentences" ||
+      (view?.tab === "stats" && statisticsKind === "sentences")
+    )
+      render();
+  },
+  handleError,
+  (id, en, tr) => {
+    const word = view?.data.words.find((w) => w.id === id);
+    if (word?.sentence === en) word.sentenceTr = tr;
+  },
+);
 let phrases = freshPhraseView();
 let phraseStarted = false;
-let statisticsKind: "words" | "phrases" = "words";
+let statisticsKind: StatisticsKind = "words";
 let wordPage = 1;
-let statisticsPages = { words: 1, phrases: 1 };
+let statisticsPages = { words: 1, phrases: 1, sentences: 1 };
 let phraseRequest: {
   input: Parameters<typeof api.phraseAnswer>[0];
   key: string;
@@ -77,11 +92,12 @@ function handleError(error: unknown) {
   if (error instanceof api.AuthExpiredError) {
     view = null;
     phrases = freshPhraseView();
+    sentences.reset();
     phraseStarted = false;
     phraseRequest = null;
     statisticsKind = "words";
     wordPage = 1;
-    statisticsPages = { words: 1, phrases: 1 };
+    statisticsPages = { words: 1, phrases: 1, sentences: 1 };
     hardPool = [];
     loading = false;
     render();
@@ -104,7 +120,7 @@ function bindLanguage() {
   root
     .querySelector<HTMLSelectElement>("#language")
     ?.addEventListener("change", (event) => {
-      if (view?.busy || phrases.busy) return;
+      if (view?.busy || phrases.busy || sentences.busy) return;
       const language =
         (event.target as HTMLSelectElement).value === "tr" ? "tr" : "en";
       const form = root.querySelector<HTMLFormElement>(
@@ -267,7 +283,11 @@ function render() {
     wordPage,
   ).page;
   const statisticsData =
-    statisticsKind === "phrases" ? phrases.data : view.data;
+    statisticsKind === "phrases"
+      ? phrases.data
+      : statisticsKind === "sentences"
+        ? sentences.data
+        : view.data;
   if (statisticsData)
     statisticsPages[statisticsKind] = paginate(
       statisticsData.dailyStats,
@@ -278,21 +298,23 @@ function render() {
       ? views.practice(view)
       : view.tab === "phrases"
         ? phrasePractice(phrases)
-        : view.tab === "add"
-          ? views.wordForm(view.editing, hintEditWordId === view.editing?.id)
-          : view.tab === "words"
-            ? views.wordList(
-                view.data.words,
-                view.search,
-                view.data.wordEditingLocked,
-                wordPage,
-              )
-            : view.tab === "stats"
-              ? statisticsSource(statisticsKind) +
-                (statisticsKind === "phrases" && !phrases.data
-                  ? html`<section class="content-card">Kalıp istatistikleri hazırlanıyor…</section>`
-                  : html`${views.statsOverview(statisticsKind === "phrases" ? phrases.data! : view.data, statisticsKind)}<section class="content-card">${views.statsTable((statisticsKind === "phrases" ? phrases.data! : view.data).dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
-              : views.guide(view.data);
+        : view.tab === "sentences"
+          ? sentencePractice(sentences)
+          : view.tab === "add"
+            ? views.wordForm(view.editing, hintEditWordId === view.editing?.id)
+            : view.tab === "words"
+              ? views.wordList(
+                  view.data.words,
+                  view.search,
+                  view.data.wordEditingLocked,
+                  wordPage,
+                )
+              : view.tab === "stats"
+                ? statisticsSource(statisticsKind) +
+                  (!statisticsData
+                    ? html`<section class="content-card"><p>Çalışma bilgileri yükleniyor</p><button type="button" class="neutral-button" data-action="statistics-retry">Yeniden dene</button></section>`
+                    : html`${views.statsOverview(statisticsData, statisticsKind)}<section class="content-card">${views.statsTable(statisticsData.dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
+                : views.guide(view.data);
   root.innerHTML = html`<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
     .querySelector<HTMLInputElement>("#desktopBackup")
@@ -301,6 +323,7 @@ function render() {
       if (file) void importDesktopFile(file);
     });
   bindLanguage();
+  sentences.bind(root);
   root
     .querySelector<HTMLFormElement>("#phraseAnswerForm")
     ?.addEventListener("submit", (event) => {
@@ -321,11 +344,12 @@ function render() {
   root
     .querySelector<HTMLSelectElement>("#statisticsSource")
     ?.addEventListener("change", (event) => {
-      statisticsKind = (event.target as HTMLSelectElement).value as
-        "words" | "phrases";
+      statisticsKind = (event.target as HTMLSelectElement)
+        .value as StatisticsKind;
       if (view) view.selectedDay = null;
       render();
       if (statisticsKind === "phrases") void loadPhraseStatistics();
+      if (statisticsKind === "sentences") void sentences.enter();
     });
   root
     .querySelector<HTMLFormElement>("#answerForm")
@@ -366,10 +390,17 @@ function render() {
     });
   root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((button) =>
     button.addEventListener("click", () => {
-      if (!view || view.busy) return;
+      if (!view || view.busy || sentences.busy || phrases.busy) return;
       if (button.dataset.tab === "add" && view.data.wordEditingLocked) return;
       if (button.dataset.tab === "phrases") {
         void enterPhrases();
+        return;
+      }
+      if (button.dataset.tab === "sentences") {
+        view.tab = "sentences";
+        message = "";
+        render();
+        void sentences.enter();
         return;
       }
       view.tab = button.dataset.tab as Tab;
@@ -643,6 +674,7 @@ async function saveWord(form: HTMLFormElement) {
       en: String(data.get("en")).trim(),
       tr: String(data.get("tr")).trim(),
       sentence: String(data.get("sentence")).trim(),
+      sentenceTr: String(data.get("sentenceTr") ?? "").trim(),
     });
     view.editing = saved;
     if (image instanceof File && image.size > 0) {
@@ -653,6 +685,7 @@ async function saveWord(form: HTMLFormElement) {
         return;
       }
     }
+    sentences.reset();
     await refresh();
     const updated =
       view.data.words.find((word) => word.id === saved.id) ?? saved;
@@ -695,6 +728,8 @@ async function aiSuggestion(button: HTMLButtonElement) {
       suggestion.meanings.join(translate(" / "));
     (form.elements.namedItem("sentence") as HTMLTextAreaElement).value =
       suggestion.sentence;
+    (form.elements.namedItem("sentenceTr") as HTMLTextAreaElement).value =
+      suggestion.sentenceTr ?? "";
     status.textContent = translate(
       "AI önerisi eklendi. Kaydetmeden önce kontrol edebilirsin.",
     );
@@ -711,15 +746,25 @@ async function action(button: HTMLButtonElement) {
   const name = button.dataset.action;
   const id = button.dataset.id;
   try {
+    if (name?.startsWith("sentence-")) {
+      await sentences.action(name);
+      return;
+    }
+    if (name === "statistics-retry") {
+      if (statisticsKind === "sentences") await sentences.enter();
+      else if (statisticsKind === "phrases") await loadPhraseStatistics();
+      return;
+    }
     if (name === "logout") {
       api.logout();
       view = null;
       phrases = freshPhraseView();
+      sentences.reset();
       phraseStarted = false;
       phraseRequest = null;
       statisticsKind = "words";
       wordPage = 1;
-      statisticsPages = { words: 1, phrases: 1 };
+      statisticsPages = { words: 1, phrases: 1, sentences: 1 };
       hardPool = [];
       message = "";
       speechSynthesis.cancel();
@@ -1025,7 +1070,9 @@ async function action(button: HTMLButtonElement) {
       view.selectedDay =
         (statisticsKind === "phrases"
           ? phrases.data!.dailyStats
-          : view.data.dailyStats
+          : statisticsKind === "sentences"
+            ? sentences.data!.dailyStats
+            : view.data.dailyStats
         ).find((day) => day.date === button.dataset.date) ?? null;
       render();
       return;

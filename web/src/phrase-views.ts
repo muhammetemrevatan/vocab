@@ -1,4 +1,4 @@
-import type { AnswerResult, AppState, Question } from "./types";
+import type { AnswerResult, AppState, Question, StatisticsKind } from "./types";
 import { html, translate, registerTranslations, locale } from "./i18n.ts";
 import { escape, percent } from "./ui.ts";
 
@@ -79,6 +79,6 @@ export function phrasePractice(view: PhraseViewState): string {
   );
 }
 
-export function statisticsSource(kind: "words" | "phrases"): string {
-  return html`<div class="stats-toolbar"><label for="statisticsSource">İstatistik türü</label><select id="statisticsSource" class="filter-button"><option value="words" ${kind === "words" ? "selected" : ""}>Kelimeler</option><option value="phrases" ${kind === "phrases" ? "selected" : ""}>Kalıplar</option></select></div>`;
+export function statisticsSource(kind: StatisticsKind): string {
+  return html`<div class="stats-toolbar"><label for="statisticsSource">İstatistik türü</label><select id="statisticsSource" class="filter-button"><option value="words" ${kind === "words" ? "selected" : ""}>Kelimeler</option><option value="phrases" ${kind === "phrases" ? "selected" : ""}>Kalıplar</option><option value="sentences" ${kind === "sentences" ? "selected" : ""}>Cümleler</option></select></div>`;
 }

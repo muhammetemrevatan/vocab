@@ -16,7 +16,7 @@ type aiTransport func(*http.Request) (*http.Response, error)
 func (f aiTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestAIProviderFallback(t *testing.T) {
-	valid := `{"meanings":["ev"],"sentence":"I am at home."}`
+	valid := `{"meanings":["ev"],"sentence":"I am at home.","sentenceTr":"Evdeyim."}`
 	for _, scenario := range []string{"success", "quota", "timeout", "invalid", "empty", "both-fail", "openrouter-only", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Setenv("GEMINI_API_KEY", "fake-gemini-secret")

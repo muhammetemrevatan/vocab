@@ -71,6 +71,12 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.GET("/phrases/state", phraseStateRoute)
 	group.POST("/phrases/next", phraseNextRoute)
 	group.POST("/phrases/answer", phraseAnswerRoute)
+	group.GET("/sentences/state", sentenceStateRoute)
+	group.POST("/sentences/prepare", sentencePrepareRoute)
+	group.POST("/sentences/save", sentenceSaveRoute)
+	group.POST("/sentences/next", sentenceNextRoute)
+	group.POST("/sentences/hint", sentenceHintRoute)
+	group.POST("/sentences/answer", sentenceAnswerRoute)
 	group.POST("/words", addWordRoute)
 	group.PATCH("/words/{id}", editWordRoute)
 	group.DELETE("/words/{id}", deleteWordRoute)
@@ -459,9 +465,10 @@ func key(en string) string {
 
 func addWordRoute(event *core.RequestEvent) error {
 	var input struct {
-		En       string `json:"en"`
-		Tr       string `json:"tr"`
-		Sentence string `json:"sentence"`
+		En         string `json:"en"`
+		Tr         string `json:"tr"`
+		Sentence   string `json:"sentence"`
+		SentenceTr string `json:"sentenceTr"`
 	}
 	if err := decodeBody(event.Request, &input); err != nil {
 		return bad(event, "Geçersiz kelime.")
@@ -469,7 +476,7 @@ func addWordRoute(event *core.RequestEvent) error {
 	input.En = strings.TrimSpace(input.En)
 	input.Tr = strings.TrimSpace(input.Tr)
 	input.Sentence = strings.TrimSpace(input.Sentence)
-	if input.En == "" || len(input.En) > 100 || input.Tr == "" || len(input.Tr) > 800 || len(input.Sentence) > 800 {
+	if input.En == "" || len(input.En) > 100 || input.Tr == "" || len(input.Tr) > 800 || len(input.Sentence) > 800 || len(input.SentenceTr) > 2000 {
 		return bad(event, "Kelime alanları geçersiz.")
 	}
 	owner := currentUser(event)
@@ -478,7 +485,7 @@ func addWordRoute(event *core.RequestEvent) error {
 		return err
 	}
 	record := core.NewRecord(collection)
-	word := WordState{En: input.En, Tr: input.Tr, Sentence: input.Sentence, AddedAt: time.Now().UnixMilli(), NextReviewDate: today(), Difficulty: 1}
+	word := WordState{En: input.En, Tr: input.Tr, Sentence: input.Sentence, SentenceTr: strings.TrimSpace(input.SentenceTr), AddedAt: time.Now().UnixMilli(), NextReviewDate: today(), Difficulty: 1}
 	record.Set("owner", owner)
 	record.Set("en_key", key(input.En))
 	record.Set("en", input.En)
@@ -510,9 +517,10 @@ func addWordRoute(event *core.RequestEvent) error {
 
 func editWordRoute(event *core.RequestEvent) error {
 	var input struct {
-		En       string `json:"en"`
-		Tr       string `json:"tr"`
-		Sentence string `json:"sentence"`
+		En         string  `json:"en"`
+		Tr         string  `json:"tr"`
+		Sentence   string  `json:"sentence"`
+		SentenceTr *string `json:"sentenceTr"`
 	}
 	if err := decodeBody(event.Request, &input); err != nil {
 		return bad(event, "Geçersiz kelime.")
@@ -520,7 +528,7 @@ func editWordRoute(event *core.RequestEvent) error {
 	input.En = strings.TrimSpace(input.En)
 	input.Tr = strings.TrimSpace(input.Tr)
 	input.Sentence = strings.TrimSpace(input.Sentence)
-	if input.En == "" || len(input.En) > 100 || input.Tr == "" || len(input.Tr) > 800 || len(input.Sentence) > 800 {
+	if input.En == "" || len(input.En) > 100 || input.Tr == "" || len(input.Tr) > 800 || len(input.Sentence) > 800 || (input.SentenceTr != nil && len(*input.SentenceTr) > 2000) {
 		return bad(event, "Kelime alanları geçersiz.")
 	}
 	view, err := updateOwnedWord(event.App, currentUser(event), event.Request.PathValue("id"), func(tx core.App, record *core.Record, word *WordState) error {
@@ -530,6 +538,11 @@ func editWordRoute(event *core.RequestEvent) error {
 		if key(word.En) != key(input.En) {
 			word.ContextPack = nil
 			word.ContextRun = 0
+		}
+		if input.SentenceTr != nil {
+			word.SentenceTr = strings.TrimSpace(*input.SentenceTr)
+		} else if word.Sentence != input.Sentence {
+			word.SentenceTr = ""
 		}
 		word.En, word.Tr, word.Sentence = input.En, input.Tr, input.Sentence
 		record.Set("en_key", key(input.En))
@@ -694,8 +707,9 @@ func practiceAnswerRoute(event *core.RequestEvent, hard bool) error {
 }
 
 type aiSuggestion struct {
-	Meanings []string `json:"meanings"`
-	Sentence string   `json:"sentence"`
+	Meanings   []string `json:"meanings"`
+	Sentence   string   `json:"sentence"`
+	SentenceTr string   `json:"sentenceTr"`
 }
 
 func aiWordRoute(event *core.RequestEvent) error {
@@ -724,7 +738,7 @@ func aiWordRoute(event *core.RequestEvent) error {
 	if !allowAIGeneration(currentUser(event)) {
 		return event.JSON(http.StatusTooManyRequests, map[string]string{"error": "Çok sık AI isteği gönderdin. Bir dakika sonra tekrar dene."})
 	}
-	result, err := askAI(event.Request.Context(), "Bu İngilizce kelime için Türkçe karşılıkları ve A1-A2 seviyesinde tek kısa İngilizce örnek cümle üret. Kelime cümlede doğal biçimde geçsin. Yalnızca JSON döndür: {\"meanings\":[\"...\"],\"sentence\":\"...\"}. Kelime: "+input.Word, validateSuggestion)
+	result, err := askAI(event.Request.Context(), "Bu İngilizce kelime için Türkçe karşılıkları ve A1-A2 seviyesinde tek kısa İngilizce örnek cümle üret. Kelime cümlede doğal biçimde geçsin. sentenceTr alanında cümlenin tam Türkçe çevirisini ver. Yalnızca JSON döndür: {\"meanings\":[\"...\"],\"sentence\":\"...\",\"sentenceTr\":\"...\"}. Kelime: "+input.Word, validateSuggestion)
 	if err != nil {
 		return event.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI önerisi alınamadı: " + err.Error()})
 	}

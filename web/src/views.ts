@@ -1,6 +1,7 @@
 import { html, translate, getLanguage, locale } from "./i18n.ts";
 import { matchingWords, paginate, pageNavigation } from "./pagination.ts";
 import type {
+  StatisticsKind,
   AppState,
   AnswerResult,
   ContextPack,
@@ -70,6 +71,7 @@ export function tabs(tab: Tab, editingLocked = false) {
   const items: [Tab, string][] = [
     ["practice", translate("Alıştırma")],
     ["phrases", translate("Kalıp alıştırması")],
+    ["sentences", translate("Cümle alıştırması")],
     ["add", translate("Kelime Ekle")],
     ["words", translate("Kelimelerim")],
     ["stats", translate("İstatistik")],
@@ -168,7 +170,7 @@ export function practice(view: ViewState) {
   )}</strong></div><div class="stat-row"><span>Öğrenildi</span><strong>${view.data.words.filter((item) => item.learned).length}</strong></div></article><article class="streak-card"><div class="streak-head"><p class="streak-title">Öğrenme serisi</p><strong class="streak-count">${learningStreak(view)} gün</strong></div><div class="streak-days" aria-label="Son yedi gün">${Array.from({ length: 7 }, (_, index) => html`<span class="${view.data.dailyStats.some((day) => day.date === shiftDay(localDay(), index - 6) && day.correct + day.incorrect > 0) ? "active" : ""}"></span>`).join("")}</div><p class="streak-note">Günlük hedefin <strong>${goal}%</strong> tamamlandı</p></article></aside><div class="study-column"><div class="work-toolbar"><span class="direction-toggle"><span>EN</span><span class="swap">⇄</span><span>TR</span></span><select id="direction" class="filter-button" aria-label="Soru yönü"><option value="mixed" ${view.direction === "mixed" ? "selected" : ""}>Karışık</option><option value="en2tr" ${view.direction === "en2tr" ? "selected" : ""}>İngilizce → Türkçe</option><option value="tr2en" ${view.direction === "tr2en" ? "selected" : ""}>Türkçe → İngilizce</option></select></div><article class="practice-card"><p class="practice-direction">${englishPrompt ? translate("İngilizce → Türkçe") : translate("Türkçe → İngilizce")}</p>${extra ? html`<p class="extra-status">${translate(view.hard ? "Zor kelime alıştırması" : "Ek çalışma")} · ${view.extraCount} cevap · puan ve tekrar planı etkilenmez</p>` : ""}<div class="word-display ${example ? "context-prompt" : ""}">${example ? markedSentence(example.sentence, word.en, false) : escape(englishPrompt ? word.en : word.tr)}</div>${englishPrompt || result ? button("speak-word", "🔊", "speaker", translate('aria-label="İngilizce kelimeyi dinle"')) : ""}${example ? translate('<p class="context-label">Koyu kelimenin Türkçe karşılığını yaz.</p>') : ""}<div class="answer-area"><label class="answer-label" for="answer">${answerLabel}</label><form id="answerForm"><input class="answer-input" id="answer" name="given" autocomplete="off" placeholder="Karşılığını yaz..." aria-label="Cevabın" value="${escape(view.given)}" ${result || busy ? "readonly" : ""}><div class="answer-actions"><button class="primary-button" ${busy ? "disabled" : ""}>${result ? translate("Sonraki kelime") : busy ? translate("Kontrol ediliyor…") : translate("Kontrol et")}</button>${!result ? button("hint", hint ? translate("İpucu açık") : translate("İpucu göster")) : ""}<p class="keyboard-hint">Enter ile kontrol et</p></div></form>${feedback}</div>${!result && englishPrompt && question.contextEligible && !context && !extra ? html`<div class="context-offer"><p>Bu kelimede zorlandın. Cümle desteği ekleyelim mi?</p>${button("context", view.contextError ? translate("↻ Tekrar dene") : translate("Cümle desteği ekle"), "neutral-button")}${view.contextError ? html`<p class="error">${escape(view.contextError)}</p>` : ""}<small>Cümle desteğiyle doğru cevap öğrenme puanında yarım sayılır.</small></div>` : ""}${sentenceVisible && (sentence || word.image || (result && !result.correct)) ? html`<div class="sentence">${word.image ? html`<img class="word-image" data-word-image="${escape(word.id)}" alt="${escape(word.en)} görseli">` : ""}${sentence && !example ? html`<p>${markedSentence(sentence, word.en, hide)}</p>` : ""}${sentence && !hide ? button("speak-sentence", translate("🔊 Cümleyi dinle")) : ""}${hide && sentence ? translate("<small>Cevabı açıklamamak için seslendirme, cevap verdikten sonra açılır.</small>") : ""}${!sentence && !word.image ? translate("<p>Bu kelime için henüz resim veya cümle eklenmedi.</p>") : ""}${button("edit-current", sentence || word.image ? translate("Resmi veya cümleyi düzenle") : translate("Resim veya cümle ekle"), "text-button")}</div>` : ""}</article><div class="practice-footer"><p class="practice-note">${extra ? translate("Serbest pratik: cevaplar istatistiklerini ve tekrar planını etkilemez.") : translate("Yanlış kelimeler daha kısa aralıklarla tekrar gelir.")}</p>${extra ? button("stop-extra", translate(view.hard ? "Zor kelime alıştırmasını bitir" : "Ek çalışmayı bitir"), "outline-button") : ""}</div></div></section>`;
 }
 export function wordForm(editing: Word | null, addingHint = false) {
-  return html`<header class="page-intro"><h1 class="page-heading">${addingHint ? translate("İpucu ekle") : editing ? translate("Kelimeyi düzenle") : translate("Kelime ekle")}</h1><p class="page-subtitle">${addingHint ? translate("Bu kelime için resim veya İngilizce cümle ekle. Kaydettikten sonra soruya döneceksin.") : translate("Kelime anlamını, cümlesini ve görselini hesabına kaydet.")}</p></header><form id="wordForm" class="content-card content-grid"><div class="form-grid"><label class="field">İngilizce kelime<input name="en" maxlength="100" required value="${escape(editing?.en ?? "")}" placeholder="Örn. curious"></label><label class="field">Türkçe karşılığı<input name="tr" maxlength="800" required value="${escape(editing?.tr ?? "")}" placeholder="meraklı"><span class="field-hint">Birden fazla anlamı virgül veya / ile ayırabilirsin.</span></label><label class="field">İngilizce örnek cümle<textarea name="sentence" maxlength="800" placeholder="She is curious about the world.">${escape(editing?.sentence ?? "")}</textarea><span class="field-hint">İsteğe bağlı · Kelimeyi cümle içinde hatırlamana yardımcı olur.</span></label><p id="formNotice" role="status" class="form-notice"></p><div class="form-actions">${button("cancel-edit", translate("Vazgeç"))}<button type="submit" class="primary-button">${editing ? translate("Kaydet") : translate("Kelimeyi ekle")}</button></div></div><aside class="form-grid"><label class="upload-box"><input name="image" type="file" accept="image/jpeg,image/png,image/webp"><span class="upload-placeholder"><span class="upload-icon">＋</span><p>Kelime için görsel ekle</p><small>JPG, PNG veya WebP · En fazla 5 MB</small></span><img class="upload-preview" alt="Seçilen görselin önizlemesi"></label><p id="imageNotice" class="upload-hint" role="status">Dosya seç, sürükle veya kopyaladığın görseli yapıştır.</p><div class="image-search-row">${button("image-search", translate("Google görsel ara ↗"), "secondary image-search-button")}<small>Bulduğun görseli kopyalayıp buraya yapıştır veya indirip yükle.</small></div>${editing?.image ? html`<img class="image-preview" data-word-image="${escape(editing.id)}" alt="Mevcut görsel">` : ""}<article class="ai-card"><h3>AI ile destekle</h3><p>Kelime için Türkçe anlam ve basit bir İngilizce cümle önerisi al.</p>${button("ai-word", translate("✦ AI ile öner"))}</article></aside></form>`;
+  return html`<header class="page-intro"><h1 class="page-heading">${addingHint ? translate("İpucu ekle") : editing ? translate("Kelimeyi düzenle") : translate("Kelime ekle")}</h1><p class="page-subtitle">${addingHint ? translate("Bu kelime için resim veya İngilizce cümle ekle. Kaydettikten sonra soruya döneceksin.") : translate("Kelime anlamını, cümlesini ve görselini hesabına kaydet.")}</p></header><form id="wordForm" class="content-card content-grid"><div class="form-grid"><label class="field">İngilizce kelime<input name="en" maxlength="100" required value="${escape(editing?.en ?? "")}" placeholder="Örn. curious"></label><label class="field">Türkçe karşılığı<input name="tr" maxlength="800" required value="${escape(editing?.tr ?? "")}" placeholder="meraklı"><span class="field-hint">Birden fazla anlamı virgül veya / ile ayırabilirsin.</span></label><label class="field">İngilizce örnek cümle<textarea name="sentence" maxlength="800" placeholder="She is curious about the world.">${escape(editing?.sentence ?? "")}</textarea><span class="field-hint">İsteğe bağlı · Kelimeyi cümle içinde hatırlamana yardımcı olur.</span></label><label>Türkçe cümle<textarea name="sentenceTr" maxlength="2000" rows="2">${escape(editing?.sentenceTr ?? "")}</textarea><span class="field-hint">Cümle alıştırması için İngilizce örneğin tam Türkçe çevirisi.</span></label><p id="formNotice" role="status" class="form-notice"></p><div class="form-actions">${button("cancel-edit", translate("Vazgeç"))}<button type="submit" class="primary-button">${editing ? translate("Kaydet") : translate("Kelimeyi ekle")}</button></div></div><aside class="form-grid"><label class="upload-box"><input name="image" type="file" accept="image/jpeg,image/png,image/webp"><span class="upload-placeholder"><span class="upload-icon">＋</span><p>Kelime için görsel ekle</p><small>JPG, PNG veya WebP · En fazla 5 MB</small></span><img class="upload-preview" alt="Seçilen görselin önizlemesi"></label><p id="imageNotice" class="upload-hint" role="status">Dosya seç, sürükle veya kopyaladığın görseli yapıştır.</p><div class="image-search-row">${button("image-search", translate("Google görsel ara ↗"), "secondary image-search-button")}<small>Bulduğun görseli kopyalayıp buraya yapıştır veya indirip yükle.</small></div>${editing?.image ? html`<img class="image-preview" data-word-image="${escape(editing.id)}" alt="Mevcut görsel">` : ""}<article class="ai-card"><h3>AI ile destekle</h3><p>Kelime için Türkçe anlam ve basit bir İngilizce cümle önerisi al.</p>${button("ai-word", translate("✦ AI ile öner"))}</article></aside></form>`;
 }
 export function wordList(
   words: Word[],
@@ -198,63 +200,74 @@ export function wordList(
       .join("") || translate('<tr><td colspan="6">Kelime bulunamadı.</td></tr>')
   }</tbody></table></div>${pageNavigation(page.total, page.page, "words")}</section>`;
 }
-function statisticsHtml(kind: "words" | "phrases") {
+function statisticsHtml(kind: StatisticsKind) {
   return (parts: TemplateStringsArray, ...values: unknown[]) =>
     html(
       parts.map((part) =>
-        kind === "phrases"
+        kind !== "words"
           ? part
-              .replace(/kelimelerin/g, "kalıpların")
-              .replace(/kelimelerden/g, "kalıplardan")
-              .replace(/kelimeler/g, "kalıplar")
-              .replace(/kelime/g, "kalıp")
-              .replace(/Kelimeler/g, "Kalıplar")
-              .replace(/Kelime/g, "Kalıp")
+              .replace(
+                /kelimelerin/g,
+                kind === "sentences" ? "cümlelerin" : "kalıpların",
+              )
+              .replace(
+                /kelimelerden/g,
+                kind === "sentences" ? "cümlelerden" : "kalıplardan",
+              )
+              .replace(
+                /kelimeler/g,
+                kind === "sentences" ? "cümleler" : "kalıplar",
+              )
+              .replace(/kelime/g, kind === "sentences" ? "cümle" : "kalıp")
+              .replace(
+                /Kelimeler/g,
+                kind === "sentences" ? "Cümleler" : "Kalıplar",
+              )
+              .replace(/Kelime/g, kind === "sentences" ? "Cümle" : "Kalıp")
           : part,
       ) as unknown as TemplateStringsArray,
       ...values,
     );
 }
-function directionSummary(words: Word[], kind: "words" | "phrases" = "words") {
+function directionSummary(words: Word[], kind: StatisticsKind = "words") {
   const html = statisticsHtml(kind);
   const rows = (
     [
       ["en2tr", translate("İngilizce → Türkçe")],
       ["tr2en", translate("Türkçe → İngilizce")],
     ] as const
-  ).map(([key, label]) => {
-    const totals = words.reduce(
-      (sum, word) => {
-        const review = word.directionReview?.[key];
-        if (!review) return sum;
-        sum.asked += review.asked;
-        sum.correct += review.correct;
-        sum.incorrect += review.incorrect;
-        sum.recallAsked += review.recallAsked;
-        sum.recallCorrect += review.recallCorrect;
-        sum.recallSupported += review.recallSupported;
-        return sum;
-      },
-      {
-        asked: 0,
-        correct: 0,
-        incorrect: 0,
-        recallAsked: 0,
-        recallCorrect: 0,
-        recallSupported: 0,
-      },
-    );
-    const recallWrong =
-      totals.recallAsked - totals.recallCorrect - totals.recallSupported;
-    return html`<tr><th scope="row">${label}</th><td>${totals.asked.toLocaleString(locale())}</td><td>${totals.correct.toLocaleString(locale())} / ${totals.incorrect.toLocaleString(locale())}</td><td>${percent(totals.correct, totals.asked)}</td><td>${totals.recallAsked.toLocaleString(locale())}</td><td>${totals.recallCorrect.toLocaleString(locale())} / ${totals.recallSupported.toLocaleString(locale())} / ${recallWrong.toLocaleString(locale())}</td></tr>`;
-  });
+  )
+    .filter(([key]) => kind !== "sentences" || key === "tr2en")
+    .map(([key, label]) => {
+      const totals = words.reduce(
+        (sum, word) => {
+          const review = word.directionReview?.[key];
+          if (!review) return sum;
+          sum.asked += review.asked;
+          sum.correct += review.correct;
+          sum.incorrect += review.incorrect;
+          sum.recallAsked += review.recallAsked;
+          sum.recallCorrect += review.recallCorrect;
+          sum.recallSupported += review.recallSupported;
+          return sum;
+        },
+        {
+          asked: 0,
+          correct: 0,
+          incorrect: 0,
+          recallAsked: 0,
+          recallCorrect: 0,
+          recallSupported: 0,
+        },
+      );
+      const recallWrong =
+        totals.recallAsked - totals.recallCorrect - totals.recallSupported;
+      return html`<tr><th scope="row">${label}</th><td>${totals.asked.toLocaleString(locale())}</td><td>${totals.correct.toLocaleString(locale())} / ${totals.incorrect.toLocaleString(locale())}</td><td>${percent(totals.correct, totals.asked)}</td><td>${totals.recallAsked.toLocaleString(locale())}</td><td>${totals.recallCorrect.toLocaleString(locale())} / ${totals.recallSupported.toLocaleString(locale())} / ${recallWrong.toLocaleString(locale())}</td></tr>`;
+    });
   return html`<section class="content-card direction-summary"><h2>Çeviri yönlerine göre toplam</h2><p>Genel başarı, her yöndeki tüm normal çalışma cevaplarını içerir. İlk tekrar, kelime ilk öğrenildikten sonraki günlerde o yönde verilen günlük ilk cevaptır.</p><div class="table-wrap"><table><thead><tr><th>Yön</th><th>Toplam cevap</th><th>Doğru / Yanlış</th><th>Genel başarı</th><th>İlk tekrar</th><th>Desteksiz / Destekli / Yanlış</th></tr></thead><tbody>${rows.join("")}</tbody></table></div><p class="direction-summary-note">Ek çalışma ve yönü bilinmeyen eski masaüstü cevapları bu yön toplamlarına dahil değildir. Bu sayılar tüm kayıtlı geçmişi kapsar; üstteki üç günlük öğrenme puanı ayrı hesaplanır.</p></section>`;
 }
 
-export function statsOverview(
-  data: AppState,
-  kind: "words" | "phrases" = "words",
-) {
+export function statsOverview(data: AppState, kind: StatisticsKind = "words") {
   const html = statisticsHtml(kind);
   const answers = data.dailyStats.reduce(
     (sum, day) => sum + day.correct + day.incorrect,
@@ -271,12 +284,12 @@ export function statsOverview(
 export function statsTable(
   days: Daily[],
   selectedDay: Daily | null,
-  kind: "words" | "phrases" = "words",
+  kind: StatisticsKind = "words",
   requestedPage = 1,
 ) {
   const html = statisticsHtml(kind);
   const page = paginate(days, requestedPage);
-  return html`<h2 id="dailyStats">Günlük çalışma</h2><p>Yeni: bugün ilk kez çalışılan kelimeler. Öğrenilen: yeni kelimelerden en az bir kez ipucusuz doğru bilinenler. Kalıcı öğrenme için tekrarlar devam eder.</p><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Yeni</th><th>Öğrenilen</th><th>Eski tekrar</th><th>Doğru / Yanlış</th><th>Başarı</th><th>İpucu</th><th></th></tr></thead><tbody>${page.items.map((day) => html`<tr><td>${date(day.date)}</td><td>${(day.newWords ?? []).length}</td><td>${(day.newWords ?? []).filter((word) => word.learned).length}</td><td>${day.oldReviews}<small class="detail">${(day.oldIds ?? []).length} farklı kelime</small></td><td>${day.correct} / ${day.incorrect}</td><td>${percent(day.correct, day.correct + day.incorrect)}</td><td>${day.hints}</td><td>${button("day-words", translate(kind === "phrases" ? "Kalıplar" : "Kelimeler"), "secondary compact", html`data-date="${escape(day.date)}"`)}</td></tr>`).join("") || translate('<tr><td colspan="8">Henüz çalışma kaydı yok.</td></tr>')}</tbody></table></div>${pageNavigation(page.total, page.page, "stats")}<p>Genel başarı tüm cevapları içerir. Üç günlük öğrenme puanı, her yönün günlük ilk denemesini esas alır. Ek çalışma kayıtları değiştirmez.</p>${selectedDay ? html`<dialog id="dayDialog"><div class="dialog-head"><h2>${date(selectedDay.date)} · Yeni kelimeler</h2>${button("close-day", "×", "dialog-close", 'aria-label="Kapat"')}</div><ul>${(selectedDay.newWords ?? []).map((word) => html`<li><b>${escape(word.en)}</b> — ${escape(word.tr)} ${word.learned ? "✓" : ""}</li>`).join("") || translate(kind === "phrases" ? "<li>Bu gün yeni kalıp çalışılmadı.</li>" : "<li>Bu gün yeni kelime çalışılmadı.</li>")}</ul></dialog>` : ""}`;
+  return html`<h2 id="dailyStats">Günlük çalışma</h2><p>Yeni: bugün ilk kez çalışılan kelimeler. Öğrenilen: yeni kelimelerden en az bir kez ipucusuz doğru bilinenler. Kalıcı öğrenme için tekrarlar devam eder.</p><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Yeni</th><th>Öğrenilen</th><th>Eski tekrar</th><th>Doğru / Yanlış</th><th>Başarı</th><th>İpucu</th><th></th></tr></thead><tbody>${page.items.map((day) => html`<tr><td>${date(day.date)}</td><td>${(day.newWords ?? []).length}</td><td>${(day.newWords ?? []).filter((word) => word.learned).length}</td><td>${day.oldReviews}<small class="detail">${(day.oldIds ?? []).length} farklı kelime</small></td><td>${day.correct} / ${day.incorrect}</td><td>${percent(day.correct, day.correct + day.incorrect)}</td><td>${day.hints}</td><td>${button("day-words", translate(kind === "sentences" ? "Cümleler" : kind === "phrases" ? "Kalıplar" : "Kelimeler"), "secondary compact", html`data-date="${escape(day.date)}"`)}</td></tr>`).join("") || translate('<tr><td colspan="8">Henüz çalışma kaydı yok.</td></tr>')}</tbody></table></div>${pageNavigation(page.total, page.page, "stats")}<p>Genel başarı tüm cevapları içerir. Üç günlük öğrenme puanı, her yönün günlük ilk denemesini esas alır. Ek çalışma kayıtları değiştirmez.</p>${selectedDay ? html`<dialog id="dayDialog"><div class="dialog-head"><h2>${date(selectedDay.date)} · Yeni kelimeler</h2>${button("close-day", "×", "dialog-close", 'aria-label="Kapat"')}</div><ul>${(selectedDay.newWords ?? []).map((word) => html`<li><b>${escape(word.en)}</b> — ${escape(word.tr)} ${word.learned ? "✓" : ""}</li>`).join("") || translate(kind === "sentences" ? "<li>Bu gün yeni cümle çalışılmadı.</li>" : kind === "phrases" ? "<li>Bu gün yeni kalıp çalışılmadı.</li>" : "<li>Bu gün yeni kelime çalışılmadı.</li>")}</ul></dialog>` : ""}`;
 }
 export function guide(data?: AppState) {
   const score = data
@@ -340,6 +353,10 @@ export function guide(data?: AppState) {
     {
       title: translate("14. Görünüm ve sayfalama"),
       body: html`<p>Kelimelerim ve günlük istatistik tabloları her sayfada en fazla 20 kayıt gösterir. Önceki, Sonraki veya sayfa numaralarıyla ilerleyebilirsin. Arama yapmak ilk sayfaya döndürür; istatistik özetleri tüm kayıtlarını kapsar. Masaüstünde arayüz yüzde 80 ölçeğinde daha kompakt görünür; mobil görünüm ekran genişliğine uyum sağlar.</p>`,
+    },
+    {
+      title: translate("15. Cümle alıştırması"),
+      body: html`<p>Cümle alıştırması bağımsızdır. Günde 5 yeni cümle ve zamanı gelen tekrarlar vardır. Türkçe cümleyi İngilizceye çevirirsin. Yalnızca daha önce çalıştığın kelimelerin onaylı çevirileri seçilir. Tekrar aralıkları 1, 2, 3, 7, 14 ve 30 gündür; yanlışlar aynı oturumda yeniden gelir. İngilizce cevabı açmak destekli deneme sayılır. Kayıtlı örnek ve onaylı alternatifler hızlı kontrol edilir. Eşleşmeyen cevap henüz yanlış sayılmaz; AI ile değerlendirebilir veya yanlış olarak kaydedebilirsin. AI hatası kayıt oluşturmaz. Cümle metni değişirse o cümlenin ilerlemesi sıfırlanır; kelime ve kalıp geçmişi etkilenmez.</p>`,
     },
   );
   return html`<header class="page-intro"><h1 class="page-heading">Vocab nasıl çalışır?</h1><p class="page-subtitle">Günlük planın, tekrar kuralları ve çalışma araçları.</p></header>${score}<section class="guide-list">${sections.map((section, index) => html`<details class="guide-item" ${index === 0 ? "open" : ""}><summary>${section.title}</summary><div class="guide-copy">${section.body}</div></details>`).join("")}</section>`;

@@ -424,3 +424,26 @@ registerTranslations({
   "AI önerisi alınamazsa otomatik olarak diğer yapılandırılmış AI servisi denenir. Sonucu kaydetmeden önce kontrol et.":
     "If an AI suggestion fails, the other configured AI service is tried automatically. Review the result before saving.",
 });
+
+const sentenceEntries: Record<string, string> = {};
+for (const [source, target] of Object.entries(translations)) {
+  if (/kelime/i.test(source)) {
+    const renamed = source
+      .replace(/kelimelerin/g, "cümlelerin")
+      .replace(/kelimelerden/g, "cümlelerden")
+      .replace(/kelimeler/g, "cümleler")
+      .replace(/kelime/g, "cümle")
+      .replace(/Kelimeler/g, "Cümleler")
+      .replace(/Kelime/g, "Cümle");
+    sentenceEntries[renamed] = target
+      .replace(/words/g, "sentences")
+      .replace(/Words/g, "Sentences")
+      .replace(/word/g, "sentence")
+      .replace(/Word/g, "Sentence");
+  }
+}
+registerTranslations(sentenceEntries);
+registerTranslations({
+  "Cümle alıştırması için İngilizce örneğin tam Türkçe çevirisi.":
+    "Full Turkish translation of the English example, for sentence practice.",
+});

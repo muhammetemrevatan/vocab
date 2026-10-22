@@ -1,4 +1,4 @@
-import { registerTranslations } from "./i18n";
+import { registerTranslations } from "./i18n.ts";
 
 registerTranslations({
   "Geçersiz istek.": "Invalid request.",
@@ -63,4 +63,16 @@ registerTranslations({
 registerTranslations({
   "Yalnızca ücretsiz OpenRouter modelleri kullanılabilir.":
     "Only free OpenRouter models are allowed.",
+});
+
+registerTranslations({
+  "Çalışılmış ve örnek cümlesi olan bir kelime seç.":
+    "Choose a studied word with an example sentence.",
+  "Geçerli bir Türkçe cümle yaz.": "Enter a valid Turkish sentence.",
+  "Cümle kaydedilemedi.": "Could not save the sentence.",
+  "Cümle bulunamadı.": "Sentence not found.",
+  "Cümle hazırlanamadı.": "Could not prepare the sentence.",
+  "Aktif cümle değişti. Yeni soruyu aç.":
+    "The active sentence changed. Open a new question.",
+  "Cümle cevabı kaydedilemedi.": "Could not save the sentence answer.",
 });

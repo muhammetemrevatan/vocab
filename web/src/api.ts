@@ -1,4 +1,6 @@
 import type {
+  SentenceState,
+  SentenceResult,
   AnswerInput,
   AnswerResult,
   AppState,
@@ -6,8 +8,8 @@ import type {
   Question,
   Word,
 } from "./types";
-import { translate } from "./i18n";
-import "./api-messages";
+import { translate } from "./i18n.ts";
+import "./api-messages.ts";
 const authKey = "vocab_auth";
 type AuthRecord = { token: string; record: { id: string; email: string } };
 export class AuthExpiredError extends Error {
@@ -26,7 +28,8 @@ function authData(): AuthRecord | null {
 }
 export const currentUser = () => authData()?.record ?? null;
 export class LoginError extends Error {
-  constructor(public status: number) {
+  status: number;
+  constructor(status: number) {
     super(
       translate(
         status === 429
@@ -36,6 +39,7 @@ export class LoginError extends Error {
             : "Giriş yapılamadı. E-posta ve şifreni kontrol et.",
       ),
     );
+    this.status = status;
   }
 }
 export async function login(email: string, password: string) {
@@ -131,6 +135,7 @@ export function saveWord(input: {
   en: string;
   tr: string;
   sentence: string;
+  sentenceTr?: string;
 }) {
   const { id, ...body } = input;
   return request<Word>(
@@ -143,10 +148,14 @@ export const removeWord = (id: string) => request(wordPath(id), "DELETE");
 export const toggleLearned = (id: string, learned: boolean) =>
   request(`${wordPath(id)}/learned`, "POST", { learned });
 export const generateWord = (word: string, wordId?: string) =>
-  request<{ meanings: string[]; sentence: string }>("/ai/word", "POST", {
-    word,
-    wordId,
-  });
+  request<{ meanings: string[]; sentence: string; sentenceTr?: string }>(
+    "/ai/word",
+    "POST",
+    {
+      word,
+      wordId,
+    },
+  );
 export const generateContext = (id: string) =>
   request<ContextPack>(`${wordPath(id)}/context`, "POST");
 export function uploadImage(id: string, file: File) {
@@ -180,3 +189,25 @@ export function importDesktop(file: File) {
     alreadyImported: boolean;
   }>("/desktop-import", "POST", form);
 }
+
+export const sentenceState = () => request<SentenceState>("/sentences/state");
+export const sentenceNext = () =>
+  request<{
+    question: Question | null;
+    study: AppState["study"];
+    hint: string;
+  }>("/sentences/next", "POST");
+export const sentenceHint = (wordId: string) =>
+  request<{ hint: string }>("/sentences/hint", "POST", { wordId });
+export const sentenceSave = (wordId: string, en: string, tr: string) =>
+  request("/sentences/save", "POST", { wordId, en, tr });
+export const sentencePrepare = (wordId: string) =>
+  request<{ tr: string }>("/sentences/prepare", "POST", { wordId });
+export const sentenceAnswer = (input: {
+  wordId: string;
+  requestId: string;
+  given: string;
+  evaluate: boolean;
+  finish: boolean;
+  language: string;
+}) => request<SentenceResult>("/sentences/answer", "POST", input);

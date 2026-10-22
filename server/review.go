@@ -85,6 +85,7 @@ type MeaningCount struct {
 }
 
 type WordState struct {
+	SentenceTr      string                  `json:"sentenceTr,omitempty"`
 	ID              string                  `json:"id"`
 	En              string                  `json:"en"`
 	Tr              string                  `json:"tr"`

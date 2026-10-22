@@ -145,7 +145,7 @@ func askOpenRouter(ctx context.Context, prompt string) (string, error) {
 
 func validateSuggestion(result string) error {
 	var value aiSuggestion
-	if json.Unmarshal([]byte(result), &value) != nil || len(value.Meanings) == 0 || strings.TrimSpace(value.Sentence) == "" || len(value.Sentence) > 800 {
+	if json.Unmarshal([]byte(result), &value) != nil || len(value.Meanings) == 0 || strings.TrimSpace(value.Sentence) == "" || len(value.Sentence) > 800 || strings.TrimSpace(value.SentenceTr) == "" || len(value.SentenceTr) > 2000 {
 		return errors.New("AI geçerli anlam ve örnek cümle üretemedi.")
 	}
 	for _, meaning := range value.Meanings {

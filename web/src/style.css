@@ -2919,3 +2919,16 @@ button:disabled {
   box-shadow: 0 0 0 1px #ff9ba5;
 }
 .login [hidden] { display: none; }
+
+.sentence-practice { max-width: 1000px; margin-inline:auto; }
+.sentence-prompt { font-size:clamp(1.5rem,3vw,2.5rem); font-weight:500; line-height:1.5; margin:32px 0; overflow-wrap:anywhere; }
+.sentence-practice textarea.answer-input { width:100%; resize:vertical; min-height:130px; font-size:1.15rem; line-height:1.6; }
+.sentence-pending { padding:20px; margin-top:24px; border:1px solid var(--line-strong); border-radius:16px; background:var(--surface-muted); }
+.sentence-manager { display:grid; gap:16px; max-width:1000px; margin-inline:auto; }
+.sentence-manager label { display:grid; gap:8px; color:var(--muted); }
+.sentence-manager textarea { width:100%; min-height:100px; padding:12px; border:1px solid var(--line-strong); border-radius:12px; color:var(--text); background:var(--surface-muted); resize:vertical; line-height:1.6; font:inherit; }
+@media(max-width:640px) { .sentence-practice { padding:24px 18px; } .sentence-manager .answer-actions { flex-direction:column; align-items:stretch; } }
+
+@media (max-width: 640px) {
+ .main-nav { margin-inline:0; width:100%; justify-content:flex-start; padding-inline:14px; }
+}

@@ -56,3 +56,7 @@ Bu işlem sunucu işletimi içindir; uygulamada kullanıcının yedek indirme/y�
 - AI anahtarı tarayıcıya gönderilmemeli.
 
 Aynı SQLite birimine birden fazla PocketBase instance bağlamayın. Bu yapı tek VPS üzerinde tek uygulama instance çalıştırmak içindir.
+
+## Cümle alıştırması
+
+Dağıtımda `003_sentences.go` migrasyonu `sentences`, `sentence_daily_stats`, `sentence_progress` ve `sentence_answer_receipts` koleksiyonlarını oluşturur. Mevcut kelime/kalıp geçmişine dokunmaz. Yeni bir ortam değişkeni gerekmez; çeviri hazırlama ve isteğe bağlı cevap değerlendirme aynı Gemini/OpenRouter bağlantısını kullanır. Eski İngilizce cümleler Cümle hazırlığı ekranından tek tek çevrilip onaylanır; onaysız taslaklar sorulmaz. AI işlemleri otomatik toplu başlatılmaz. Dağıtım sonrası açık sekmeleri yenileyin.
