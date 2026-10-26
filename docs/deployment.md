@@ -1,10 +1,12 @@
 # Dokploy dağıtımı
 
+[Devir rehberi](DEVELOPER_GUIDE.md) · [API sözleşmesi](API_REFERENCE.md) · [Veri modeli](DATA_MODEL.md)
+
 ## 1. Kaynak ve Compose servisi
 
 1. Dokploy üzerinde `vocab` projesini ve production ortamında bir **Compose** servisini oluşturun.
 2. Kaynak olarak GitHub sağlayıcısını, `muhammetemrevatan/vocab` deposunu ve `main` dalını seçin. Compose dosya yolu `compose.yaml` olmalıdır.
-3. GitHub App deposu listede görünmüyorsa kurulum kapsamına yalnız bu depoyu ekleyin. İzin değiştirmek istemiyorsanız public depo için **Git** sağlayıcısı ve `https://github.com/muhammetemrevatan/vocab.git` kullanılabilir; bu seçenek otomatik dağıtım için ayrı webhook ayarı gerektirebilir.
+3. Depo private olduğu için Dokploy GitHub App kurulumunun `muhammetemrevatan/vocab` deposuna erişimi olmalıdır. Depo listede görünmüyorsa App kurulum kapsamına bu depoyu ekleyin. Kimlik doğrulamasız Git URL'si private depoya erişim sağlamaz; tokenı Compose dosyasına veya clone URL'sine yazmayın.
 4. Ortam değişkenlerini Dokploy Environment sekmesinde girin:
 
 ```dotenv

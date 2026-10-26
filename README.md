@@ -1,88 +1,116 @@
 # Vocab
 
-An account-based web application for learning English vocabulary and everyday phrases through spaced repetition. Words, images, progress in both translation directions, and daily statistics are stored in a PocketBase database on the server. The interface supports English (default) and Turkish, with a language selector on the sign-in screen and in the header.
+An account-based web application for learning English vocabulary, everyday phrases, and example sentences through spaced repetition. Learning records and private images are stored on the server in PocketBase. The responsive interface supports English (default), Turkish, and light/dark themes.
 
-## Practice modes
+## Developer handover
 
-- Daily word practice uses independent English-to-Turkish and Turkish-to-English review histories, with a fixed daily limit of five new words.
-- Extra practice reviews previously studied words without changing scores, statistics or review dates.
-- Hard word practice unlocks after daily word practice and includes studied words with a difficulty score of 3 or higher. Rounds are shuffled and answers do not modify saved learning data.
-- Phrase practice has its own daily plan, new-phrase allowance, translation-direction histories and statistics. The initial catalog contains 255 unique phrases from the supplied learning document, with repeated entries merged and clear spelling errors corrected. Case, punctuation, apostrophes and supported contraction forms are normalized when checking phrase answers.
+Start with the [Developer guide](docs/DEVELOPER_GUIDE.md). The detailed handover documents are written in Turkish; this README and code identifiers remain English. They describe the implementation as reviewed on **26 October 2026**, including its limitations rather than assuming every UI restriction is enforced by every API route.
 
-The Statistics page has a Words/Phrases selector. Phrase data is stored in separate `phrases`, `phrase_daily_stats`, `phrase_progress` and `phrase_answer_receipts` collections, scoped to each user. The catalog is initialized when a user first opens phrase practice or phrase statistics.
+| Document | Contents |
+| --- | --- |
+| [Developer guide](docs/DEVELOPER_GUIDE.md) | Architecture, local setup, source map, request flows, security, AI, tests, CI, diagnostics, and change checklist |
+| [Learning rules](docs/LEARNING_RULES.md) | Daily allowances, independent translation directions, review scheduling, scoring, hints, and practice modes |
+| [Data model](docs/DATA_MODEL.md) | Collections, ownership, JSON state, indexes, transactions, migrations, and desktop migration |
+| [API reference](docs/API_REFERENCE.md) | Complete custom route inventory, payloads, answer lifecycle, errors, limits, and retries |
+| [Deployment guide](docs/deployment.md) | Dokploy, Cloudflare HTTPS, environment variables, accounts, and persistent storage |
 
-Adding and editing words unlocks after daily word practice is complete. If Show hint is used on a word without saved hint content, an incorrect answer is recorded before editing that word is allowed. An incorrect answer also allows hint editing on that word without recording another incorrect answer. The exception expires at the next question.
+## Features
 
-## Technology stack
+- **Daily word practice:** five new words per day plus due reviews. English-to-Turkish and Turkish-to-English retain separate first-attempt histories and schedules. A new word's first incorrect answer records one failure in each direction, once only.
+- **Extra and hard word practice:** available through the daily completion screen. Hard practice selects studied words with difficulty at least 3. Both modes check answers without changing learning records.
+- **Phrase practice:** a separate daily plan, allowance of five new phrases, direction histories, and statistics. A versioned starter catalog contains 255 phrases.
+- **Sentence practice:** optional Turkish-to-English translation using studied words' approved example sentence pairs. Five new sentences per day plus reviews, independent of word/phrase records. English reference audio plays on new questions. Known answers are checked locally on the server; unmatched answers await explicit AI evaluation or confirmation as incorrect.
+- **Word management:** meanings, examples in both languages, private images, clipboard image previews, search, editing, and learned markers. Daily practice restricts adding/editing, with a specific hint-edit exception for the current word.
+- **Statistics:** Words/Phrases/Sentences selection, direction totals, daily results, and a separate three-day retention score. Word lists and daily statistics paginate at 20 entries.
+- **AI assistance:** meaning/example suggestions, optional context examples, sentence translation drafts, and explicit sentence assessment. Gemini can fall back to OpenRouter. AI does not add images.
 
-- Frontend: TypeScript, HTML/CSS, and Vite.
-- Backend: Go 1.25 and PocketBase 0.39.
-- Deployment: Docker Compose, Dokploy, and Cloudflare DNS.
-- Optional sentence support: server-side Gemini API integration.
+Accounts are created by a PocketBase administrator; there is no public registration. User records are owner-scoped. There is no offline answer queue or real-time synchronization between open devices. Changes are persisted through the API; see the guide for client cache and retry behavior.
 
-## Project structure
+## Stack and repository
+
+- Frontend: TypeScript, HTML/CSS, Vite; no UI framework.
+- Backend: Go 1.25, PocketBase v0.39.7, SQLite.
+- Hosting: Docker Compose, Dokploy/Traefik, Cloudflare.
+- Tests: Go testing/httptest and Node's test runner.
 
 ```text
-web/                 TypeScript frontend
-server/              API and review scheduling
-server/migrations/   Collections and access rules
-compose.yaml         Deployment with persistent database storage
-Dockerfile           Frontend and backend build
-docs/deployment.md   Deployment and server operations
+web/src/             UI, controllers, API client, styles, and translations
+web/tests/           Frontend behavior and contract tests
+server/              API, learning engine, AI, and persistence
+server/migrations/   Versioned collection schema and access rules
+docs/                Developer handover and operations
+.github/workflows/   Build/test CI
+Dockerfile           Multi-stage web and backend build
+compose.yaml         Service and persistent database volume
+.env.example         Server environment variable names only
 ```
 
-## Running locally
+## Run locally
 
-Requires Go 1.25 and Node.js 22.12 or a later release of Node.js 22.
+Requires Go 1.25 and Node.js 22.12 or a later Node 22 release. From the repository root on Linux/macOS:
 
 ```sh
 cd web
 npm ci
 npm run build
 cd ../server
+go mod download
 go build -o vocab .
-```
-
-Copy the contents of `web/dist` into a `pb_public` directory in the server's working directory. Start the server from that directory:
-
-```sh
+mkdir -p pb_public
+cp -R ../web/dist/. pb_public/
 ./vocab serve --http=127.0.0.1:8080
 ```
 
-Alternatively, build and start the application with Docker:
+Open `http://127.0.0.1:8080`; set up a local PocketBase superuser at `http://127.0.0.1:8080/_/` and create a separate `users` account. See the [Windows and Docker instructions](docs/DEVELOPER_GUIDE.md#3-ilk-yerel-kurulum). Vite development mode has no API proxy configured; a standalone Vite server does not provide the Go routes.
+
+Use a separate local database and synthetic records. Never use production user data as a test fixture.
+
+## Validation
+
+Frontend:
 
 ```sh
-docker compose up --build -d
+cd web
+npm ci
+npm test
+npm run build
 ```
 
-The Compose service does not publish a host port; Dokploy's reverse proxy routes traffic to port 8080. For local browser access, add a `127.0.0.1:8080:8080` port mapping in a separate development override file.
+Backend, from `server/`:
 
-## Accounts and data
+```sh
+go build ./...
+go test ./...
+go vet ./...
+```
 
-Accounts are created by a PocketBase administrator; public registration is not available. Each user can access only their own words, images, and study data. There is no general-purpose backup import/export workflow in the user interface. Changes are saved automatically on the server.
+CI runs frontend and backend checks on pushes to `main` and pull requests. It does not publish a container image or deploy production. Tests do not establish live DNS, TLS, provider quota, or production health.
 
-The `pb_data` directory provides persistent storage. Real user records, API keys and desktop backups are excluded from the source repository. The initial phrase catalog is versioned with the application; the original Word document is not included.
+## AI configuration
 
-## Deployment
+Configure server environment variables and recreate/redeploy the service:
 
-Follow the [deployment guide](docs/deployment.md) to configure Dokploy, the domain, the initial administrator account, and protection of server data. The Gemini API key is stored only in a server environment variable.
+```dotenv
+GEMINI_API_KEY=
+GEMINI_TEXT_MODEL=gemini-3.1-flash-lite
+OPENROUTER_API_KEY=
+OPENROUTER_TEXT_MODEL=openrouter/free
+```
 
-## Initial migration from the desktop app
+With only one key, only that provider is used. With both, Gemini is attempted first and failures, timeouts, or invalid output can fall back to OpenRouter. Each provider has a 20-second timeout. OpenRouter accepts only `openrouter/free` or model IDs ending in `:free`; external quotas and availability still apply. Gemini billing depends on the Google project's settings. Keys remain on the server; never use `VITE_` variables for secrets.
 
-An empty account can select a desktop JSON file in the My Words (`Kelimelerim`) tab. Words, review history for both directions, daily statistics, example sentences, and images are migrated in a single transaction. Legacy IDs are mapped to new server IDs while preserving links in daily records. Data is written only to the signed-in user's account.
+Existing data and deterministic practice work without an AI key. AI generation and optional assessment require a configured provider. See the developer guide for validation, rate limiting, and failure behavior.
 
-Imports into nonempty accounts are rejected. Resubmitting the same file returns the previous migration result without duplicating records. This is a one-time migration feature, rather than an ongoing backup management workflow. The file size limit is 32 MB, and the individual image size limit is 5 MB.
+## Deployment and data
 
-## AI providers
+Follow the [deployment guide](docs/deployment.md). The Compose service listens internally on port 8080 and does not publish a host port. Dokploy routes the domain to that service; local Docker browser access needs a separate port-mapping override.
 
-Set `GEMINI_API_KEY` and/or `OPENROUTER_API_KEY` in Dokploy's server environment, then redeploy. Keys stay on the server. Gemini is attempted first; failed requests, timeouts, empty responses and invalid generated content fall back to OpenRouter when its key is configured. With only one key, only that provider is called. Each provider has a 20-second timeout, within the browser's 60-second request limit. `GEMINI_TEXT_MODEL` and `OPENROUTER_TEXT_MODEL` override the defaults. OpenRouter defaults to `openrouter/free`; only that router or model IDs ending in `:free` are accepted. No paid OpenRouter model is selected. Gemini usage remains subject to the Google project's quota and billing settings; omit its key to use OpenRouter exclusively. OpenRouter free requests are limited by the account's quota and model availability. No background retries or parallel calls are made. See [OpenRouter free models](https://openrouter.ai/openrouter/free) and [pricing](https://openrouter.ai/pricing).
+Keep the `vocab_data:/app/pb_data` volume across deployments. It contains SQLite data and uploaded files; replacing it can erase user data. Build output in `pb_public` is separate from persisted data. Git pushes and successful CI runs do not prove that production has been deployed.
 
-## Sentence practice
+Public registration is disabled. Real databases, API keys, and personal desktop exports are excluded from source control. The initial phrase catalog is versioned; the original supplied document is not included.
 
-Sentence Practice is optional and accessible before completing daily word practice. It uses studied words with an English example and an approved full Turkish translation. Users can enter translations manually or prepare one with AI, review it and save it. New AI word suggestions include both English and Turkish sentences. The initial implementation stores one sentence pair per source word; the schema keeps sentence content and progress separate from word and phrase history.
+An empty account can perform a **one-time desktop JSON migration** from My Words. It migrates words, direction histories, daily results, examples, and images atomically, maps legacy IDs, rejects nonempty targets, and recognizes repeat submissions of the same file. Limits are 32 MiB per JSON file and 5 MiB per image. This is not a general backup import/export feature.
 
-Each day allows five new sentences plus due reviews in Turkish-to-English. Reference answers and saved alternatives are checked without AI; punctuation, case and unambiguous contractions are normalized. Unmatched answers remain ungraded until the user explicitly requests AI evaluation or records an incorrect answer. AI failures do not create practice results. Showing the answer is persisted as hint use; accepted AI alternatives are cached for future checks. AI grading is advisory and can make mistakes. Sentence statistics, receipts and progress use separate owner-scoped collections. Text edits reset sentence progress and invalidate the active question; existing word and phrase results remain unchanged. Migration `003_sentences.go` creates the new collections automatically on deployment. No extra API keys are needed.
+## Development conventions
 
-New words in regular word practice record a first incorrect response in both directions, once only, including the missing-hint flow. The two incorrect direction records count in daily totals while the word consumes one new-word slot. Subsequent answers cannot overwrite either initial failure; existing words, phrases and extra practice retain their existing rules. Sentence practice automatically plays the English reference on each new question and provides a replay button before submission. The written answer stays hidden until explicitly revealed; revealing text retains the supported-answer rule.
-
-Regular word/phrase answers and sentence answers without AI use an eight-second attempt timeout and one automatic retry for network interruptions only. Retries keep the original request ID so a saved answer cannot be counted twice. AI evaluation is not automatically retried. Sentence answer responses include `Server-Timing: app;dur=...` to distinguish server processing from transport delay. If both network attempts fail, the typed answer and request ID remain available for a manual retry; a failed response does not prove that the server did not save the answer.
+Use English identifiers and readable, focused code. Keep business logic on the server and update TypeScript contracts together with Go JSON fields. When behavior changes, update **How it works** in `web/src/views.ts`, the relevant tests, and these handover documents in the same change. Do not edit generated bundles as the implementation source. Preserve separate histories and receipt namespaces for words, phrases, and sentences.
