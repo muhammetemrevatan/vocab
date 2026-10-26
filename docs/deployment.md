@@ -1,13 +1,13 @@
-# Dokploy dağıtımı
+# Dokploy deployment
 
-[Devir rehberi](DEVELOPER_GUIDE.md) · [API sözleşmesi](API_REFERENCE.md) · [Veri modeli](DATA_MODEL.md)
+[Developer guide](DEVELOPER_GUIDE.md) · [API reference](API_REFERENCE.md) · [Data model](DATA_MODEL.md)
 
-## 1. Kaynak ve Compose servisi
+## 1. Source and Compose service
 
-1. Dokploy üzerinde `vocab` projesini ve production ortamında bir **Compose** servisini oluşturun.
-2. Kaynak olarak GitHub sağlayıcısını, `muhammetemrevatan/vocab` deposunu ve `main` dalını seçin. Compose dosya yolu `compose.yaml` olmalıdır.
-3. Depo private olduğu için Dokploy GitHub App kurulumunun `muhammetemrevatan/vocab` deposuna erişimi olmalıdır. Depo listede görünmüyorsa App kurulum kapsamına bu depoyu ekleyin. Kimlik doğrulamasız Git URL'si private depoya erişim sağlamaz; tokenı Compose dosyasına veya clone URL'sine yazmayın.
-4. Ortam değişkenlerini Dokploy Environment sekmesinde girin:
+1. Create a `vocab` project and a **Compose** service in its production environment in Dokploy.
+2. Select the GitHub provider, repository `muhammetemrevatan/vocab`, and branch `main`. Use `compose.yaml` as the Compose file path.
+3. The repository is private, so the Dokploy GitHub App installation must have access to it. If it is missing from the repository list, add it to the App installation's repository scope. An unauthenticated Git URL cannot access a private repository. Never put tokens in Compose or clone URLs.
+4. Set server variables in Dokploy's Environment tab:
 
 ```dotenv
 TZ=Europe/Istanbul
@@ -17,48 +17,48 @@ OPENROUTER_API_KEY=
 OPENROUTER_TEXT_MODEL=openrouter/free
 ```
 
-Gemini ve OpenRouter anahtarlarının ikisi de boşsa mevcut cümleler kullanılabilir; yeni AI önerisi üretilemez. Gemini başarısız olursa OpenRouter otomatik denenir. Yalnız OpenRouter anahtarıyla da çalışır. OpenRouter yalnızca openrouter/free veya :free ile biten ücretsiz modelleri kabul eder. Gemini ücretlendirmesi Google hesabı ayarlarına bağlıdır. Model erişimi Google hesabının kota ve izinlerine bağlıdır. Gerçek anahtarı GitHub'a veya `VITE_` ile başlayan ön yüz değişkenlerine koymayın.
+With both keys empty, existing examples remain usable but new AI content cannot be generated. If Gemini fails, configured OpenRouter is attempted. OpenRouter alone is also supported. OpenRouter accepts only `openrouter/free` or IDs ending in `:free`. Gemini billing, quotas, and model access depend on the Google project's settings. Never put real keys in GitHub or frontend variables starting with `VITE_`.
 
-Servis `vocab`, iç port `8080`, veritabanı birimi `vocab_data:/app/pb_data` şeklindedir. Her yeniden dağıtımda aynı birimi koruyun; **Fresh Volumes** kullanıcı verilerini sıfırlayabilir.
+The service is `vocab`, internal port `8080`, and persistent volume `vocab_data:/app/pb_data`. Preserve the same volume on redeployment; **Fresh Volumes** can erase user data.
 
-## 2. DNS ve HTTPS
+## 2. DNS and HTTPS
 
-Cloudflare üzerinde `vocab` A kaydını VPS adresine yönlendirin. VPS adresini Dokploy Web Server sayfasındaki **Server IP** alanından doğrulayın. Dokploy DNS Provider bağlıysa kayıt Dokploy içinden de açılabilir.
+In Cloudflare, point the `vocab` A record to the VPS. Verify the address using **Server IP** in Dokploy's Web Server screen. A configured Dokploy DNS Provider can also create the record.
 
-Dokploy Domains sekmesinde:
+In Dokploy Domains:
 
 - Host: `vocab.muhammetemrevatan.com`
 - Service: `vocab`
 - Container port: `8080`
 - Path: `/`
-- HTTPS: açık; Let's Encrypt sertifikası
+- HTTPS: enabled with a Let's Encrypt certificate
 
-Cloudflare SSL/TLS modu **Full (strict)** olmalıdır. API, oturum açma ve yönetici yollarına Cache Everything kuralı uygulamayın. Sertifika kurulumu tamamlandıktan sonra Cloudflare proxy açılabilir. PocketBase yönetici yolu `/_/` için Cloudflare Access veya VPS erişim kısıtı kullanılması önerilir.
+Use Cloudflare **Full (strict)** SSL/TLS mode. Do not apply Cache Everything to API, login, or administration paths. Cloudflare proxying can be enabled after origin certificate setup is complete. Cloudflare Access or VPS access restrictions are recommended for the PocketBase admin path `/_/`.
 
-## 3. İlk yönetici ve kullanıcı hesabı
+## 3. Initial administrator and user accounts
 
-PocketBase yönetici hesabı uygulama kullanıcılarından ayrıdır. İlk yönetici hesabını sunucunun başlangıç kurulum ekranından oluşturun ya da Dokploy Terminal bölümünde `vocab superuser upsert` komutunu kullanın. Parolayı loglara veya kaynak depoya yazmayın.
+PocketBase superusers are separate from application users. Create the initial administrator through the first-run setup screen or the `vocab superuser upsert` command in Dokploy Terminal. Keep passwords out of logs and source control.
 
-Yönetici panelinde `users` koleksiyonunda her kişi için hesap açın. Uygulama giriş ekranı bu hesapların e-posta ve parolasını kullanır. Herkesin kelimeleri ve skorları `owner` alanıyla ayrılır. Yönetici hesabıyla günlük çalışma yapılmaz.
+Create a record in the `users` collection for each person. The application's sign-in form uses these users' email/password credentials. Each user's words and scores are scoped through `owner`. Do not use a superuser account for daily practice.
 
-## 4. Veritabanının korunması
+## 4. Protecting persistent data
 
-Uygulama kayıtları `pb_data` altında SQLite veritabanında ve dosya depolamasında tutulur. Named volume kalıcılığı yeniden dağıtımlar için yeterlidir; VPS disk kaybına karşı ayrıca sunucu yedeği gerekir.
+PocketBase stores SQLite and uploaded files under `pb_data`. Named-volume persistence protects data across redeployment, but VPS disk loss requires separate infrastructure backups.
 
-PocketBase yönetici panelindeki veritabanı snapshot zamanlamasını yapılandırın ve snapshotları VPS dışında saklayın. Alternatif olarak Dokploy Volume Backups üzerinden bir hedef tanımlayın. Canlı SQLite dosyasını tek başına kopyalamayın; PocketBase snapshotını kullanın veya servisi durdurup bütün `pb_data` birimini birlikte alın. Geri yükleme denemesini ayrı bir ortamda yapın.
+Configure PocketBase snapshots in the admin panel and store copies outside the VPS, or configure a target through Dokploy Volume Backups. Do not copy a live SQLite file alone. Use a PocketBase snapshot, or stop the service and copy the entire `pb_data` volume together. Test restoration in a separate environment.
 
-Bu işlem sunucu işletimi içindir; uygulamada kullanıcının yedek indirme/yükleme akışı bulunmaz.
+These are infrastructure operations. The application has no general user-facing backup download/upload workflow.
 
-## 5. Dağıtım kontrolü
+## 5. Deployment acceptance
 
-- `/api/health` yanıtı başarılı olmalı; Compose healthcheck bunu izler.
-- İki farklı uygulama hesabının verileri birbirine görünmemeli.
-- Servisi yeniden dağıttıktan sonra kelime ve istatistikler korunmalı.
-- Oturum açılmadan kullanıcı verilerine erişilememeli.
-- AI anahtarı tarayıcıya gönderilmemeli.
+- `/api/health` should succeed; the Compose healthcheck monitors it.
+- Two separate application users must not see each other's data.
+- Words and statistics must persist after redeployment.
+- Unauthenticated requests must not access private user data.
+- AI keys must never reach the browser.
 
-Aynı SQLite birimine birden fazla PocketBase instance bağlamayın. Bu yapı tek VPS üzerinde tek uygulama instance çalıştırmak içindir.
+Do not attach multiple PocketBase instances to the same SQLite volume. This deployment assumes one application instance on one VPS.
 
-## Cümle alıştırması
+## Sentence practice
 
-Dağıtımda `003_sentences.go` migrasyonu `sentences`, `sentence_daily_stats`, `sentence_progress` ve `sentence_answer_receipts` koleksiyonlarını oluşturur. Mevcut kelime/kalıp geçmişine dokunmaz. Yeni bir ortam değişkeni gerekmez; çeviri hazırlama ve isteğe bağlı cevap değerlendirme aynı Gemini/OpenRouter bağlantısını kullanır. Eski İngilizce cümleler Cümle hazırlığı ekranından tek tek çevrilip onaylanır; onaysız taslaklar sorulmaz. AI işlemleri otomatik toplu başlatılmaz. Dağıtım sonrası açık sekmeleri yenileyin.
+Deployment applies `003_sentences.go`, creating `sentences`, `sentence_daily_stats`, `sentence_progress`, and `sentence_answer_receipts` without changing existing word/phrase history. No additional environment variables are needed: preparation and optional assessment use the same Gemini/OpenRouter integration. Existing English examples can be translated and approved individually in sentence preparation; unapproved drafts are not asked. AI operations are not started automatically in bulk. Reload open tabs after deployment.

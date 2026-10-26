@@ -4,7 +4,7 @@ An account-based web application for learning English vocabulary, everyday phras
 
 ## Developer handover
 
-Start with the [Developer guide](docs/DEVELOPER_GUIDE.md). The detailed handover documents are written in Turkish; this README and code identifiers remain English. They describe the implementation as reviewed on **26 October 2026**, including its limitations rather than assuming every UI restriction is enforced by every API route.
+Start with the [Developer guide](docs/DEVELOPER_GUIDE.md). The handover documents, this README, and code identifiers are written in English. They describe the implementation as reviewed on **26 October 2026**, including its limitations rather than assuming every UI restriction is enforced by every API route.
 
 | Document | Contents |
 | --- | --- |
@@ -61,7 +61,7 @@ cp -R ../web/dist/. pb_public/
 ./vocab serve --http=127.0.0.1:8080
 ```
 
-Open `http://127.0.0.1:8080`; set up a local PocketBase superuser at `http://127.0.0.1:8080/_/` and create a separate `users` account. See the [Windows and Docker instructions](docs/DEVELOPER_GUIDE.md#3-ilk-yerel-kurulum). Vite development mode has no API proxy configured; a standalone Vite server does not provide the Go routes.
+Open `http://127.0.0.1:8080`; set up a local PocketBase superuser at `http://127.0.0.1:8080/_/` and create a separate `users` account. See the [Windows and Docker instructions](docs/DEVELOPER_GUIDE.md#3-initial-local-setup). Vite development mode has no API proxy configured; a standalone Vite server does not provide the Go routes.
 
 Use a separate local database and synthetic records. Never use production user data as a test fixture.
 

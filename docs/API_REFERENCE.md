@@ -1,66 +1,66 @@
-# Vocab — API sözleşmesi
+# Vocab — API reference
 
-Bu belge `server/routes.go`, `server/phrases.go`, `server/sentences.go` ve `web/src/api.ts` içindeki mevcut sözleşmeyi özetler. Alanların ayrıntılı tip kaynağı Go JSON etiketleri ile `web/src/types.ts` dosyasıdır. Örneklerdeki kimlikler ve tokenlar yer tutucudur; üretim hesabıyla deneme yapmayın.
+This document summarizes the contracts implemented in `server/routes.go`, `server/phrases.go`, `server/sentences.go`, and `web/src/api.ts`. Go JSON tags and `web/src/types.ts` are the detailed type sources. IDs and tokens in examples are placeholders; do not exercise these routes against production users as tests.
 
-[Devir rehberi](DEVELOPER_GUIDE.md) · [Öğrenme kuralları](LEARNING_RULES.md) · [Veri modeli](DATA_MODEL.md)
+[Developer guide](DEVELOPER_GUIDE.md) · [Learning rules](LEARNING_RULES.md) · [Data model](DATA_MODEL.md)
 
-## 1. Ortak kurallar ve kimlik
+## 1. Shared conventions and authentication
 
-- Aşağıdaki uygulama yollarının tamamı **`/api/wordbox`** öneki altındadır ve PocketBase `users` hesabıyla giriş gerektirir.
-- İstemci `Authorization: <USER_TOKEN>` başlığı gönderir. Uygulamanın mevcut istemcisi tokenı doğrudan kullanır.
-- JSON gönderirken `Content-Type: application/json` kullanılır. Multipart gönderirken boundary başlığını tarayıcı oluşturmalıdır.
-- `decodeBody()` bilinmeyen JSON alanlarını ve aynı gövdedeki ikinci JSON değerini reddeder. Bir endpoint'in alanlarını diğerine kopyalamayın.
-- Özel uygulama grubu `Cache-Control: no-store` döndürür. Özel görseller de kimlik doğrulaması üzerinden alınır.
-- Tarihler `YYYY-MM-DD`, gün sınırı `Europe/Istanbul` şeklindedir. Tarihi istemciden göndererek günlük plan değiştirilmez.
-- `wordId`, çalışılan alanın kayıt kimliğidir: kelime route'unda `words`, kalıpta `phrases`, cümlede `sentences` kimliği. Cümle hazırlama/kaydetme işlemlerinde ise **kaynak kelime** kimliği kullanılır.
-- Go `len(string)` kontrolleri byte sayar; Türkçe karakterler nedeniyle karakter sayısı ile byte sınırı aynı olmayabilir.
+- All application paths below are prefixed with **`/api/wordbox`** and require a PocketBase `users` account.
+- The client sends `Authorization: <USER_TOKEN>`. The current application client uses the token directly.
+- Send JSON with `Content-Type: application/json`. Let the browser generate multipart boundaries.
+- `decodeBody()` rejects unknown fields and a second JSON value in the body. Do not copy one endpoint's complete payload into another endpoint.
+- The application route group returns `Cache-Control: no-store`. Private images also require authentication.
+- Dates use `YYYY-MM-DD` and **Europe/Istanbul** day boundaries. Clients cannot override the study day through request data.
+- `wordId` identifies the current domain's record: `words`, `phrases`, or `sentences`. Sentence preparation/save instead takes the **source word** ID.
+- Go `len(string)` checks bytes; Turkish and other multibyte text can reach limits before the same number of Unicode characters.
 
-PocketBase'in ayrı, yerleşik uç noktaları:
+Separate built-in PocketBase endpoints:
 
-| Yöntem / yol | Amaç |
+| Method / path | Purpose |
 | --- | --- |
-| `POST /api/collections/users/auth-with-password` | `{ "identity": "user@example.test", "password": "<PASSWORD>" }` ile giriş; başarılı yanıtta `token` ve `record` |
-| `GET /api/health` | Genel sağlık kontrolü; belirli bir answer işleminin hızlı olduğunu kanıtlamaz |
-| `/_/` | Ayrı superuser yönetim paneli; uygulama kullanıcı hesabı değildir |
+| `POST /api/collections/users/auth-with-password` | Sign in with `{ "identity": "user@example.test", "password": "<PASSWORD>" }`; returns `token` and `record` |
+| `GET /api/health` | General health; does not establish fast answer transactions |
+| `/_/` | Separate superuser administration; not an application user account |
 
-Public kayıt API'si uygulama tarafından açılmaz. Üç çalışma alanının doğrudan koleksiyon yazma izinleri kapalıdır; özel route'ları atlayıp PocketBase REST CRUD kullanmayın.
+Public registration is disabled. Direct collection writes for the practice domains are blocked; do not bypass custom routes with PocketBase REST CRUD.
 
-## 2. Uç nokta envanteri
+## 2. Endpoint inventory
 
-Tablodaki yollar `/api/wordbox` öneki olmadan yazılmıştır. Normal başarı HTTP 200; yeni kelime ekleme 201 döndürür.
+Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word returns 201.
 
-| Yöntem | Yol | İstek / görev | Başarılı yanıt |
+| Method | Path | Request / operation | Successful response |
 | --- | --- | --- | --- |
-| GET | `/state` | Kelime alanının tam durumu | `State` |
+| GET | `/state` | Full word-domain state | `State` |
 | POST | `/next` | `{direction}` | `{question, study, wordEditingLocked}` |
-| POST | `/answer` | Kelime cevabı; aşağıdaki sözleşme | `AnswerOutcome` |
-| POST | `/extra/answer` | Çalışılmış kelime cevabı | `{correct, expected, word}`; kayıt yapmaz |
-| GET | `/hard/words` | Günlük kelime çalışması bitmiş olmalı | `{words, threshold: 3}` |
-| POST | `/hard/answer` | Zorluk ≥ 3, çalışılmış kelime cevabı | `{correct, expected, word}`; kayıt yapmaz |
-| GET | `/phrases/state` | Gerekirse kullanıcı kataloğunu oluşturur | `State` |
+| POST | `/answer` | Word answer; contract below | `AnswerOutcome` |
+| POST | `/extra/answer` | Answer for a studied word | `{correct, expected, word}`; no writes |
+| GET | `/hard/words` | Requires completed daily word practice | `{words, threshold: 3}` |
+| POST | `/hard/answer` | Answer for studied word with difficulty ≥ 3 | `{correct, expected, word}`; no writes |
+| GET | `/phrases/state` | Initialize user catalog if needed | `State` |
 | POST | `/phrases/next` | `{direction}` | `{question, study}` |
 | POST | `/phrases/answer` | `{requestId, wordId, direction, given, hint}` | `AnswerOutcome` |
-| GET | `/sentences/state` | Kaynak cümleleri eşler; yazma yan etkisi olabilir | `{data: State, candidates}` |
-| POST | `/sentences/prepare` | `{wordId}` kaynak kelime için AI çeviri taslağı | `{tr}` |
-| POST | `/sentences/save` | `{wordId, en, tr}` kaynak kelimenin cümle çiftini onaylar | `{saved: true}` |
-| POST | `/sentences/next` | JSON gövdesi gerektirmez | `{question, study, hint, audio}` |
-| POST | `/sentences/hint` | `{wordId}` aktif cümle kimliği | `{hint}`; ipucu kullanımı kalıcı kaydedilir |
-| POST | `/sentences/answer` | Cümle cevabı; aşağıdaki üç aşamalı sözleşme | `{pending: true}` veya `AnswerOutcome` + isteğe bağlı `feedback` |
-| POST | `/words` | `{en, tr, sentence, sentenceTr?}` | Kaydedilmiş `wordView` |
-| PATCH | `/words/{id}` | Aynı alanlar; kısmi alan atlama ayrıntısı aşağıda | Kaydedilmiş `wordView` |
-| DELETE | `/words/{id}` | Kullanıcının kelimesini siler | `{deleted: true}` |
-| POST | `/words/{id}/learned` | `{learned: boolean}` | Güncel `WordState` |
-| POST | `/words/{id}/image` | Multipart `image` dosyası | `{image: "<FILE_NAME>"}` |
-| GET | `/words/{id}/image` | Kullanıcının görseli | Binary dosya; JSON değildir |
+| GET | `/sentences/state` | Synchronize source sentences; may write | `{data: State, candidates}` |
+| POST | `/sentences/prepare` | `{wordId}` source word for AI translation draft | `{tr}` |
+| POST | `/sentences/save` | `{wordId, en, tr}` approve source word's sentence pair | `{saved: true}` |
+| POST | `/sentences/next` | No JSON body required | `{question, study, hint, audio}` |
+| POST | `/sentences/hint` | `{wordId}` active sentence ID | `{hint}`; persists hint use |
+| POST | `/sentences/answer` | Sentence answer; staged contract below | `{pending: true}` or `AnswerOutcome` plus optional `feedback` |
+| POST | `/words` | `{en, tr, sentence, sentenceTr?}` | Saved `wordView` |
+| PATCH | `/words/{id}` | Same fields; omission semantics below | Saved `wordView` |
+| DELETE | `/words/{id}` | Delete the user's word | `{deleted: true}` |
+| POST | `/words/{id}/learned` | `{learned: boolean}` | Updated `WordState` |
+| POST | `/words/{id}/image` | Multipart `image` file | `{image: "<FILE_NAME>"}` |
+| GET | `/words/{id}/image` | User-owned image | Binary file, not JSON |
 | POST | `/ai/word` | `{word, wordId?}` | `{meanings: string[], sentence, sentenceTr}` |
-| POST | `/words/{id}/context` | Gövde gerektirmez; iki örnek cümle desteği | `ContextPack` |
-| POST | `/desktop-import` | Multipart `backup` JSON dosyası | Aktarım özeti; [veri modelindeki aktarım bölümü](DATA_MODEL.md#10-masaüstü-aktarımı) |
+| POST | `/words/{id}/context` | No body required; two context examples | `ContextPack` |
+| POST | `/desktop-import` | Multipart `backup` JSON file | Import summary; see [desktop migration](DATA_MODEL.md#10-desktop-migration) |
 
-`direction`, next için `mixed | en2tr | tr2en`, answer için `en2tr | tr2en` olabilir. Cümle alıştırması yalnız `tr2en` kullanır; cümle answer gövdesinde direction alanı yoktur.
+Next accepts `direction: mixed | en2tr | tr2en`; answers accept `en2tr | tr2en`. Sentence practice supports only `tr2en` and does not accept a direction field in its answer payload.
 
-## 3. Durum ve soru yanıtları
+## 3. State and question responses
 
-`State` şu alanları içerir:
+`State` contains:
 
 ```text
 {
@@ -73,9 +73,9 @@ Tablodaki yollar `/api/wordbox` öneki olmadan yazılmıştır. Normal başarı 
 }
 ```
 
-`wordView`, `WordState` ile isteğe bağlı `image` dosya adının birleşimidir. `image` bir public URL değildir. Veri modeli, `Study`/`Progress`/günlük alanları ve JSON geçmişleri [DATA_MODEL.md](DATA_MODEL.md) içinde açıklanır.
+`wordView` is `WordState` plus an optional `image` filename, not a public URL. The [data model](DATA_MODEL.md) describes Study/Progress/daily fields and JSON histories.
 
-Next örneği:
+Next request:
 
 ```json
 {"direction":"mixed"}
@@ -93,13 +93,13 @@ Next örneği:
 }
 ```
 
-`question: null` ilgili yönde o an sorulacak öğe olmadığını belirtir; hata değildir. Tek yön bitmesi, mixed günlük planın tümünün bitmesiyle aynı değildir. Next salt okuma değildir: aktif soruyu ve ilk kez gösterilen öğenin `firstStudyDate` rezervasyonunu kaydeder. Kelime/kalıp next'ini arka planda kontrolsüz prefetch etmeyin. Cümle next aynı günkü aktif soruyu korur.
+`question: null` means no eligible question for that selection; it is not an error. Completing one direction does not complete the mixed plan. Next is not read-only: it records the active question and reserves `firstStudyDate` for newly displayed items. Do not prefetch word/phrase next without accounting for these writes. Sentence next preserves the same day's active question.
 
-Cümle next yanıtı İngilizce referansı `audio` ile verir. `question.word.en`, `sentence` ve `contextPack` referans yazısını göstermemek için temizlenir. `hint`, yalnız önceden yazılı cevap açıldıysa doludur. `audio` güvenlik açısından gizli bir alan değildir; arayüzde dinletmek için gönderilir ve destekli cevap puanı oluşturmaz.
+Sentence next supplies the English reference in `audio`. It clears `question.word.en`, `sentence`, and `contextPack` to avoid rendering the written reference. `hint` is populated only if the written answer was previously revealed. `audio` is explicitly available for playback, not a secret, and does not itself trigger supported-answer scoring.
 
-## 4. Günlük kelime ve kalıp cevabı
+## 4. Daily word and phrase answers
 
-Kelime isteği:
+Word request:
 
 ```json
 {
@@ -114,15 +114,15 @@ Kelime isteği:
 }
 ```
 
-- `requestId`: 16–80 byte, istemci UUID üretir. Kaydedilmiş cevabın aynı kimlikle tekrarı aynı makbuzu döndürür; tekrar puanlanmaz.
-- `given`: kelimede en fazla 800 byte; kalıpta en fazla 2000 ve boş olamaz.
-- `hint`: kullanıcının mevcut görsel/cümle ipucunu açması; doğru cevap destekli sayılır.
-- `context`/`contextIndex`: gösterilmiş AI bağlam örneğinin desteğini ve indeksini belirtir. Sadece teklif edilmiş olması destek kullanıldığı anlamına gelmez.
-- Kalıp answer yalnız envanterdeki beş alanı kabul eder; context/missingHint göndermeyin. Kalıpta aktif kimlik/yön/gün eşleşmesi aranır.
+- `requestId`: 16–80 bytes; the client generates a UUID. Repeating a committed answer with this ID returns its stored receipt without scoring it twice.
+- `given`: up to 800 bytes for words; up to 2000 and nonempty for phrases.
+- `hint`: the user revealed saved image/example support; a correct answer is supported.
+- `context`/`contextIndex`: identify an actually shown context example. Merely offering support does not mean it was used.
+- Phrase answer accepts only the five fields in the inventory. Do not send context/missingHint. Active ID, direction, and day must match.
 
-Eksik ipucu nedeniyle düzenleyici açma özel isteği: `missingHint: true`, `given: ""`, `hint: false`, `context: false`. Sunucu aktif soruyu doğrular; kelimenin görseli veya İngilizce örnek cümlesi varsa bu özel yol geçerli değildir. Yanlış cevap ve yalnız o kelimeye düzenleme izni aynı işlemde oluşur. Normal yanlış cevaptan sonra da ilgili kelimenin ipucunu düzenleme izni verilebilir; ikinci bir yanlış isteği göndermeyin.
+The missing-hint editing path sends `missingHint: true`, `given: ""`, `hint: false`, and `context: false`. The server checks the active question and rejects this path if the word already has an image or English example. It records a failure and current-word edit permission together. Normal incorrect answers can also grant the same permission; do not submit a second failure simply to open the editor.
 
-Sonuç şekli:
+Outcome shape:
 
 ```text
 {
@@ -145,24 +145,24 @@ Sonuç şekli:
 }
 ```
 
-`pairedWrong`, yeni kelimenin ilk yanlışının iki yöne birden kaydedildiğini gösterir. Güncel `word`, `daily`, `update` zaten iki kaydın sonucunu içerir; istemci kendi başına ikinci yanlış eklememelidir. Bu kural kalıp/cümle/extra cevaplarına uygulanmaz.
+`pairedWrong` marks the initial new-word failure recorded in both directions. Returned word/daily/update values already include both records; the client must not add another failure. This exception does not apply to phrases, sentences, or extra practice.
 
-Web `applyAnswerUpdate()` ile bu küçük yanıtı bellekte birleştirir. Gerekli alanlar yoksa tam state yenilemeye döner. Her başarılı cevapta büyük state indirmeyi koşulsuz geri eklemeyin.
+The frontend merges this compact response with `applyAnswerUpdate()`. Missing required fields trigger a full-state refresh fallback. Do not unconditionally reintroduce a large state download after every answer.
 
-Extra/hard endpoint'leri aynı kelime cevap alanlarını kabul etse de yalnız doğruluk hesaplar; makbuz/günlük/tekrar verisi yazmaz. Hard endpoint'i günlük bitiş ve skor eşiğini sunucuda doğrular; normal extra endpoint'inde günlük bitiş kontrolü aynı şekilde uygulanmaz. Arayüz extra'yı günlük bitişten sonra sunar.
+Extra/hard endpoints accept the same word-answer fields but only check correctness; they write no receipt/daily/review data. Hard practice enforces completion and the difficulty threshold on the server. Normal extra does not enforce the same completion guard; the UI offers it after daily completion.
 
-## 5. Cümle hazırlama ve cevap değerlendirme
+## 5. Sentence preparation and assessment
 
-### Hazırlık
+### Preparation
 
-`GET /sentences/state` içindeki `candidates` satırları `{wordId, word, en, tr, approved}` biçimindedir. `wordId` kaynak kelime kimliğidir; çalışma sorusunun sentence kimliğiyle karıştırmayın. Yalnız çalışılmış (`asked > 0`) ve İngilizce örneği olan kelimeler kaynaktır.
+`GET /sentences/state` candidates have `{wordId, word, en, tr, approved}`. Here wordId is the source word ID, not the sentence question ID. Sources must be studied (`asked > 0`) and have an English example.
 
-1. AI taslağı için `POST /sentences/prepare` ile kaynak `wordId` gönderilir. Taslak otomatik çalışmaya alınmaz.
-2. Kullanıcı çeviriyi gözden geçirir veya elle yazar.
-3. `POST /sentences/save` ile `{wordId, en, tr}` gönderilir. `en` güncel kaynak İngilizce cümleyle eşleşmelidir. Sunucu onaylı çifti ve kaynak kelimenin `sentenceTr` alanını kaydeder.
-4. İngilizce/Türkçe metin değişirse revizyon değişir; cümle çalışma geçmişi/alternatifleri/aktif sorusu sıfırlanabilir. Kelime ve kalıp cevapları değişmez.
+1. Request an AI translation draft with `POST /sentences/prepare` and source `wordId`. Drafts are not automatically eligible for practice.
+2. The user reviews the draft or enters a translation manually.
+3. Send `{wordId, en, tr}` to `/sentences/save`. English must match the current source. The server saves the approved pair and source word's `sentenceTr`.
+4. Changing either language changes the revision and can reset sentence progress/aliases/active state. Word and phrase results remain separate.
 
-### Cevap
+### Answer
 
 ```json
 {
@@ -175,50 +175,50 @@ Extra/hard endpoint'leri aynı kelime cevap alanlarını kabul etse de yalnız d
 }
 ```
 
-1. **İlk kontrol:** `evaluate: false, finish: false`. Normalize referans ya da önceden kabul edilmiş alternatifle eşleşirse sonuç kaydedilir. Eşleşmezse HTTP 200 **`{"pending":true}`** gelir. Pending yanlış cevap değildir; günlük kayıt ve makbuz oluşmaz, referans cevap açılmaz.
-2. **İsteğe bağlı AI değerlendirmesi:** `evaluate: true, finish: false`. Anlam/dilbilgisi değerlendirmesi yapılır. `language: "en"` İngilizce feedback, diğer değerler Türkçe feedback ister. Doğal alternatif doğru kabul edilirse ileride AI'sız eşleşme için saklanabilir. Sağlayıcı hatası cevap kaydetmez.
-3. **AI olmadan yanlış olarak bitir:** `evaluate: false, finish: true`. Eşleşmeyen cevap yanlış kaydedilir. Bu bayrak gerçekten eşleşen cevabı zorla yanlış yapmaz.
+1. **Initial check:** `evaluate: false, finish: false`. A normalized reference/accepted-alias match is saved. An unmatched answer returns HTTP 200 **`{"pending":true}`**. Pending is not incorrect: no daily record or receipt is created, and the reference is not revealed.
+2. **Optional AI assessment:** `evaluate: true, finish: false`. The provider assesses meaning/grammar. `language: "en"` requests English feedback; other values request Turkish. A natural alternative accepted as correct may be cached for future deterministic matching. Provider failure does not save a result.
+3. **Finish without AI:** `evaluate: false, finish: true`. An unmatched answer is recorded as incorrect. This flag does not force an actually matching answer to be incorrect.
 
-Yazılı referansı açmak için `/sentences/hint` çağrılır; ipucu kullanımı sunucuda tutulur ve yenilemeyle silinmez. Son answer gövdesinde `hint` gönderilmez. Sesli referansın otomatik okunması ayrı davranıştır.
+Call `/sentences/hint` to reveal written English. Hint use is persisted across reloads; do not send `hint` in the final sentence-answer body. Automatic audio is separate.
 
-Nihai sonuç ortak `AnswerOutcome` ve varsa `feedback` alanını içerir. AI dış servis çağrısı DB transaction'ı dışında çalışır; ardından kaynak revizyonu ve aktif soru transaction içinde tekrar doğrulanır. Başka cihazın soruyu değiştirmesi veya metni düzenlemesi eski değerlendirmeyi geçersiz kılabilir. Pending aşamasında kullanılan requestId, aynı metnin nihai değerlendirmesinde kullanılabilir; tamamlanmış makbuzdan sonra aynı kimlik yeni cevaba verilmemelidir.
+The final response contains AnswerOutcome plus optional feedback. External AI runs outside the database transaction; source revision and active question are revalidated inside the saving transaction. Another device's answer or source edit can invalidate a delayed result. The pending requestId may be reused for final evaluation of that same text. Never reuse a completed receipt ID for a new answer.
 
-## 6. Kelime, görsel ve AI işlemleri
+## 6. Words, images, and AI operations
 
-Ekleme ve düzenleme için İngilizce kelime zorunlu/en fazla 100 byte, Türkçe anlam zorunlu/en fazla 800, İngilizce örnek en fazla 800, tam Türkçe cümle çevirisi en fazla 2000 byte'tır. Aynı kullanıcıda normalize İngilizce kelime benzersizdir.
+Creating/editing requires nonempty English up to 100 bytes and Turkish meaning up to 800. English example is limited to 800; full Turkish translation to 2000. Normalized English is unique per user.
 
-`PATCH /words/{id}` genel JSON Merge Patch değildir; mevcut form gerekli kelime alanlarını birlikte yollar. Eski istemci `sentenceTr` göndermiyorsa İngilizce örnek değişmediğinde mevcut çeviri korunur; İngilizce cümle değiştiğinde eski çeviri temizlenir. Açık boş `sentenceTr` ile alanı hiç göndermemek aynı şey değildir.
+`PATCH /words/{id}` is not generic JSON Merge Patch; the current form submits required word fields together. If an older client omits `sentenceTr`, the existing translation is preserved when English is unchanged; changing English clears stale Turkish. Explicit empty `sentenceTr` differs from omitting it.
 
-Kelime ekleme/düzenleme/görsel yükleme/AI önerisi günlük çalışma kilidine tabidir. Yalnız o günün aynı sequence'indeki özel ipucu düzenleme izni ilgili kelimeyi açabilir. Mevcut silme ve Öğrenildi route'ları aynı kilit kontrolünü çağırmaz; yeni anti-cheat davranışı tasarlarken bu farkı hesaba katın.
+Adding/editing/images/AI suggestions use the daily word editing lock. A current-day, current-sequence hint-edit exception can unlock one word. Current delete and learned-marker routes do not invoke that same guard; account for this when changing anti-cheat behavior.
 
-Görsel yükleme multipart alanı `image`, izin verilen JPG/PNG/WebP, en fazla 5 MiB'dir; route toplam gövde sınırı 6 MiB'dir. Görseli `GET /words/{id}/image` ile token kullanarak fetch edip blob URL ile gösterin. Başka bir kullanıcının kimliği ile erişilemez. Blob URL'leri değiştirirken/çıkışta serbest bırakın.
+Image upload uses multipart `image`, supports JPG/PNG/WebP up to 5 MiB, and has a 6 MiB route body limit. Fetch `/words/{id}/image` with the user token and display a blob URL; ownership is checked. Release blob URLs when replacing images or logging out.
 
-`/ai/word` kelime anlamları ve iki dilde örnek cümle önerir; kendiliğinden kelimeyi veya bir resmi kaydetmez. `wordId` düzenlemede ilgili kayıt iznini taşır. `/words/{id}/context` iki İngilizce bağlam örneği ve örneğe uygun anlamlar döndürür; bunlar tam Türkçe cümle çevirisiyle aynı veri değildir. Mevcut geçerli ContextPack yeniden kullanılır.
+`/ai/word` suggests meanings and bilingual example sentences; it does not automatically save a word or image. Editing supplies `wordId` for the corresponding permission. `/words/{id}/context` returns two English context examples and appropriate meanings, not full Turkish translations. An existing valid ContextPack is reused.
 
-AI çağrılarında kullanıcı başına ortak süreç içi limit 6 istek/dakikadır. Gemini ardından yapılandırılmış OpenRouter denenir; her sağlayıcının süresi en fazla 20 saniyedir. API anahtarı, raw upstream gövdesi veya provider Authorization başlığı istemci yanıtına/loglara eklenmemelidir. Ayrıntılar [ana rehberin AI bölümünde](DEVELOPER_GUIDE.md#7-ai-entegrasyonu) bulunur.
+AI routes share a process-local allowance of six operations per user per minute. Gemini is followed by configured OpenRouter on failure; each provider has a 20-second timeout. Never expose keys, raw upstream bodies, or provider Authorization headers in client responses/logs. See [AI integration](DEVELOPER_GUIDE.md#7-ai-integration).
 
-## 7. İlk masaüstü aktarımı
+## 7. Initial desktop migration
 
-`POST /desktop-import`, multipart `backup` alanında en fazla 32 MiB JSON kabul eder; route toplam sınırı 34 MiB'dir. Hesap boş olmalıdır. Aynı dosya SHA-256 özetiyle tekrar gönderilirse önceki sonuç döner; mevcut dolu hesaba farklı veriler ekleme/birleştirme API'si değildir. Kelimeler, iki yönün geçmişi, günlükler ve görseller tek transaction içinde taşınır; eski kimlikler yeni kayıt kimliklerine eşlenir. Başarılı özet `{words: number, days: number, images: number, alreadyImported: boolean}` biçimindedir. Kullanıcının üretim yedeğini test girdisi olarak kullanmayın.
+`POST /desktop-import` accepts multipart `backup` JSON up to 32 MiB; total route limit is 34 MiB. The target account must be empty. Resubmitting the same raw file is recognized by SHA-256 and returns the previous migration outcome; this is not a general merge endpoint for nonempty accounts. Words, directional history, daily records, and images migrate transactionally, with legacy IDs mapped to new records. The summary is `{words: number, days: number, images: number, alreadyImported: boolean}`. Never use production exports as test inputs.
 
-## 8. Hatalar, tekrar ve gözlemlenebilirlik
+## 8. Errors, retries, and diagnostics
 
-Uygulama hataları çoğunlukla `{"error":"..."}`, PocketBase middleware hataları `message`/`data` içeren kendi biçimindedir. Web istemcisi her iki biçimi ve JSON olmayan gateway yanıtını ele alır; her hata gövdesinin uygulama JSON'u olduğunu varsaymayın.
+Application errors generally use `{"error":"..."}`; PocketBase middleware uses its own `message`/`data` format. The client handles both and non-JSON gateway responses. Not every error body is application JSON.
 
-| HTTP | Muhtemel anlam |
+| HTTP | Possible meaning |
 | --- | --- |
-| 400 | Geçersiz/eksik alan, bilinmeyen JSON alanı, aktif soru uyuşmazlığı, bazı AI yapılandırma hataları |
-| 401 | Token yok/geçersiz; istemci oturumu temizleyip girişe döner |
-| 403 | Günlük çalışma bitmeden kısıtlı yazma veya hard practice isteği |
-| 404 | Kayıt yok veya kullanıcıya ait değil |
-| 409 | İşlem sürerken kaynak kelime/cümle değişmiş |
-| 413 | HTTP gövde sınırı; dosya/alan kontrollerinin bazıları 400 de dönebilir |
-| 429 | Kullanıcı AI limiti veya PocketBase rate limit |
-| 502 / 503 | AI sağlayıcı/çıktı hatası veya yapılandırma; Cloudflare kaynaklı 502 HTML de olabilir |
-| 500 | Beklenmeyen DB/uygulama hatası; sunucu kaydı incelenmeli |
+| 400 | Invalid/missing fields, unknown JSON fields, active-question mismatch, some AI configuration errors |
+| 401 | Missing/invalid token; client clears the session and returns to sign-in |
+| 403 | Restricted writes or hard practice before daily completion |
+| 404 | Missing record or record not owned by the user |
+| 409 | Source word/sentence changed during an operation |
+| 413 | HTTP body limit; some file/field validation failures may instead return 400 |
+| 429 | User AI limit or PocketBase rate limit |
+| 502 / 503 | Provider/output/configuration failure; Cloudflare 502 can also be HTML |
+| 500 | Unexpected database/application failure; inspect server diagnostics |
 
-İstemci genel süre sınırı 60 saniye, giriş 30 saniyedir. Normal kelime/kalıp answer ve `evaluate: false` cümle answer **8 saniyelik deneme + yalnız ağ kopmalarında bir retry** kullanır. Aynı gövde/requestId korunur. HTTP 4xx/5xx'ler bu otomatik ağ retry'ına girmez. AI değerlendirmesi, extra/hard ve diğer mutasyonlar aynı retry politikasını paylaşmaz.
+The general client timeout is 60 seconds; login uses 30 seconds. Normal word/phrase answers and sentence answers with `evaluate: false` use an **8-second attempt timeout and one automatic retry for network failures only**, preserving body/requestId. HTTP 4xx/5xx are not automatically retried. AI assessment, extra/hard, and other mutations do not share this retry policy.
 
-Yanıt gelmemesi kaydın yapılmadığını kanıtlamaz. Answer sonucunu bilmeden yeni requestId ile aynı cevabı yeniden göndermek çift sayılmasına neden olabilir. Tamamlanan makbuz sonucu yeniden kullanılır; içerik veya gün değişti diye aynı kimliğe yeni anlam yüklemeyin.
+A missing response does not prove a failed commit. Sending the same answer with a new requestId before resolving its status can count twice. Completed receipt IDs return their stored result; do not assign a new meaning to an ID after changing content or day.
 
-Cümle answer'ın `replyJSON` yanıtları `Server-Timing: app;dur=...` içerir. Bu süre handler işlem süresidir; DNS/TLS/bağlantı/gövde indirme süresi değildir ve her hata yolu veya endpoint için global ölçüm yoktur. Network panelinde requestId, durum, Timing ve asset hash'i ile inceleyin; token ve kullanıcı cümlelerini herkese açık hata kaydına koymayın.
+Sentence-answer `replyJSON` responses include `Server-Timing: app;dur=...`. This measures handler processing, not DNS/TLS/transport/body download, and does not cover every error path or endpoint. Diagnose request IDs, status, Timing, and asset hashes. Do not put tokens or private user sentences in public issue reports.
