@@ -74,6 +74,9 @@ func TestSentencePracticeIndependentQuotaAndOwnership(t *testing.T) {
 		input := map[string]any{"wordId": q.Word.ID, "requestId": fmt.Sprintf("sentence-test-answer-%03d", i), "given": "I'm at home!"}
 		result := f.request(t, "POST", "/api/wordbox/sentences/answer", f.ownerToken, input)
 		requireStatus(t, result, http.StatusOK)
+		if result.Header().Get("Server-Timing") == "" {
+			t.Fatal("Sentence answer is missing server processing duration")
+		}
 		reply := decodeRoute[sentenceReply](t, result)
 		if reply.AnswerOutcome == nil || !reply.Correct || reply.Update == nil || reply.Update.Study.Introduced != i+1 {
 			t.Fatalf("Unexpected answer: %+v", reply)

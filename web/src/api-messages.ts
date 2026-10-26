@@ -76,3 +76,15 @@ registerTranslations({
     "The active sentence changed. Open a new question.",
   "Cümle cevabı kaydedilemedi.": "Could not save the sentence answer.",
 });
+
+registerTranslations({
+  "Bağlantı kesildi veya yanıt gecikti. Cevabını koruduk; Kontrol et ile yeniden deneyebilirsin. Aynı cevap iki kez kaydedilmez.":
+    "The connection was interrupted or the response took too long. Your typed answer is still here; use Check answer to retry. The same answer will not be saved twice.",
+  "Bağlantı kesildi. Cevabın güvenli biçimde yeniden gönderiliyor…":
+    "Connection interrupted. Safely retrying your answer…",
+});
+
+registerTranslations({
+  "Bağlantı kurulamadı veya yanıt gecikti. Biraz sonra yeniden deneyebilirsin.":
+    "Could not connect or the response took too long. Please try again shortly.",
+});

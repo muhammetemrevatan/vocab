@@ -441,6 +441,11 @@ func sentenceHintRoute(e *core.RequestEvent) error {
 	return e.JSON(http.StatusOK, map[string]string{"hint": hint})
 }
 func sentenceAnswerRoute(e *core.RequestEvent) error {
+	started := time.Now()
+	replyJSON := func(status int, body any) error {
+		e.Response.Header().Set("Server-Timing", fmt.Sprintf("app;dur=%.1f", float64(time.Since(started).Microseconds())/1000))
+		return e.JSON(status, body)
+	}
 	var input struct {
 		RequestID string `json:"requestId"`
 		WordID    string `json:"wordId"`
@@ -462,7 +467,7 @@ func sentenceAnswerRoute(e *core.RequestEvent) error {
 		if err := receipts[0].UnmarshalJSONField("result", &reply); err != nil {
 			return err
 		}
-		return e.JSON(http.StatusOK, reply)
+		return replyJSON(http.StatusOK, reply)
 	}
 	record, word, _, _, err := activeSentence(e.App, owner, input.WordID)
 	if err != nil {
@@ -483,13 +488,13 @@ func sentenceAnswerRoute(e *core.RequestEvent) error {
 	judged := false
 	if !correct && !input.Finish {
 		if !input.Evaluate {
-			return e.JSON(http.StatusOK, sentenceReply{Pending: true})
+			return replyJSON(http.StatusOK, sentenceReply{Pending: true})
 		}
 		if !aiConfigured() {
 			return bad(e, "AI API anahtarı ayarlanmamış.")
 		}
 		if !allowAIGeneration(owner) {
-			return e.JSON(http.StatusTooManyRequests, map[string]string{"error": "Çok sık AI isteği gönderdin. Bir dakika sonra tekrar dene."})
+			return replyJSON(http.StatusTooManyRequests, map[string]string{"error": "Çok sık AI isteği gönderdin. Bir dakika sonra tekrar dene."})
 		}
 		var judgement struct {
 			Correct  *bool  `json:"correct"`
@@ -509,7 +514,7 @@ func sentenceAnswerRoute(e *core.RequestEvent) error {
 			return nil
 		})
 		if err != nil {
-			return e.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI önerisi alınamadı: " + err.Error()})
+			return replyJSON(http.StatusServiceUnavailable, map[string]string{"error": "AI önerisi alınamadı: " + err.Error()})
 		}
 		correct, feedback = *judgement.Correct, judgement.Feedback
 		judged = true
@@ -591,5 +596,5 @@ func sentenceAnswerRoute(e *core.RequestEvent) error {
 	if err != nil {
 		return wordUpdateError(e, err, "Cümle cevabı kaydedilemedi.")
 	}
-	return e.JSON(http.StatusOK, reply)
+	return replyJSON(http.StatusOK, reply)
 }

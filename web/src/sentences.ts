@@ -121,6 +121,7 @@ export class SentencePractice {
       await task();
     } catch (error) {
       if (generation === this.generation) {
+        this.notice = "";
         this.error =
           error instanceof Error
             ? translate(error.message)
@@ -197,8 +198,15 @@ export class SentencePractice {
     };
     await this.run(async () => {
       const generation = this.generation;
-      const result = await api.sentenceAnswer(input);
+      const result = await api.sentenceAnswer(input, () => {
+        if (generation !== this.generation) return;
+        this.notice = translate(
+          "Bağlantı kesildi. Cevabın güvenli biçimde yeniden gönderiliyor…",
+        );
+        this.render();
+      });
       if (generation !== this.generation) return;
+      this.notice = "";
       this.result = result;
       if (
         !result.pending &&

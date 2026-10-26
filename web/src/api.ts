@@ -57,7 +57,12 @@ export function logout() {
   localStorage.removeItem(authKey);
   clearImages();
 }
-async function response(path: string, method = "GET", body?: unknown) {
+async function response(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  timeoutMs = 60000,
+) {
   const result = await fetch(`/api/wordbox${path}`, {
     method,
     headers:
@@ -74,7 +79,7 @@ async function response(path: string, method = "GET", body?: unknown) {
         : body === undefined
           ? undefined
           : JSON.stringify(body),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (result.status === 401) {
     logout();
@@ -93,13 +98,49 @@ async function response(path: string, method = "GET", body?: unknown) {
   }
   return result;
 }
+type RequestOptions = {
+  retryNetwork?: boolean;
+  timeoutMs?: number;
+  onRetry?: () => void;
+};
+function isNetworkFailure(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    ["TypeError", "NetworkError", "TimeoutError", "AbortError"].includes(
+      error.name,
+    )
+  );
+}
 async function request<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  options: RequestOptions = {},
 ): Promise<T> {
-  return (await (await response(path, method, body)).json()) as T;
+  const attempts = options.retryNetwork ? 2 : 1;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      return (await (
+        await response(path, method, body, options.timeoutMs)
+      ).json()) as T;
+    } catch (error) {
+      if (!isNetworkFailure(error)) throw error;
+      if (attempt + 1 < attempts) {
+        options.onRetry?.();
+        continue;
+      }
+      throw new Error(
+        translate(
+          options.retryNetwork
+            ? "Bağlantı kesildi veya yanıt gecikti. Cevabını koruduk; Kontrol et ile yeniden deneyebilirsin. Aynı cevap iki kez kaydedilmez."
+            : "Bağlantı kurulamadı veya yanıt gecikti. Biraz sonra yeniden deneyebilirsin.",
+        ),
+      );
+    }
+  }
+  throw new Error(translate("Bir hata oluştu. Tekrar deneyebilirsin."));
 }
+const fastAnswer: RequestOptions = { timeoutMs: 8000, retryNetwork: true };
 const wordPath = (id: string) => `/words/${encodeURIComponent(id)}`;
 export const loadState = () => request<AppState>("/state");
 export const nextQuestion = (direction: string) =>
@@ -109,7 +150,7 @@ export const nextQuestion = (direction: string) =>
     wordEditingLocked: boolean;
   }>("/next", "POST", { direction });
 export const answer = (input: AnswerInput) =>
-  request<AnswerResult>("/answer", "POST", input);
+  request<AnswerResult>("/answer", "POST", input, fastAnswer);
 export const extraAnswer = (input: AnswerInput) =>
   request<AnswerResult>("/extra/answer", "POST", input);
 export const hardWords = () =>
@@ -129,7 +170,7 @@ export const phraseAnswer = (input: {
   direction: string;
   given: string;
   hint: boolean;
-}) => request<AnswerResult>("/phrases/answer", "POST", input);
+}) => request<AnswerResult>("/phrases/answer", "POST", input, fastAnswer);
 export function saveWord(input: {
   id?: string;
   en: string;
@@ -204,11 +245,20 @@ export const sentenceSave = (wordId: string, en: string, tr: string) =>
   request("/sentences/save", "POST", { wordId, en, tr });
 export const sentencePrepare = (wordId: string) =>
   request<{ tr: string }>("/sentences/prepare", "POST", { wordId });
-export const sentenceAnswer = (input: {
-  wordId: string;
-  requestId: string;
-  given: string;
-  evaluate: boolean;
-  finish: boolean;
-  language: string;
-}) => request<SentenceResult>("/sentences/answer", "POST", input);
+export const sentenceAnswer = (
+  input: {
+    wordId: string;
+    requestId: string;
+    given: string;
+    evaluate: boolean;
+    finish: boolean;
+    language: string;
+  },
+  onRetry?: () => void,
+) =>
+  request<SentenceResult>(
+    "/sentences/answer",
+    "POST",
+    input,
+    input.evaluate ? {} : { ...fastAnswer, onRetry },
+  );
