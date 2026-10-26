@@ -270,3 +270,61 @@ func TestFixedDailyQuotaStopsAtFiveAndResetsTomorrow(t *testing.T) {
 		t.Fatal("Tomorrow must restore five slots and offer the remaining unstudied word")
 	}
 }
+
+func TestNewWordFirstWrongMarksBothDirectionsOnce(t *testing.T) {
+	day := "2026-10-26"
+	for _, name := range []string{"en2tr", "tr2en"} {
+		t.Run(name, func(t *testing.T) {
+			word := testWord()
+			daily := DailyStats{Date: day}
+			progress := Progress{}
+			result := applyWordAnswer(&word, &daily, &progress, name, "unknown", false, false, 0, day)
+			if !result.PairedWrong || result.Correct || word.Asked != 2 || word.Incorrect != 2 || daily.Incorrect != 2 || progress.Sequence != 2 || len(daily.NewWords) != 1 {
+				t.Fatalf("Initial paired wrong: %+v %+v", word, daily)
+			}
+			for _, direction := range []*DirectionState{&word.DirectionReview.EnToTr, &word.DirectionReview.TrToEn} {
+				if direction.Asked != 1 || direction.Incorrect != 1 || len(direction.FirstAttempts) != 1 || direction.FirstAttempts[0].Result != "wrong" || !direction.FirstAttempts[0].Learning || direction.NextReviewDate != addDays(day, 1) || direction.RepeatDate != day || direction.RepeatAtSeq != progress.Sequence+3 {
+					t.Fatalf("Direction missing initial failure: %+v", direction)
+				}
+			}
+			other := "en2tr"
+			given := "özlemek"
+			if name == "en2tr" {
+				other = "tr2en"
+				given = "miss"
+			}
+			later := applyWordAnswer(&word, &daily, &progress, other, given, false, false, 0, day)
+			if later.PairedWrong || !later.Correct || later.First || direction(&word, other).FirstAttempts[0].Result != "wrong" {
+				t.Fatal("Seeing the answer must not replace the first failure")
+			}
+			again := applyWordAnswer(&word, &daily, &progress, name, "unknown", false, false, 0, day)
+			if again.PairedWrong || word.Incorrect != 3 {
+				t.Fatal("A later wrong answer created another paired failure")
+			}
+			study := studyFor([]WordState{word}, []DailyStats{daily}, day)
+			if study.Introduced != 1 || study.Total != 0 || study.NewLimit != 5 {
+				t.Fatalf("Paired failure changed new-word quota or retention score: %+v", study)
+			}
+		})
+	}
+}
+func TestFirstCorrectAndOldWordWrongDoNotMarkOtherDirection(t *testing.T) {
+	day := "2026-10-26"
+	for _, hint := range []bool{false, true} {
+		word := testWord()
+		daily := DailyStats{Date: day}
+		progress := Progress{}
+		result := applyWordAnswer(&word, &daily, &progress, "en2tr", "özlemek", hint, false, 0, day)
+		if !result.Correct || result.PairedWrong || word.Asked != 1 || word.DirectionReview.TrToEn.Asked != 0 {
+			t.Fatal("Correct first answer affected other direction")
+		}
+	}
+	word := establishedWord(day)
+	daily := DailyStats{Date: day}
+	progress := Progress{}
+	before := word.DirectionReview.TrToEn
+	result := applyWordAnswer(&word, &daily, &progress, "en2tr", "unknown", false, false, 0, day)
+	if result.PairedWrong || word.DirectionReview.TrToEn.Asked != before.Asked || daily.Incorrect != 1 {
+		t.Fatal("An old word failure affected other direction")
+	}
+}

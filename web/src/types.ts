@@ -88,6 +88,7 @@ export type AnswerInput = {
   contextIndex: number;
 };
 export type AnswerResult = {
+  pairedWrong?: boolean;
   correct: boolean;
   expected: string;
   word: Word;

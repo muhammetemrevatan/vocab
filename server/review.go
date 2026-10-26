@@ -206,6 +206,7 @@ type AnswerUpdate struct {
 }
 
 type AnswerOutcome struct {
+	PairedWrong    bool          `json:"pairedWrong,omitempty"`
 	Update         *AnswerUpdate `json:"update,omitempty"`
 	Correct        bool          `json:"correct"`
 	Expected       string        `json:"expected"`
@@ -420,6 +421,23 @@ func recordDaily(daily *DailyStats, w *WordState, correct, hint, context bool) {
 		}
 	}
 	daily.OldIDs = append(daily.OldIDs, w.ID)
+}
+
+func applyWordAnswer(w *WordState, daily *DailyStats, progress *Progress, name, given string, hint, context bool, contextIndex int, day string) AnswerOutcome {
+	newWord := w.Asked == 0
+	outcome := applyAnswer(w, daily, progress, name, given, hint, context, contextIndex, day)
+	if newWord && !outcome.Correct {
+		other := "en2tr"
+		if name == other {
+			other = "tr2en"
+		}
+		applyAnswer(w, daily, progress, other, "", false, false, 0, day)
+		direction(w, name).RepeatAtSeq = progress.Sequence + 3
+		direction(w, other).RepeatAtSeq = progress.Sequence + 3
+		outcome.PairedWrong = true
+		outcome.Word, outcome.Daily = *w, *daily
+	}
+	return outcome
 }
 
 func applyAnswer(w *WordState, d *DailyStats, progress *Progress, name, given string, hint, context bool, contextIndex int, day string) AnswerOutcome {

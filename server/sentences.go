@@ -338,6 +338,7 @@ func sentenceNextRoute(e *core.RequestEvent) error {
 	var question *Question
 	var study Study
 	hint := ""
+	audio := ""
 	err := e.App.RunInTransaction(func(tx core.App) error {
 		records, words, err := sentenceRecords(tx, currentUser(e))
 		if err != nil {
@@ -375,6 +376,7 @@ func sentenceNextRoute(e *core.RequestEvent) error {
 			if progress.HintEditWordID == question.Word.ID {
 				hint = question.Word.En
 			}
+			audio = question.Word.En
 			question.Word.En = ""
 			question.Word.Sentence = ""
 			question.Word.ContextPack = nil
@@ -389,7 +391,7 @@ func sentenceNextRoute(e *core.RequestEvent) error {
 	if err != nil {
 		return wordUpdateError(e, err, "Cümle hazırlanamadı.")
 	}
-	return e.JSON(http.StatusOK, map[string]any{"question": question, "study": study, "hint": hint})
+	return e.JSON(http.StatusOK, map[string]any{"question": question, "study": study, "hint": hint, "audio": audio})
 }
 func activeSentence(app core.App, owner, id string) (*core.Record, WordState, *core.Record, Progress, error) {
 	record, err := app.FindRecordById("sentences", id)

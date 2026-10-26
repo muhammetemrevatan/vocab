@@ -140,7 +140,7 @@ export function practice(view: ViewState) {
   const hide = !englishPrompt && !result;
   const sentence = example?.sentence || word.sentence;
   const feedback = result
-    ? html`<div class="feedback ${result.correct ? "good" : "bad"}">${result.correct ? translate("✓ Doğru!") : html`✕ Yanlış. Doğrusu: ${escape(result.expected)}`}<div class="feedback-meanings">Anlamlar: ${escape(word.tr)}</div>${example ? html`<small>Bu cümlede: ${escape(example.meanings.join(" / "))}</small>` : ""}</div>`
+    ? html`<div class="feedback ${result.correct ? "good" : "bad"}">${result.correct ? translate("✓ Doğru!") : html`✕ Yanlış. Doğrusu: ${escape(result.expected)}`}${result.pairedWrong ? html`<p class="paired-wrong-note">Yeni kelimenin ilk cevabı yanlış olduğu için iki yön de yanlış kaydedildi.</p>` : ""}<div class="feedback-meanings">Anlamlar: ${escape(word.tr)}</div>${example ? html`<small>Bu cümlede: ${escape(example.meanings.join(" / "))}</small>` : ""}</div>`
     : "";
   const sentenceVisible = Boolean(example || hint || result);
   const remaining = extra
@@ -302,7 +302,7 @@ export function guide(data?: AppState) {
     },
     {
       title: translate("2. Doğru, yanlış ve tekrar aralıkları"),
-      body: html`<p>Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla 1, 2, 3, 7, 14 ve 30 güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.</p><p>Yanlış veya ipucu/cümle desteğiyle doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime genellikle araya üç cevap girdikten sonra aynı gün yeniden gelir ve yarına da planlanır. Başka soru kalmadıysa daha erken gelebilir. Aynı gün sonraki desteksiz doğru, yakın tekrarı bitirir; o günün ilk denemesini değiştirmez veya aşamayı ilerletmez. Diğer çeviri yönünün aşaması etkilenmez.</p>`,
+      body: html`<p>Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla 1, 2, 3, 7, 14 ve 30 güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.</p><p>Yanlış veya ipucu/cümle desteğiyle doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime genellikle araya üç cevap girdikten sonra aynı gün yeniden gelir ve yarına da planlanır. Başka soru kalmadıysa daha erken gelebilir. Aynı gün sonraki desteksiz doğru, yakın tekrarı bitirir; o günün ilk denemesini değiştirmez veya aşamayı ilerletmez. Diğer çeviri yönünün aşaması etkilenmez.</p><p>Yeni bir kelimeye verdiğin ilk cevap yanlışsa iki çeviri yönüne de birer yanlış kaydedilir. Her iki yön aynı gün yeniden sorulur ve yarına planlanır. Bu otomatik kayıt yalnızca ilk cevapta uygulanır; eski kelimelerde veya aynı gün sonraki yanlışlarda diğer yön etkilenmez. Aynı gün daha sonra doğru bilmek ilk yanlış kaydını değiştirmez. Günlük ve yön bazındaki toplamlarda iki yanlış görünür; yeni kelime kotasında tek kelime sayılır.</p>`,
     },
     {
       title: translate("3. Öğrenme puanı ve yeni kelime limiti"),
@@ -356,7 +356,7 @@ export function guide(data?: AppState) {
     },
     {
       title: translate("15. Cümle alıştırması"),
-      body: html`<p>Cümle alıştırması bağımsızdır. Günde 5 yeni cümle ve zamanı gelen tekrarlar vardır. Türkçe cümleyi İngilizceye çevirirsin. Yalnızca daha önce çalıştığın kelimelerin onaylı çevirileri seçilir. Tekrar aralıkları 1, 2, 3, 7, 14 ve 30 gündür; yanlışlar aynı oturumda yeniden gelir. İngilizce cevabı açmak destekli deneme sayılır. Kayıtlı örnek ve onaylı alternatifler hızlı kontrol edilir. Eşleşmeyen cevap henüz yanlış sayılmaz; AI ile değerlendirebilir veya yanlış olarak kaydedebilirsin. AI hatası kayıt oluşturmaz. Cümle metni değişirse o cümlenin ilerlemesi sıfırlanır; kelime ve kalıp geçmişi etkilenmez.</p>`,
+      body: html`<p>Yeni cümle açıldığında İngilizcesi otomatik seslendirilir. Dinle düğmesiyle yeniden dinleyebilirsin; İngilizce metin Cevabı göster ile açılır. Seslendirme sorunun bir parçasıdır; Cevabı göster ile yazılı cevabı açmak destekli deneme sayılır.</p><p>Cümle alıştırması bağımsızdır. Günde 5 yeni cümle ve zamanı gelen tekrarlar vardır. Türkçe cümleyi İngilizceye çevirirsin. Yalnızca daha önce çalıştığın kelimelerin onaylı çevirileri seçilir. Tekrar aralıkları 1, 2, 3, 7, 14 ve 30 gündür; yanlışlar aynı oturumda yeniden gelir. İngilizce cevabı açmak destekli deneme sayılır. Kayıtlı örnek ve onaylı alternatifler hızlı kontrol edilir. Eşleşmeyen cevap henüz yanlış sayılmaz; AI ile değerlendirebilir veya yanlış olarak kaydedebilirsin. AI hatası kayıt oluşturmaz. Cümle metni değişirse o cümlenin ilerlemesi sıfırlanır; kelime ve kalıp geçmişi etkilenmez.</p>`,
     },
   );
   return html`<header class="page-intro"><h1 class="page-heading">Vocab nasıl çalışır?</h1><p class="page-subtitle">Günlük planın, tekrar kuralları ve çalışma araçları.</p></header>${score}<section class="guide-list">${sections.map((section, index) => html`<details class="guide-item" ${index === 0 ? "open" : ""}><summary>${section.title}</summary><div class="guide-copy">${section.body}</div></details>`).join("")}</section>`;

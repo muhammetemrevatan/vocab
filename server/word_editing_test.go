@@ -73,12 +73,12 @@ func TestDailyWorkLocksWordEditingAndMissingHintGrantsOnlyCurrentWord(t *testing
 	input["missingHint"] = true
 	response := f.request(t, "POST", "/api/wordbox/answer", f.ownerToken, input)
 	requireStatus(t, response, http.StatusOK)
-	if result := decodeRoute[AnswerOutcome](t, response); result.Correct || result.Word.Incorrect != 1 {
-		t.Fatal("Missing hint must record one wrong answer")
+	if result := decodeRoute[AnswerOutcome](t, response); result.Correct || result.Word.Incorrect != 2 {
+		t.Fatal("Missing hint on a new word must record one wrong answer per direction")
 	}
 	requireStatus(t, f.request(t, "POST", "/api/wordbox/answer", f.ownerToken, input), http.StatusOK)
 	got := state()
-	if got.Progress.Sequence != 1 || got.DailyStats[0].Incorrect != 1 {
+	if got.Progress.Sequence != 2 || got.DailyStats[0].Incorrect != 2 {
 		t.Fatal("Retry double-counted the wrong answer")
 	}
 	if !got.WordEditingLocked {
@@ -92,7 +92,7 @@ func TestDailyWorkLocksWordEditingAndMissingHintGrantsOnlyCurrentWord(t *testing
 	requireStatus(t, f.request(t, "POST", "/api/wordbox/words", f.ownerToken, map[string]string{"en": "new", "tr": "yeni"}), http.StatusForbidden)
 	word := question.Word
 	requireStatus(t, f.request(t, "PATCH", "/api/wordbox/words/"+current, f.ownerToken, map[string]string{"en": word.En, "tr": word.Tr, "sentence": "A saved hint."}), http.StatusOK)
-	if state().DailyStats[0].Incorrect != 1 {
+	if state().DailyStats[0].Incorrect != 2 {
 		t.Fatal("Editing changed the recorded wrong answer")
 	}
 	requireStatus(t, f.request(t, "POST", "/api/wordbox/next", f.ownerToken, map[string]string{"direction": "mixed"}), http.StatusOK)
@@ -157,7 +157,7 @@ func TestWrongAnswerAllowsHintEditingWithoutAnotherWrongAnswer(t *testing.T) {
 			requireStatus(t, f.uploadHintImage(t, word.ID), http.StatusOK)
 			requireStatus(t, f.request(t, "PATCH", "/api/wordbox/words/"+other.ID, f.ownerToken, map[string]string{"en": other.En, "tr": other.Tr, "sentence": "Other hint."}), http.StatusForbidden)
 			state = decodeRoute[stateResponse](t, f.request(t, "GET", "/api/wordbox/state", f.ownerToken, nil))
-			if state.Progress.Sequence != 1 || state.DailyStats[0].Incorrect != 1 || state.DailyStats[0].Correct != 0 {
+			if state.Progress.Sequence != 2 || state.DailyStats[0].Incorrect != 2 || state.DailyStats[0].Correct != 0 {
 				t.Fatal("hint editing must not submit another answer")
 			}
 			requireStatus(t, f.request(t, "POST", "/api/wordbox/next", f.ownerToken, map[string]string{"direction": "mixed"}), http.StatusOK)

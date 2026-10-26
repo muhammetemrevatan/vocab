@@ -68,6 +68,7 @@ export class SentencePractice {
   result: SentenceResult | null = null;
   given = "";
   hint = "";
+  audio = "";
   busy = false;
   ready = false;
   managing = false;
@@ -98,6 +99,7 @@ export class SentencePractice {
     this.result = null;
     this.given = "";
     this.hint = "";
+    this.audio = "";
     this.busy = false;
     this.ready = false;
     this.managing = false;
@@ -161,6 +163,13 @@ export class SentencePractice {
       if (generation !== this.generation) return;
       this.question = result.question;
       this.hint = result.hint;
+      this.audio = result.question
+        ? (result.audio ??
+          this.data?.words.find((word) => word.id === result.question!.word.id)
+            ?.en ??
+          "")
+        : "";
+      if (this.audio) speak(this.audio);
       this.result = null;
       this.given = "";
       this.request = null;
@@ -225,7 +234,7 @@ export class SentencePractice {
       return;
     }
     if (name === "sentence-speak") {
-      speak(this.result?.expected ?? this.hint);
+      speak(this.result?.expected ?? (this.audio || this.hint));
       return;
     }
     if (name === "sentence-previous" || name === "sentence-forward") {
@@ -351,6 +360,6 @@ export function sentencePractice(view: SentencePractice): string {
     intro +
     summary +
     alerts +
-    html`<section class="practice-card sentence-practice" aria-busy="${view.busy}"><p class="practice-direction">Türkçe → İngilizce</p><div class="sentence-prompt">${escape(view.question.word.tr)}</div><form id="sentenceAnswerForm"><label class="answer-label" for="sentenceAnswer">İngilizce cümle</label><textarea id="sentenceAnswer" class="answer-input" rows="3" maxlength="2000" placeholder="${translate("İngilizce çevirini yaz…")}" ${view.busy || complete ? "readonly" : ""}>${escape(view.given)}</textarea><div class="answer-actions"><button class="primary-button" ${view.busy ? "disabled" : ""}>${translate(view.busy ? "Kontrol ediliyor…" : complete ? "Sonraki cümle" : "Kontrol et")}</button>${!complete ? button("sentence-hint", "Cevabı göster", view.busy) : button("sentence-speak", "🔊 Cümleyi dinle", view.busy)}</div></form>${result?.pending ? html`<aside class="sentence-pending"><p>Bu cevap kayıtlı örnekle eşleşmedi; henüz yanlış sayılmadı.</p><div class="answer-actions">${button("sentence-evaluate", "AI ile değerlendir", view.busy)}${button("sentence-incorrect", "Yanlış olarak kaydet", view.busy)}</div><small>AI değerlendirmesi hata verirse cevap kaydedilmez; yeniden deneyebilir veya cevabını değiştirebilirsin.</small></aside>` : ""}${complete ? html`<div class="feedback ${result?.correct ? "good" : "bad"}">${translate(result?.correct ? "✓ Doğru!" : "✕ Yanlış. Doğrusu:")}</div><aside class="sentence"><strong>Kayıtlı örnek</strong><p>${escape(result?.expected)}</p>${result?.feedback ? html`<p>${escape(result.feedback)}</p>` : ""}</aside>` : view.hint ? html`<aside class="sentence"><p>${escape(view.hint)}</p><small>Cevap gösterildi; doğru cevap destekli sayılacak.</small>${button("sentence-speak", "🔊 Cümleyi dinle", view.busy)}</aside>` : ""}</section>`
+    html`<section class="practice-card sentence-practice" aria-busy="${view.busy}"><p class="practice-direction">Türkçe → İngilizce</p><div class="sentence-prompt">${escape(view.question.word.tr)}</div><form id="sentenceAnswerForm"><label class="answer-label" for="sentenceAnswer">İngilizce cümle</label><textarea id="sentenceAnswer" class="answer-input" rows="3" maxlength="2000" placeholder="${translate("İngilizce çevirini yaz…")}" ${view.busy || complete ? "readonly" : ""}>${escape(view.given)}</textarea><div class="answer-actions"><button class="primary-button" ${view.busy ? "disabled" : ""}>${translate(view.busy ? "Kontrol ediliyor…" : complete ? "Sonraki cümle" : "Kontrol et")}</button>${button("sentence-speak", "🔊 Cümleyi dinle", view.busy)}${!complete ? button("sentence-hint", "Cevabı göster", view.busy) : ""}</div></form>${result?.pending ? html`<aside class="sentence-pending"><p>Bu cevap kayıtlı örnekle eşleşmedi; henüz yanlış sayılmadı.</p><div class="answer-actions">${button("sentence-evaluate", "AI ile değerlendir", view.busy)}${button("sentence-incorrect", "Yanlış olarak kaydet", view.busy)}</div><small>AI değerlendirmesi hata verirse cevap kaydedilmez; yeniden deneyebilir veya cevabını değiştirebilirsin.</small></aside>` : ""}${complete ? html`<div class="feedback ${result?.correct ? "good" : "bad"}">${translate(result?.correct ? "✓ Doğru!" : "✕ Yanlış. Doğrusu:")}</div><aside class="sentence"><strong>Kayıtlı örnek</strong><p>${escape(result?.expected)}</p>${result?.feedback ? html`<p>${escape(result.feedback)}</p>` : ""}</aside>` : view.hint ? html`<aside class="sentence"><p>${escape(view.hint)}</p><small>Cevap gösterildi; doğru cevap destekli sayılacak.</small></aside>` : ""}</section>`
   );
 }

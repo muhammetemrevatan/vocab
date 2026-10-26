@@ -417,7 +417,7 @@ func answerRoute(event *core.RequestEvent) error {
 			dailyRecord.Set("owner", owner)
 			dailyRecord.Set("day", day)
 		}
-		outcome = applyAnswer(&word, &daily, &progress, input.Direction, input.Given, input.Hint, input.Context, input.ContextIndex, day)
+		outcome = applyWordAnswer(&word, &daily, &progress, input.Direction, input.Given, input.Hint, input.Context, input.ContextIndex, day)
 		progress.HintEditWordID, progress.HintEditDay = "", ""
 		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
 		if !outcome.Correct {

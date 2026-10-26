@@ -40,9 +40,17 @@ func nextSentence(t *testing.T, f routeFixture) *Question {
 	t.Helper()
 	response := f.request(t, "POST", "/api/wordbox/sentences/next", f.ownerToken, nil)
 	requireStatus(t, response, http.StatusOK)
-	return decodeRoute[struct {
+	result := decodeRoute[struct {
 		Question *Question `json:"question"`
-	}](t, response).Question
+		Audio    string    `json:"audio"`
+	}](t, response)
+	if result.Question != nil && result.Audio != "I am at home." {
+		t.Fatal("New sentence must include English audio text")
+	}
+	if result.Question == nil && result.Audio != "" {
+		t.Fatal("Completed practice must not repeat the last audio")
+	}
+	return result.Question
 }
 func TestSentencePracticeIndependentQuotaAndOwnership(t *testing.T) {
 	f := newRouteFixture(t)

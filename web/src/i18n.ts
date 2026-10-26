@@ -447,3 +447,12 @@ registerTranslations({
   "Cümle alıştırması için İngilizce örneğin tam Türkçe çevirisi.":
     "Full Turkish translation of the English example, for sentence practice.",
 });
+
+registerTranslations({
+  "Yeni kelimenin ilk cevabı yanlış olduğu için iki yön de yanlış kaydedildi.":
+    "The first answer to this new word was incorrect, so both directions were recorded as incorrect.",
+  "Yeni bir kelimeye verdiğin ilk cevap yanlışsa iki çeviri yönüne de birer yanlış kaydedilir. Her iki yön aynı gün yeniden sorulur ve yarına planlanır. Bu otomatik kayıt yalnızca ilk cevapta uygulanır; eski kelimelerde veya aynı gün sonraki yanlışlarda diğer yön etkilenmez. Aynı gün daha sonra doğru bilmek ilk yanlış kaydını değiştirmez. Günlük ve yön bazındaki toplamlarda iki yanlış görünür; yeni kelime kotasında tek kelime sayılır.":
+    "If the first answer to a new word is incorrect, one incorrect answer is recorded in each translation direction. Both directions return that day and are scheduled for tomorrow. This happens only on the first answer; existing words and later incorrect answers do not affect the other direction. Later correct answers do not replace the initial incorrect records. Daily and directional totals show two incorrect answers, while the word uses only one new-word slot.",
+  "Yeni cümle açıldığında İngilizcesi otomatik seslendirilir. Dinle düğmesiyle yeniden dinleyebilirsin; İngilizce metin Cevabı göster ile açılır. Seslendirme sorunun bir parçasıdır; Cevabı göster ile yazılı cevabı açmak destekli deneme sayılır.":
+    "Each new sentence automatically plays its English audio. Use Listen to replay it; Show answer reveals the English text. Audio is part of the question; revealing the written answer counts as support.",
+});

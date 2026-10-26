@@ -16,7 +16,12 @@ export function date(value?: string): string {
   return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : value;
 }
 export function speak(text: string) {
-  if (!text.trim() || !("speechSynthesis" in window)) return;
+  if (
+    typeof window === "undefined" ||
+    !text.trim() ||
+    !("speechSynthesis" in window)
+  )
+    return;
   speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "en-US";

@@ -469,10 +469,45 @@ func TestRoutesConcurrentEditingAndLearningPreserveAnswerCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(words) != 1 || words[0].Asked != 3 || words[0].Correct != 2 || words[0].Incorrect != 1 || progress.Sequence != 3 || len(days) != 1 || days[0].Correct != 2 || days[0].Incorrect != 1 {
+	receipts, err := allRecords(f.app, "answer_receipts", f.owner.Id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paired := 0
+	for _, receipt := range receipts {
+		var result AnswerOutcome
+		if err := receipt.UnmarshalJSONField("result", &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.PairedWrong {
+			paired++
+		}
+	}
+	if paired > 1 {
+		t.Fatal("Only the first response may create a paired wrong")
+	}
+	if len(words) != 1 || words[0].Asked != 3+paired || words[0].Correct != 2 || words[0].Incorrect != 1+paired || progress.Sequence != 3+paired || len(days) != 1 || days[0].Correct != 2 || days[0].Incorrect != 1+paired {
 		t.Fatalf("Concurrent mutation lost answers: words=%+v days=%+v progress=%+v", words, days, progress)
 	}
 	if words[0].Sentence != "I miss my family." {
 		t.Fatal("Concurrent answers reverted the edited sentence")
+	}
+}
+
+func TestNewWordPairedFailureReceiptIsIdempotent(t *testing.T) {
+	f := newRouteFixture(t)
+	word := f.add(t, f.ownerToken, "miss", "özlemek")
+	input := answerPayload(word.ID, "paired-wrong-receipt-001", "unknown")
+	first := f.request(t, "POST", "/api/wordbox/answer", f.ownerToken, input)
+	requireStatus(t, first, http.StatusOK)
+	again := f.request(t, "POST", "/api/wordbox/answer", f.ownerToken, input)
+	requireStatus(t, again, http.StatusOK)
+	result := decodeRoute[AnswerOutcome](t, first)
+	if !result.PairedWrong || !reflect.DeepEqual(result, decodeRoute[AnswerOutcome](t, again)) {
+		t.Fatal("Paired failure receipt changed on retry")
+	}
+	state := decodeRoute[stateResponse](t, f.request(t, "GET", "/api/wordbox/state", f.ownerToken, nil))
+	if state.Progress.Sequence != 2 || state.DailyStats[0].Incorrect != 2 || state.Study.Introduced != 1 || state.Progress.HintEditSequence != 2 || !reflect.DeepEqual(result.Word, state.Words[0].WordState) {
+		t.Fatal("Paired update, daily counts or hint permission is inconsistent")
 	}
 }

@@ -150,3 +150,67 @@ test("answer and next update in memory without downloading full state; pending o
     "/api/wordbox/sentences/answer",
   ]);
 });
+
+test("new sentences automatically play English and the listen button can replay before answering", async () => {
+  const originalWindow = globalThis.window;
+  const originalSpeech = globalThis.speechSynthesis;
+  const originalUtterance = globalThis.SpeechSynthesisUtterance;
+  const spoken = [];
+  globalThis.window = { speechSynthesis: true };
+  globalThis.speechSynthesis = {
+    cancel() {},
+    getVoices() {
+      return [{ lang: "en-US" }];
+    },
+    speak(value) {
+      spoken.push([value.text, value.lang]);
+    },
+  };
+  globalThis.SpeechSynthesisUtterance = class {
+    constructor(text) {
+      this.text = text;
+    }
+  };
+  try {
+    const view = controller();
+    view.data = fixture();
+    let count = 0;
+    globalThis.fetch = async () =>
+      Response.json(
+        count++ < 2
+          ? {
+              question: {
+                word: { id: "sentence1", en: "", tr: "Evdeyim." },
+                direction: "tr2en",
+              },
+              study: fixture().study,
+              hint: "",
+              audio: "I am at home.",
+            }
+          : { question: null, study: fixture().study, hint: "", audio: "" },
+      );
+    await view.next();
+    assert.deepEqual(spoken, [["I am at home.", "en-US"]]);
+    assert.match(sentencePractice(view), /data-action="sentence-speak"/);
+    assert.equal(view.hint, "");
+    assert.doesNotMatch(sentencePractice(view), />I am at home[.!]</);
+    await view.action("sentence-speak");
+    assert.equal(spoken.length, 2);
+    view.choose("sentence1");
+    sentencePractice(view);
+    assert.equal(spoken.length, 2);
+    await view.next();
+    assert.equal(spoken.length, 3);
+    await view.next();
+    assert.equal(spoken.length, 3);
+    assert.equal(view.audio, "");
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+    if (originalSpeech === undefined) delete globalThis.speechSynthesis;
+    else globalThis.speechSynthesis = originalSpeech;
+    if (originalUtterance === undefined)
+      delete globalThis.SpeechSynthesisUtterance;
+    else globalThis.SpeechSynthesisUtterance = originalUtterance;
+  }
+});

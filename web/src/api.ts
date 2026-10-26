@@ -196,6 +196,7 @@ export const sentenceNext = () =>
     question: Question | null;
     study: AppState["study"];
     hint: string;
+    audio?: string;
   }>("/sentences/next", "POST");
 export const sentenceHint = (wordId: string) =>
   request<{ hint: string }>("/sentences/hint", "POST", { wordId });
