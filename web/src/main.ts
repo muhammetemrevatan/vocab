@@ -54,7 +54,11 @@ let phraseRequest: {
 } | null = null;
 let hardPool: Word[] = [];
 let view: views.ViewState | null = null;
-const accounts = new AccountPanel(render, handleError);
+const accounts = new AccountPanel(() => {
+  if (view?.tab === "admin" && api.currentUser()?.role !== "admin")
+    view.tab = "profile";
+  render();
+}, handleError);
 let registering = false;
 let registration = new Registration();
 let message = "";

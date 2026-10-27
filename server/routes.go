@@ -72,6 +72,8 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	admin := group.Group("/admin")
 	admin.BindFunc(requireAdmin)
 	admin.GET("/requests", adminRequestsRoute)
+	admin.GET("/users", adminUsersRoute)
+	admin.PATCH("/users/{id}", adminUpdateUserRoute).Bind(apis.BodyLimit(2 << 10))
 	admin.POST("/requests/{id}/approve", adminDecisionRoute)
 	admin.POST("/requests/{id}/reject", adminDecisionRoute)
 	group.GET("/grammar/state", grammarStateRoute)

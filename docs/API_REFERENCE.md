@@ -258,3 +258,13 @@ Standard PocketBase password login remains `/api/collections/users/auth-with-pas
 Anonymous app API access is denied; approved non-admin access to admin endpoints returns 403. Unknown avatar IDs, arbitrary URLs and extra fields such as `role` are rejected. Full bootstrap, migration and security details: [Accounts](ACCOUNTS.md).
 
 Public usernames are lowercase-normalized and unique case-insensitively: 3–32 ASCII letters/digits/underscores, starting with a letter. Email fields in registration payloads are rejected. Normal sign-in uses username; only administrator records may authenticate with email. The account DTO includes `email` only for an admin with a stored email. Migration 007 preserves the initial owner's email while removing regular-user emails and assigning legacy usernames. The PocketBase login example in section 1 uses a username as `identity`; administrators may instead provide their stored email.
+
+
+## 11. Admin-managed approved accounts
+
+All routes below require an approved application admin and use `/api/wordbox` prefix:
+
+- `GET /admin/users?page=1&role=all&search=` → `{items,total,page,pageSize:20,adminCount}`. `role` accepts `all|admin|user`; search is a literal case-normalized username substring up to 32 bytes. Page is clamped to available results. Items contain `{id,username,email?,role,avatarId,created,updated}`; regular email, passwords, token keys and practice histories are excluded.
+- `PATCH /admin/users/{id}` accepts exactly `{username,role,avatarId,expectedUpdated}`. Only an approved target can be edited; `role` is `user|admin`. Unknown fields, including password/email/status, are rejected. The response is the updated item, optionally including `sessionInvalidated:true` when email removal revoked its tokens.
+
+409 indicates the last active admin would be removed, the source `updated` no longer matches, or the username is unavailable. 403 indicates missing/currently lost admin privilege; 404 indicates a missing or non-approved target. Identity, role and avatar update together transactionally. The actor is reauthorized in the transaction, so an earlier middleware check does not permit a concurrent demotion race. Removing email on demotion invalidates old tokens; the edited user signs in with username. The client does not automatically retry these writes.

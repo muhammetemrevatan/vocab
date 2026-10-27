@@ -1,9 +1,51 @@
 import * as api from "./api.ts";
-import type { AccountOptions, PendingAccounts } from "./types.ts";
+import type {
+  AccountOptions,
+  PendingAccounts,
+  ManagedAccounts,
+  ManagedAccount,
+  AccountUpdate,
+} from "./types.ts";
 import { html, translate, registerTranslations } from "./i18n.ts";
 import { escape } from "./ui.ts";
 
 registerTranslations({
+  "Listeyi yenile": "Refresh list",
+  Kullanıcılar: "Users",
+  Adminler: "Admins",
+  Kullanıcı: "User",
+  Yönetici: "Admin",
+  Rol: "Role",
+  "Kullanıcı ara": "Search users",
+  Ara: "Search",
+  "Hesabı düzenle": "Edit account",
+  "Değişiklikleri incele": "Review changes",
+  "Değişiklikleri onayla": "Confirm changes",
+  "Hesap değişiklikleri": "Account changes",
+  "Yönetici rolü kayıt isteklerini ve kullanıcı hesaplarını yönetme yetkisi verir.":
+    "The admin role permits managing account requests and user accounts.",
+  "Admin rolü kaldırılırsa kayıtlı e-posta silinir; hesap kullanıcı adıyla giriş yapar.":
+    "Removing the admin role deletes the stored email; the account signs in with its username.",
+  "Son yönetici yetkisinin kaldırılması sunucuda engellenir.":
+    "The server prevents removal of the last admin.",
+  "Henüz eşleşen kullanıcı yok.": "No matching users.",
+  "Kullanıcılar yükleniyor…": "Loading users…",
+  "Son yöneticinin admin yetkisi kaldırılamaz. Önce başka bir kullanıcıyı admin yap.":
+    "The last admin cannot be demoted. Make another user an admin first.",
+  "Hesap bu sırada değişti. Listeyi yenileyip tekrar düzenle.":
+    "The account changed in the meantime. Reload the list before editing again.",
+  "Bu kullanıcı adı kullanılamıyor.": "This username is unavailable.",
+  "Onaylı hesap bulunamadı.": "Approved account not found.",
+  "Geçersiz hesap düzenleme isteği.": "Invalid account update request.",
+  "Kullanıcı adı, rol ve avatar seçimini kontrol et.":
+    "Check the username, role and avatar selection.",
+  "Hesap güncellenemedi. Hiçbir değişiklik kaydedilmedi.":
+    "The account could not be updated. No changes were saved.",
+  "Geçerli bir hesap rolü seç.": "Choose a valid account role.",
+  "Arama en fazla 32 karakter olabilir.":
+    "Search can contain at most 32 characters.",
+  "Hesabın güncellendi. Kullanıcı adınla yeniden giriş yap.":
+    "Your account was updated. Sign in again with your username.",
   Profil: "Profile",
   "Yönetim paneli": "Admin panel",
   "Avatarını seç": "Choose your avatar",
@@ -93,6 +135,11 @@ export function profileMenu(
 }
 export class AccountPanel {
   requests: PendingAccounts | null = null;
+  members: ManagedAccounts | null = null;
+  mode: "requests" | "users" | "admins" = "requests";
+  search = "";
+  editor: ManagedAccount | null = null;
+  draft: AccountUpdate | null = null;
   busy = false;
   error = "";
   notice = "";
@@ -107,6 +154,11 @@ export class AccountPanel {
   reset() {
     this.generation++;
     this.requests = null;
+    this.members = null;
+    this.mode = "requests";
+    this.search = "";
+    this.editor = null;
+    this.draft = null;
     this.busy = false;
     this.error = "";
     this.notice = "";
@@ -119,8 +171,17 @@ export class AccountPanel {
     this.error = "";
     this.render();
     try {
-      const data = await api.pendingAccounts(page);
-      if (generation === this.generation) this.requests = data;
+      if (this.mode === "requests") {
+        const data = await api.pendingAccounts(page);
+        if (generation === this.generation) this.requests = data;
+      } else {
+        const data = await api.managedAccounts(
+          page,
+          this.mode === "admins" ? "admin" : "all",
+          this.search,
+        );
+        if (generation === this.generation) this.members = data;
+      }
     } catch (error) {
       if (generation === this.generation) {
         this.error = error instanceof Error ? error.message : String(error);
@@ -135,11 +196,51 @@ export class AccountPanel {
   }
   async action(name: string, id?: string) {
     if (this.busy) return;
+    if (
+      name === "account-show-requests" ||
+      name === "account-show-users" ||
+      name === "account-show-admins"
+    ) {
+      this.mode =
+        name === "account-show-requests"
+          ? "requests"
+          : name === "account-show-admins"
+            ? "admins"
+            : "users";
+      this.members = null;
+      this.editor = null;
+      this.draft = null;
+      this.search = "";
+      this.notice = "";
+      return this.load();
+    }
+    if (name === "account-edit") {
+      this.editor = this.members?.items.find((user) => user.id === id) ?? null;
+      this.draft = null;
+      this.render();
+      return;
+    }
+    if (name === "account-editor-cancel") {
+      this.editor = null;
+      this.draft = null;
+      this.render();
+      return;
+    }
+    if (name === "account-save-confirm") return this.save();
     if (name === "account-previous")
-      return this.load((this.requests?.page ?? 1) - 1);
+      return this.load(
+        ((this.mode === "requests" ? this.requests : this.members)?.page ?? 1) -
+          1,
+      );
     if (name === "account-next")
-      return this.load((this.requests?.page ?? 1) + 1);
-    if (name === "account-reload") return this.load(this.requests?.page);
+      return this.load(
+        ((this.mode === "requests" ? this.requests : this.members)?.page ?? 1) +
+          1,
+      );
+    if (name === "account-reload")
+      return this.load(
+        (this.mode === "requests" ? this.requests : this.members)?.page,
+      );
     if (name === "account-reject") {
       this.rejecting = id ?? null;
       this.render();
@@ -184,14 +285,122 @@ export class AccountPanel {
   profile() {
     return html`<header class="page-intro"><h1 class="page-heading">Profil</h1></header><form id="avatarForm" class="content-card profile-card"><p>${escape(api.currentUser()?.username ?? "")}</p>${api.currentUser()?.role === "admin" && api.currentUser()?.email ? html`<p>${escape(api.currentUser()?.email)}</p>` : html`<p class="field-hint">Bu hesap için e-posta tutulmaz.</p>`}${avatarPicker(api.currentUser()?.avatar_id)}<p role="status">${escape(this.notice)}</p><button class="primary-button" ${this.busy ? "disabled" : ""}>${translate(this.busy ? "Kaydediliyor…" : "Kaydet")}</button></form>`;
   }
+  private control(action: string, label: string, id = "") {
+    return html`<button type="button" class="neutral-button" data-action="${action}" data-account-id="${escape(id)}" ${this.busy ? "disabled" : ""}>${translate(label)}</button>`;
+  }
+  private requestsView() {
+    const button = this.control.bind(this);
+    return html`<section class="content-card" aria-busy="${this.busy}">${!this.requests ? html`<p>İstekler yükleniyor…</p>${button("account-reload", "Yeniden dene")}` : !this.requests.items.length ? html`<p>Henüz bekleyen istek yok.</p>` : this.requests.items.map((user) => html`<article class="account-request"><img src="/avatars/${avatars.includes(user.avatarId) ? user.avatarId : "fox"}.svg" width="48" height="48" alt=""><div><strong>${escape(user.username)}</strong><p class="field-hint">${escape(user.created)} · ${translate(user.starterWords ? "Paket isteniyor" : "Paket istenmiyor")}</p></div><div class="answer-actions">${button("account-approve", "Onayla", user.id)}${button("account-reject", "Reddet ve sil", user.id)}</div>${this.rejecting === user.id ? html`<div class="account-reject-confirm" role="alert"><p>Reddettiğinde hesap ve ilişkili kayıtlar kalıcı olarak silinir.</p>${button("account-confirm-reject", "İsteği reddet ve sil", user.id)}${button("account-cancel", "Vazgeç")}</div>` : ""}</article>`).join("")}<div class="pagination">${this.requests && this.requests.page > 1 ? button("account-previous", "Önceki") : ""}${this.requests && this.requests.page * this.requests.pageSize < this.requests.total ? button("account-next", "Sonraki") : ""}</div></section>`;
+  }
+  private membersView() {
+    const members = this.members;
+    return html`<section class="content-card" aria-busy="${this.busy}"><form id="adminUserSearch" class="admin-search"><label class="field">Kullanıcı ara<input name="search" type="search" maxlength="32" value="${escape(this.search)}"></label><button class="neutral-button" ${this.busy ? "disabled" : ""}>Ara</button></form><p class="field-hint">Son yönetici yetkisinin kaldırılması sunucuda engellenir.</p>${!members ? html`<p>Kullanıcılar yükleniyor…</p>${this.control("account-reload", "Yeniden dene")}` : !members.items.length ? html`<p>Henüz eşleşen kullanıcı yok.</p>` : members.items.map((user) => html`<article class="account-request"><img src="/avatars/${avatars.includes(user.avatarId) ? user.avatarId : "fox"}.svg" width="48" height="48" alt=""><div><strong>${escape(user.username)}</strong><p class="field-hint">${translate(user.role === "admin" ? "Yönetici" : "Kullanıcı")}</p></div>${this.control("account-edit", "Hesabı düzenle", user.id)}</article>`).join("")}<div class="pagination">${members && members.page > 1 ? this.control("account-previous", "Önceki") : ""}${members && members.page * members.pageSize < members.total ? this.control("account-next", "Sonraki") : ""}</div></section>`;
+  }
+  private editorView() {
+    const user = this.editor;
+    if (!user) return "";
+    const changed = this.draft;
+    return html`<dialog id="accountEditor" class="account-editor" aria-labelledby="accountEditorTitle"><h2 id="accountEditorTitle">${translate(changed ? "Hesap değişiklikleri" : "Hesabı düzenle")}</h2>${this.error ? html`<p class="notice" role="alert">${escape(this.error)}</p>` : ""}${changed ? html`<p><strong>${escape(changed.username)}</strong> · ${translate(changed.role === "admin" ? "Yönetici" : "Kullanıcı")}</p>${changed.role !== user.role ? html`<p class="account-role-warning">${translate(changed.role === "admin" ? "Yönetici rolü kayıt isteklerini ve kullanıcı hesaplarını yönetme yetkisi verir." : "Admin rolü kaldırılırsa kayıtlı e-posta silinir; hesap kullanıcı adıyla giriş yapar.")}</p>` : ""}<div class="answer-actions">${this.control("account-save-confirm", this.busy ? "Kaydediliyor…" : "Değişiklikleri onayla", user.id)}${this.control("account-editor-cancel", "Vazgeç")}</div>` : html`<form id="managedAccountForm"><label class="field">Kullanıcı adı<input name="username" value="${escape(user.username)}" minlength="3" maxlength="32" pattern="[A-Za-z][A-Za-z0-9_]{2,31}" required></label><label class="field">Rol<select name="role"><option value="user" ${user.role === "user" ? "selected" : ""}>${translate("Kullanıcı")}</option><option value="admin" ${user.role === "admin" ? "selected" : ""}>${translate("Yönetici")}</option></select></label>${avatarPicker(user.avatarId)}<div class="answer-actions"><button class="primary-button">Değişiklikleri incele</button>${this.control("account-editor-cancel", "Vazgeç")}</div></form>`}</dialog>`;
+  }
   admin() {
     if (api.currentUser()?.role !== "admin")
       return html`<p role="alert">Bu işlem için yönetici yetkisi gerekiyor.</p>`;
-    const button = (action: string, label: string, id = "") =>
-      html`<button type="button" class="neutral-button" data-action="${action}" data-account-id="${escape(id)}" ${this.busy ? "disabled" : ""}>${translate(label)}</button>`;
-    return html`<header class="page-intro"><h1 class="page-heading">Yönetim paneli</h1><p class="page-subtitle">Kayıt istekleri</p></header><p role="status">${escape(this.notice)}</p>${this.error ? html`<p class="notice" role="alert">${escape(this.error)}</p>` : ""}<section class="content-card" aria-busy="${this.busy}">${!this.requests ? html`<p>İstekler yükleniyor…</p>${button("account-reload", "Yeniden dene")}` : !this.requests.items.length ? html`<p>Henüz bekleyen istek yok.</p>` : this.requests.items.map((user) => html`<article class="account-request"><img src="/avatars/${avatars.includes(user.avatarId) ? user.avatarId : "fox"}.svg" width="48" height="48" alt=""><div><strong>${escape(user.username)}</strong><p class="field-hint">${escape(user.created)} · ${translate(user.starterWords ? "Paket isteniyor" : "Paket istenmiyor")}</p></div><div class="answer-actions">${button("account-approve", "Onayla", user.id)}${button("account-reject", "Reddet ve sil", user.id)}</div>${this.rejecting === user.id ? html`<div class="account-reject-confirm" role="alert"><p>Reddettiğinde hesap ve ilişkili kayıtlar kalıcı olarak silinir.</p>${button("account-confirm-reject", "İsteği reddet ve sil", user.id)}${button("account-cancel", "Vazgeç")}</div>` : ""}</article>`).join("")}<div class="pagination">${this.requests && this.requests.page > 1 ? button("account-previous", "Önceki") : ""}${this.requests && this.requests.page * this.requests.pageSize < this.requests.total ? button("account-next", "Sonraki") : ""}</div></section>`;
+    const nav = [
+      ["requests", "Kayıt istekleri"],
+      ["users", "Kullanıcılar"],
+      ["admins", "Adminler"],
+    ]
+      .map(
+        ([mode, label]) =>
+          html`<button type="button" class="neutral-button" data-action="account-show-${mode}" ${this.mode === mode ? 'aria-current="page"' : ""} ${this.busy ? "disabled" : ""}>${translate(label!)}</button>`,
+      )
+      .join("");
+    return html`<header class="page-intro"><h1 class="page-heading">Yönetim paneli</h1></header><nav class="admin-navigation" aria-label="${translate("Yönetim paneli")}">${nav}${this.control("account-reload", "Listeyi yenile")}</nav><p role="status">${escape(this.notice)}</p>${this.error && !this.editor ? html`<p class="notice" role="alert">${escape(this.error)}</p>` : ""}${this.mode === "requests" ? this.requestsView() : this.membersView()}${this.editorView()}`;
+  }
+  private async save() {
+    if (this.busy || !this.editor || !this.draft) return;
+    const generation = this.generation,
+      id = this.editor.id;
+    this.busy = true;
+    this.error = "";
+    this.render();
+    try {
+      await api.updateManagedAccount(id, this.draft);
+      if (generation !== this.generation) return;
+      if (generation !== this.generation) return;
+      this.editor = null;
+      this.draft = null;
+      this.notice = translate("Kaydedildi.");
+      if (api.currentUser()?.role !== "admin") {
+        this.members = null;
+        this.requests = null;
+        return;
+      }
+      const members = await api.managedAccounts(
+        this.members?.page,
+        this.mode === "admins" ? "admin" : "all",
+        this.search,
+      );
+      if (generation === this.generation) this.members = members;
+    } catch (error) {
+      if (generation === this.generation) {
+        this.error = error instanceof Error ? error.message : String(error);
+        this.onError(error);
+      }
+    } finally {
+      if (generation === this.generation) {
+        this.busy = false;
+        this.render();
+      }
+    }
   }
   bind(root: HTMLElement) {
+    const dialog = root.querySelector<HTMLDialogElement>("#accountEditor");
+    if (dialog) {
+      dialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        if (!this.busy) {
+          this.editor = null;
+          this.draft = null;
+          this.render();
+        }
+      });
+      if (!dialog.open) dialog.showModal();
+    }
+    root
+      .querySelector<HTMLFormElement>("#adminUserSearch")
+      ?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (this.busy) return;
+        this.search = String(
+          new FormData(event.currentTarget as HTMLFormElement).get("search") ??
+            "",
+        ).trim();
+        void this.load();
+      });
+    root
+      .querySelector<HTMLFormElement>("#managedAccountForm")
+      ?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (this.busy || !this.editor) return;
+        const data = new FormData(event.currentTarget as HTMLFormElement),
+          role = String(data.get("role")),
+          avatarId = String(data.get("avatarId"));
+        if (
+          (role !== "admin" && role !== "user") ||
+          !avatars.includes(avatarId)
+        )
+          return;
+        this.draft = {
+          username: String(data.get("username") ?? "").trim(),
+          role,
+          avatarId,
+          expectedUpdated: this.editor.updated,
+        };
+        this.error = "";
+        this.render();
+      });
+
     root
       .querySelector<HTMLFormElement>("#avatarForm")
       ?.addEventListener("submit", async (event) => {

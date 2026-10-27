@@ -194,3 +194,7 @@ Grammar round JSON also stores `difficulty` (`beginner` or `normal`). Missing va
 ## Username identities (migration 007)
 
 `users.username` is a required 3–32 character lowercase ASCII identifier, unique under `NOCASE` collation. Password identities include username and email; the password hook restricts email identity to admin records. The email field is optional and left empty by public registration. Legacy regular accounts receive `member_<id>` usernames and lose their stored emails without changing IDs, passwords, roles or learning records; the initial admin retains email and receives `vatanemre123`. Other preexisting admins retain their email. Role changes performed later by a trusted PocketBase superuser persist; neither migration is reapplied on ordinary deployment.
+
+## Approved-user administration index (migration 008)
+
+`idx_users_status_role_username` indexes `(status,role,username,id)` for approved-account listing and role counts. No new personal-data fields or collection are added. Admin edits use `updated` as an optimistic version and recheck active-admin count and actor permissions inside a transaction. Role demotion clears any email and PocketBase consequently invalidates auth tokens. Account IDs, ownership, password hashes and learning state are preserved.

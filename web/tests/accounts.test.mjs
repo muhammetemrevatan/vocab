@@ -197,3 +197,232 @@ test("public registration sends a username and never sends an email", async () =
   assert.equal(payload.username, "learner_one");
   assert.equal(Object.hasOwn(payload, "email"), false);
 });
+
+const managedUser = (overrides = {}) => ({
+  id: "member",
+  username: "learner_one",
+  role: "user",
+  avatarId: "cat",
+  created: "2026-10-27 10:00:00.000Z",
+  updated: "2026-10-27 10:00:00.000Z",
+  ...overrides,
+});
+const memberPage = (items) => ({
+  items,
+  total: items.length,
+  page: 1,
+  pageSize: 20,
+  adminCount: 1,
+});
+function adminSession() {
+  storage();
+  saved.set(
+    "vocab_auth",
+    JSON.stringify({
+      token: "test-token",
+      record: { id: "admin", username: "owner", role: "admin" },
+    }),
+  );
+}
+
+test("admin panel separates requests, users and admins, with an editor before role-change confirmation", async () => {
+  adminSession();
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    throw new Error("Unexpected mutation");
+  };
+  const panel = new AccountPanel(
+    () => {},
+    () => {},
+  );
+  panel.mode = "users";
+  panel.members = memberPage([managedUser()]);
+  let markup = panel.admin();
+  for (const section of ["requests", "users", "admins"])
+    assert.match(markup, new RegExp(`account-show-${section}`));
+  assert.match(markup, /account-edit/);
+  assert.match(markup, /learner_one/);
+  await panel.action("account-edit", "member");
+  markup = panel.admin();
+  assert.match(markup, /id="managedAccountForm"/);
+  assert.match(markup, /name="role"/);
+  assert.doesNotMatch(markup, /name="password"|name="email"/);
+  assert.equal(calls, 0);
+  panel.draft = {
+    username: "learner_one",
+    role: "admin",
+    avatarId: "cat",
+    expectedUpdated: panel.editor.updated,
+  };
+  markup = panel.admin();
+  assert.match(markup, /account-save-confirm/);
+  assert.match(markup, /permits managing account requests/);
+  assert.equal(calls, 0);
+});
+
+test("admin user sections request the correct role filter and search without mixing pending accounts", async () => {
+  adminSession();
+  const paths = [];
+  globalThis.fetch = async (path) => {
+    paths.push(String(path));
+    return Response.json(memberPage([managedUser({ role: "admin" })]));
+  };
+  const panel = new AccountPanel(
+    () => {},
+    () => {},
+  );
+  await panel.action("account-show-admins");
+  assert.match(paths[0], /\/admin\/users\?page=1&role=admin/);
+  panel.search = "learner_one";
+  await panel.load(2);
+  assert.match(paths[1], /page=2&role=admin&search=learner_one/);
+  await panel.action("account-show-users");
+  assert.match(paths[2], /role=all/);
+  assert.equal(panel.requests, null);
+});
+
+test("last-admin rejection keeps the editor and sends one versioned update without automatic retries", async () => {
+  adminSession();
+  const inputs = [];
+  globalThis.fetch = async (path, options) => {
+    inputs.push(JSON.parse(options.body));
+    return Response.json(
+      {
+        error:
+          "Son yöneticinin admin yetkisi kaldırılamaz. Önce başka bir kullanıcıyı admin yap.",
+      },
+      { status: 409 },
+    );
+  };
+  const panel = new AccountPanel(
+    () => {},
+    () => {},
+  );
+  panel.mode = "admins";
+  panel.editor = managedUser({ id: "admin", role: "admin" });
+  panel.draft = {
+    username: "owner",
+    role: "user",
+    avatarId: "fox",
+    expectedUpdated: panel.editor.updated,
+  };
+  await panel.action("account-save-confirm", "admin");
+  assert.equal(inputs.length, 1);
+  assert.equal(inputs[0].expectedUpdated, panel.editor.updated);
+  assert.match(panel.error, /last admin cannot be demoted/);
+  assert.equal(api.currentUser().role, "admin");
+  assert.equal(panel.busy, false);
+  assert.ok(panel.editor);
+});
+
+test("successful self-demotion updates the signed-in role and discards private admin lists", async () => {
+  adminSession();
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return Response.json(
+      managedUser({ id: "admin", username: "owner", role: "user" }),
+    );
+  };
+  const panel = new AccountPanel(
+    () => {},
+    () => {},
+  );
+  panel.mode = "admins";
+  panel.members = memberPage([managedUser({ role: "admin" })]);
+  panel.requests = { items: [managedUser()], total: 1, page: 1, pageSize: 20 };
+  panel.editor = managedUser({ id: "admin", role: "admin" });
+  panel.draft = {
+    username: "owner",
+    role: "user",
+    avatarId: "cat",
+    expectedUpdated: panel.editor.updated,
+  };
+  await panel.action("account-save-confirm", "admin");
+  assert.equal(calls, 1);
+  assert.equal(api.currentUser().role, "user");
+  assert.equal(api.currentUser().email, undefined);
+  assert.equal(panel.members, null);
+  assert.equal(panel.requests, null);
+  assert.equal(panel.editor, null);
+  assert.doesNotMatch(panel.admin(), /learner_one|account-edit/);
+});
+
+test("reset ignores a late account-save response and cannot restore the previous user's cached identity", async () => {
+  adminSession();
+  let release;
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
+  const panel = new AccountPanel(
+    () => {},
+    () => {},
+  );
+  panel.editor = managedUser({ id: "admin", role: "admin" });
+  panel.draft = {
+    username: "owner",
+    role: "admin",
+    avatarId: "owl",
+    expectedUpdated: panel.editor.updated,
+  };
+  const pending = panel.action("account-save-confirm", "admin");
+  panel.reset();
+  api.logout();
+  release(Response.json(managedUser({ id: "admin", role: "admin" })));
+  await pending;
+  assert.equal(api.currentUser(), null);
+  assert.equal(panel.members, null);
+  assert.equal(panel.editor, null);
+});
+
+test("self-demotion that removes an email signs out the revoked session", async () => {
+  adminSession();
+  globalThis.fetch = async () =>
+    Response.json(
+      managedUser({ id: "admin", role: "user", sessionInvalidated: true }),
+    );
+  await assert.rejects(
+    () =>
+      api.updateManagedAccount("admin", {
+        username: "owner",
+        role: "user",
+        avatarId: "cat",
+        expectedUpdated: "version",
+      }),
+    api.AuthExpiredError,
+  );
+  assert.equal(api.currentUser(), null);
+});
+
+test("a late demotion response cannot sign out a newer session for the same account", async () => {
+  adminSession();
+  let release;
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
+  const pending = api.updateManagedAccount("admin", {
+    username: "owner",
+    role: "user",
+    avatarId: "cat",
+    expectedUpdated: "version",
+  });
+  api.logout();
+  saved.set(
+    "vocab_auth",
+    JSON.stringify({
+      token: "newer-token",
+      record: { id: "admin", username: "owner", role: "admin" },
+    }),
+  );
+  release(
+    Response.json(
+      managedUser({ id: "admin", role: "user", sessionInvalidated: true }),
+    ),
+  );
+  await pending;
+  assert.equal(api.currentUser().role, "admin");
+  assert.equal(JSON.parse(saved.get("vocab_auth")).token, "newer-token");
+});

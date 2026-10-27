@@ -178,3 +178,22 @@ export type PendingAccounts = {
   page: number;
   pageSize: number;
 };
+
+export type ManagedAccount = Account & {
+  created: string;
+  updated: string;
+  sessionInvalidated?: boolean;
+};
+export type ManagedAccounts = {
+  items: ManagedAccount[];
+  total: number;
+  page: number;
+  pageSize: number;
+  adminCount: number;
+};
+export type AccountUpdate = {
+  username: string;
+  role: "admin" | "user";
+  avatarId: string;
+  expectedUpdated: string;
+};

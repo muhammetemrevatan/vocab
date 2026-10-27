@@ -1,6 +1,9 @@
 import { PrivateImageCache } from "./image-cache.ts";
 import type {
   Account,
+  ManagedAccounts,
+  ManagedAccount,
+  AccountUpdate,
   AccountOptions,
   PendingAccounts,
   GrammarState,
@@ -28,8 +31,8 @@ type AuthRecord = {
   };
 };
 export class AuthExpiredError extends Error {
-  constructor() {
-    super(translate("Oturumun sona erdi. Yeniden giriş yap."));
+  constructor(message = "Oturumun sona erdi. Yeniden giriş yap.") {
+    super(translate(message));
   }
 }
 function authData(): AuthRecord | null {
@@ -318,8 +321,7 @@ export const grammarAnswer = (input: {
 export const grammarNext = (sessionId: string, questionId: string) =>
   request<GrammarSession>("/grammar/next", "POST", { sessionId, questionId });
 
-export const accountInfo = async () => {
-  const user = await request<Account>("/account");
+function rememberAccount(user: Account) {
   const auth = authData();
   if (auth?.record.id === user.id) {
     auth.record = {
@@ -331,6 +333,10 @@ export const accountInfo = async () => {
     };
     localStorage.setItem(authKey, JSON.stringify(auth));
   }
+}
+export const accountInfo = async () => {
+  const user = await request<Account>("/account");
+  rememberAccount(user);
   return user;
 };
 export const setAvatar = async (avatarId: string) => {
@@ -384,3 +390,28 @@ export const registerAccount = (input: {
   avatarId: string;
   starterWords: boolean;
 }) => publicAccountRequest<{ message: string }>("register", input);
+
+export const managedAccounts = (page = 1, role = "all", search = "") =>
+  request<ManagedAccounts>(
+    `/admin/users?page=${page}&role=${encodeURIComponent(role)}&search=${encodeURIComponent(search)}`,
+  );
+export const updateManagedAccount = async (
+  id: string,
+  input: AccountUpdate,
+) => {
+  const token = authData()?.token;
+  const user = await request<ManagedAccount>(
+    `/admin/users/${encodeURIComponent(id)}`,
+    "PATCH",
+    input,
+  );
+  if (authData()?.token !== token) return user;
+  if (currentUser()?.id === user.id && user.sessionInvalidated) {
+    logout();
+    throw new AuthExpiredError(
+      "Hesabın güncellendi. Kullanıcı adınla yeniden giriş yap.",
+    );
+  }
+  rememberAccount(user);
+  return user;
+};
