@@ -16,10 +16,10 @@ Start with the [Developer guide](docs/DEVELOPER_GUIDE.md). The handover document
 
 ## Features
 
-- **Daily word practice:** five new words per day plus due reviews. English-to-Turkish and Turkish-to-English retain separate first-attempt histories and schedules. A new word's first incorrect answer records one failure in each direction, once only.
+- **Daily word practice:** five new words per day plus due reviews. English-to-Turkish and Turkish-to-English retain separate first-attempt histories and schedules. A new word's first incorrect answer records one failure in each direction, once only. Likely single-letter English typos receive an unscored spelling review before submission; they are not automatically accepted as correct.
 - **Extra and hard word practice:** available through the daily completion screen. Hard practice selects studied words with difficulty at least 3. Both modes check answers without changing learning records.
 - **Phrase practice:** a separate daily plan, allowance of five new phrases, direction histories, and statistics. A versioned starter catalog contains 255 phrases.
-- **Sentence practice:** optional Turkish-to-English translation using studied words' approved example sentence pairs. Five new sentences per day plus reviews, independent of word/phrase records. English reference audio plays on new questions. Known answers are checked locally on the server; unmatched answers await explicit AI evaluation or confirmation as incorrect.
+- **Sentence practice:** optional Turkish-to-English translation using studied words' approved example sentence pairs. Five new sentences per day plus reviews, independent of word/phrase records. English reference audio plays on new questions and after saved correct answers. Known answers are checked locally on the server; unmatched answers await explicit AI evaluation or confirmation as incorrect.
 - **Word management:** meanings, examples in both languages, private images, clipboard image previews, search, editing, and learned markers. Daily practice restricts adding/editing, with a specific hint-edit exception for the current word.
 - **Statistics:** Words/Phrases/Sentences selection, direction totals, daily results, and a separate three-day retention score. Word lists and daily statistics paginate at 20 entries.
 - **AI assistance:** meaning/example suggestions, optional context examples, sentence translation drafts, and explicit sentence assessment. Gemini can fall back to OpenRouter. AI does not add images.

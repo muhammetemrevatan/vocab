@@ -99,6 +99,8 @@ Sentence next supplies the English reference in `audio`. It clears `question.wor
 
 ## 4. Daily word and phrase answers
 
+Word practice may stop a likely single-edit English typo in the client before making this request. The warning writes nothing and reveals no reference. Choosing to evaluate as written uses the unchanged exact-check API below; there is no fuzzy-correct flag or new endpoint.
+
 Word request:
 
 ```json
@@ -181,7 +183,7 @@ Extra/hard endpoints accept the same word-answer fields but only check correctne
 
 Call `/sentences/hint` to reveal written English. Hint use is persisted across reloads; do not send `hint` in the final sentence-answer body. Automatic audio is separate.
 
-The final response contains AnswerOutcome plus optional feedback. External AI runs outside the database transaction; source revision and active question are revalidated inside the saving transaction. Another device's answer or source edit can invalidate a delayed result. The pending requestId may be reused for final evaluation of that same text. Never reuse a completed receipt ID for a new answer.
+The final response contains AnswerOutcome plus optional feedback. After a saved correct result, the web client reads `expected` once through browser speech; pending/incorrect/error responses do not trigger result audio. External AI runs outside the database transaction; source revision and active question are revalidated inside the saving transaction. Another device's answer or source edit can invalidate a delayed result. The pending requestId may be reused for final evaluation of that same text. Never reuse a completed receipt ID for a new answer.
 
 ## 6. Words, images, and AI operations
 

@@ -56,8 +56,8 @@ registerTranslations({
     "If AI evaluation fails, no answer is recorded; retry or edit your answer.",
   "Önce en az bir kelime çalış ve İngilizce örnek cümle ekle.":
     "First study at least one word and add an English example sentence.",
-  "Cümle alıştırması bağımsızdır. Günde 5 yeni cümle ve zamanı gelen tekrarlar vardır. Türkçe cümleyi İngilizceye çevirirsin. Yalnızca daha önce çalıştığın kelimelerin onaylı çevirileri seçilir. Tekrar aralıkları 1, 2, 3, 7, 14 ve 30 gündür; yanlışlar aynı oturumda yeniden gelir. İngilizce cevabı açmak destekli deneme sayılır. Kayıtlı örnek ve onaylı alternatifler hızlı kontrol edilir. Eşleşmeyen cevap henüz yanlış sayılmaz; AI ile değerlendirebilir veya yanlış olarak kaydedebilirsin. AI hatası kayıt oluşturmaz. Cümle metni değişirse o cümlenin ilerlemesi sıfırlanır; kelime ve kalıp geçmişi etkilenmez.":
-    "Sentence practice is independent and optional. Each day has 5 new sentences and due reviews. Translate Turkish sentences into English. Only approved translations of previously studied words are selected. Review intervals are 1, 2, 3, 7, 14 and 30 days; incorrect answers return in the same session. Revealing the English answer counts as support. Saved examples and accepted alternatives are checked immediately. Unmatched answers are not yet incorrect; use AI evaluation or record them as incorrect. AI errors create no answer record. Editing a sentence restarts its progress without changing word or phrase history.",
+  "Cümle alıştırması bağımsızdır. Günde 5 yeni cümle ve zamanı gelen tekrarlar vardır. Türkçe cümleyi İngilizceye çevirirsin. Yalnızca daha önce çalıştığın kelimelerin onaylı çevirileri seçilir. Tekrar aralıkları 1, 2, 3, 7, 14 ve 30 gündür; yanlışlar aynı oturumda yeniden gelir. İngilizce cevabı açmak destekli deneme sayılır. Kayıtlı örnek ve onaylı alternatifler hızlı kontrol edilir. Eşleşmeyen cevap henüz yanlış sayılmaz; AI ile değerlendirebilir veya yanlış olarak kaydedebilirsin. AI hatası kayıt oluşturmaz. Yeni cümle geldiğinde ve doğru cevabın kaydedildiğinde kayıtlı İngilizce örnek otomatik okunur. Dinle düğmesiyle tekrar oynatabilirsin. Cümle metni değişirse o cümlenin ilerlemesi sıfırlanır; kelime ve kalıp geçmişi etkilenmez.":
+    "Sentence practice is independent and optional. Each day has 5 new sentences and due reviews. Translate Turkish sentences into English. Only approved translations of previously studied words are selected. Review intervals are 1, 2, 3, 7, 14 and 30 days; incorrect answers return in the same session. Revealing the English answer counts as support. Saved examples and accepted alternatives are checked immediately. Unmatched answers are not yet incorrect; use AI evaluation or record them as incorrect. AI errors create no answer record. The saved English example is read automatically when a new sentence arrives and after a correct answer is saved. Use Listen to sentence to replay it. Editing a sentence restarts its progress without changing word or phrase history.",
   "15. Cümle alıştırması": "15. Sentence practice",
 });
 
@@ -216,6 +216,8 @@ export class SentencePractice {
         result.update
       )
         applyAnswerUpdate(this.data, result as AnswerResult);
+      if (!result.pending && result.correct && result.expected)
+        speak(result.expected);
     });
   }
   async action(name: string) {

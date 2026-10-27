@@ -143,6 +143,8 @@ In word EN→TR, meanings may be separated by commas, `/`, `;`, or newlines. One
 
 Word TR→EN compares the saved English after case/whitespace normalization. It does not apply generic synonym acceptance, semantic sentence analysis, or punctuation tolerance. Phrase/sentence matching uses different rules.
 
+Before sending a word answer, the web client checks single English words of at least five letters for one insertion, deletion, substitution, or adjacent transposition. For example, `annivarsary` for `anniversary` or `paractice` for `practice` shows a spelling warning. Nothing is sent or scored, and the correct spelling is not revealed. The user may edit the answer or explicitly choose Evaluate my answer as written to submit it to normal exact checking. The warning does not automatically grant correctness; the server's scoring contract is unchanged. This also applies to extra/hard word practice, but not short words, Turkish meanings, multiword targets, phrases, or sentences. Editing the input or moving to another question clears the warning.
+
 Context support is offered in EN→TR after at least two failures and weighted accuracy below 70%; those failures need not be consecutive. After two context attempts, an attempt without context is needed. AI is not called until the offer is accepted. Two saved examples are reused if they still match the target. An answer becomes supported when the example is actually shown; an offer or AI error alone does not imply support.
 
 Speech uses the device's `SpeechSynthesis` engine with `en-US` and an English voice when available. Starting another utterance cancels the previous one. Normal word TR→EN must not reveal the English answer through speech before answering. Sentence practice's requested automatic English audio is a separate rule.
@@ -163,7 +165,7 @@ In sentence preparation, users enter the existing example's translation manually
 
 ### Question and audio
 
-Only TR→EN is supported. Turkish is the prompt. Each new question automatically reads the English reference aloud; replay is available. This audio is part of the exercise and does not incur a support penalty. Written English remains hidden in the normal question view. Show answer persists hint use on the server; the client cannot undo it by later claiming `hint: false`.
+Only TR→EN is supported. Turkish is the prompt. Each new question automatically reads the English reference aloud; a saved correct answer also automatically reads the reference once. Pending answers, incorrect answers, failed requests, stale responses after reset, and rerenders do not trigger result audio. AI-accepted alternatives play the saved reference rather than the user's wording. Replay is available. This audio is part of the exercise and does not incur a support penalty. Written English remains hidden in the normal question view. Show answer persists hint use on the server; the client cannot undo it by later claiming `hint: false`.
 
 ### Assessment
 

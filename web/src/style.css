@@ -2932,3 +2932,20 @@ button:disabled {
 @media (max-width: 640px) {
  .main-nav { margin-inline:0; width:100%; justify-content:flex-start; padding-inline:14px; }
 }
+
+.spelling-warning {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.spelling-warning p {
+  margin: 0 0 12px;
+  line-height: 1.6;
+}
+.spelling-warning button {
+  max-width: 100%;
+  white-space: normal;
+}

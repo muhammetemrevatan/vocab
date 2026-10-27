@@ -241,3 +241,36 @@ test("guide keeps the repeat schedule, learning score, and extra-work rules", ()
   assert.match(markup, /günlük ilk kalıcılık denemesi/);
   assert.match(markup, /Ek çalışma/);
 });
+
+test("spelling review keeps answers editable and hides feedback until explicit evaluation", () => {
+  setLanguage("en");
+  try {
+    const pending = practiceView({
+      question: { word: { ...word, en: "anniversary" }, direction: "tr2en" },
+      given: "annivarsary",
+      spellingWarning: "annivarsary",
+    });
+    const markup = views.practice(pending);
+    assert.match(
+      markup,
+      /aria-invalid="spelling" aria-describedby="spelling-warning"/,
+    );
+    assert.match(markup, /It has not been marked correct or incorrect yet/);
+    assert.match(markup, /data-action="confirm-spelling"/);
+    assert.doesNotMatch(markup, /value="annivarsary"[^>]*readonly/);
+    assert.doesNotMatch(markup, /feedback (good|bad)/);
+    assert.doesNotMatch(markup, />anniversary</);
+    assert.doesNotMatch(
+      views.practice({ ...pending, given: "anniversary" }),
+      /id="spelling-warning"/,
+    );
+    setLanguage("tr");
+    assert.match(
+      views.practice(pending),
+      /Henüz doğru veya yanlış kaydedilmedi/,
+    );
+    assert.match(views.guide(data), /küçük yazım hatası uyarısı/);
+  } finally {
+    setLanguage("tr");
+  }
+});

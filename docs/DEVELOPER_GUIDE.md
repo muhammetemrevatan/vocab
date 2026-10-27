@@ -2,8 +2,8 @@
 
 This guide helps a developer opening the repository for the first time run the application, understand its business rules, and continue development safely. It describes behavior implemented in the source, including current limitations.
 
-- Source review date: **26 October 2026**.
-- Reviewed application revision: **`a8c11d2`**. This does not establish the production revision; deployment must be verified separately.
+- Source review date: **27 October 2026**.
+- Base application revision: **`a8c11d2`**, with local spelling-warning and correct-sentence audio changes described below. This does not establish the production revision; deployment must be verified separately.
 - Repository: `muhammetemrevatan/vocab`; default branch: `main`.
 - Production URL: `https://vocab.muhammetemrevatan.com`.
 - Communication with the product owner is in Turkish. Code identifiers, README, and developer documentation are in English.
@@ -143,6 +143,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | `web/src/sentences.ts` | `SentencePractice` controller and sentence screen template |
 | `web/src/phrase-views.ts` | Phrase screen and statistics source selector |
 | `web/src/api.ts` | Auth storage, shared HTTP layer, timeouts/network retries, and image object-URL cache |
+| `web/src/spelling.ts` | Conservative one-edit English word detection for an unscored client-side review warning |
 | `web/src/answer-state.ts` | Merge compact answer updates into in-memory state |
 | `web/src/types.ts` | TypeScript DTOs: the subset of backend types needed by the client |
 | `web/src/i18n.ts` | Language state, translation registry, `html` / `translate`; preserve user content |
@@ -169,6 +170,8 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 6. An API 401 clears the token, resets controllers, and returns to sign-in. There is no custom silent token-refresh flow.
 
 ### Normal answer
+
+Before the request, TR→EN word practice can show a client-side spelling warning for a one-edit difference in a single English target of at least five letters. The warning sends no request and creates no score, receipt, or schedule change. Explicit submission as written still uses exact server matching. See [matching rules](LEARNING_RULES.md#10-word-matching-context-and-speech).
 
 ```mermaid
 sequenceDiagram
@@ -260,12 +263,13 @@ The frontend build runs strict TypeScript checks and Vite. `noUncheckedIndexedAc
 | `server/desktop_import_test.go` | Atomic migration, repeat file handling, compatibility |
 | `server/hard_practice_test.go`, `server/http_flow_test.go` | Hard-practice conditions, real HTTP login, strict JSON |
 | `web/tests/answer-state.test.mjs` | Compact updates, image/date preservation, repeated merges |
+| `web/tests/spelling.test.mjs` | Single-edit examples, adjacent swaps, short-word and multiword exclusions |
 | `web/tests/network-retry.test.mjs` | Lost response/body, stable requestId, attempt limit, no AI retry |
 | `web/tests/sentences.test.mjs` | Optional tab, text visibility, audio, translation preparation, separate statistics |
 | `web/tests/phrase-views.test.mjs`, `web/tests/pagination.test.mjs` | Phrase controls and pages of 20 |
 | `web/tests/i18n.test.mjs`, `web/tests/views.test.mjs`, `web/tests/ui.test.mjs` | Languages, critical controls, escaping, sentence highlighting |
 
-Go route tests create PocketBase instances in `t.TempDir()`; `newRouteFixture()` creates two isolated users. AI tests mock HTTP transport and do not spend provider quota or money. They do not establish live provider model access or production health. The reviewed revision had 50 top-level Go test functions and 45 web tests; these counts can change.
+Go route tests create PocketBase instances in `t.TempDir()`; `newRouteFixture()` creates two isolated users. AI tests mock HTTP transport and do not spend provider quota or money. They do not establish live provider model access or production health. The base revision had 50 top-level Go test functions and 45 web tests; additional local regression tests cover spelling warnings and correct-answer audio. These counts can change.
 
 Manual acceptance should cover desktop/mobile, both themes/languages, two-user isolation, paired initial failures, missing-hint editing, sentence approval, stable-ID retries after network loss, and reloads. Do not submit real user answers solely for testing.
 

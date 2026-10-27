@@ -214,3 +214,80 @@ test("new sentences automatically play English and the listen button can replay 
     else globalThis.SpeechSynthesisUtterance = originalUtterance;
   }
 });
+
+test("saved correct sentence answers read the reference once; pending, incorrect and failed checks stay silent", async () => {
+  const originalWindow = globalThis.window;
+  const originalSpeech = globalThis.speechSynthesis;
+  const originalUtterance = globalThis.SpeechSynthesisUtterance;
+  const spoken = [];
+  globalThis.window = { speechSynthesis: true };
+  globalThis.speechSynthesis = {
+    cancel() {},
+    getVoices() {
+      return [{ lang: "en-US" }];
+    },
+    speak(value) {
+      spoken.push(value.text);
+    },
+  };
+  globalThis.SpeechSynthesisUtterance = class {
+    constructor(text) {
+      this.text = text;
+    }
+  };
+  try {
+    for (const response of [
+      { body: { pending: true }, speech: false },
+      { body: { correct: false, expected: "I am at home." }, speech: false },
+      { body: { error: "AI unavailable" }, status: 503, speech: false },
+      { body: { correct: true, expected: "I am at home." }, speech: true },
+      {
+        body: {
+          correct: true,
+          expected: "I am at home.",
+          feedback: "Accepted alternative.",
+        },
+        speech: true,
+        ai: true,
+      },
+    ]) {
+      const view = controller();
+      view.data = fixture();
+      view.question = {
+        word: { id: "sentence1", en: "", tr: "Evdeyim." },
+        direction: "tr2en",
+      };
+      view.given = "I am home.";
+      globalThis.fetch = async () =>
+        Response.json(response.body, { status: response.status ?? 200 });
+      const before = spoken.length;
+      await view.submit(response.ai ?? false);
+      assert.equal(spoken.length - before, response.speech ? 1 : 0);
+      if (response.speech) assert.equal(spoken.at(-1), "I am at home.");
+      sentencePractice(view);
+      assert.equal(spoken.length - before, response.speech ? 1 : 0);
+    }
+    const stale = controller();
+    stale.question = { word: { id: "sentence1" }, direction: "tr2en" };
+    stale.given = "I am home.";
+    let release;
+    globalThis.fetch = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    const pending = stale.submit();
+    stale.reset();
+    const before = spoken.length;
+    release(Response.json({ correct: true, expected: "I am at home." }));
+    await pending;
+    assert.equal(spoken.length, before);
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+    if (originalSpeech === undefined) delete globalThis.speechSynthesis;
+    else globalThis.speechSynthesis = originalSpeech;
+    if (originalUtterance === undefined)
+      delete globalThis.SpeechSynthesisUtterance;
+    else globalThis.SpeechSynthesisUtterance = originalUtterance;
+  }
+});

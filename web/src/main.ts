@@ -1,5 +1,6 @@
 import { SentencePractice, sentencePractice } from "./sentences";
 import { applyAnswerUpdate } from "./answer-state";
+import { isLikelyWordTypo } from "./spelling";
 import "./style.css";
 import * as api from "./api";
 import type { AnswerInput, AppState, Tab, Word, StatisticsKind } from "./types";
@@ -360,7 +361,13 @@ function render() {
   root
     .querySelector<HTMLInputElement>("#answer")
     ?.addEventListener("input", (event) => {
-      if (view) view.given = (event.target as HTMLInputElement).value;
+      if (!view) return;
+      const input = event.target as HTMLInputElement;
+      view.given = input.value;
+      view.spellingWarning = undefined;
+      root.querySelector("#spelling-warning")?.remove();
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
     });
   const wordForm = root.querySelector<HTMLFormElement>("#wordForm");
   wordForm?.addEventListener("submit", (event) => {
@@ -526,6 +533,7 @@ async function renderImages(generation: number) {
 function resetQuestion() {
   if (!view) return;
   view.result = null;
+  view.spellingWarning = undefined;
   view.given = "";
   view.hint = false;
   hintEditWordId = null;
@@ -596,7 +604,7 @@ function shuffle(words: Word[]) {
   }
   return list;
 }
-async function checkAnswer() {
+async function checkAnswer(confirmSpelling = false) {
   if (!view?.question || view.busy || loading) return;
   if (view.result) {
     await next();
@@ -604,6 +612,17 @@ async function checkAnswer() {
   }
   const given = view.given.trim();
   if (!given) return;
+  if (
+    view.question.direction === "tr2en" &&
+    !(confirmSpelling && view.spellingWarning === given) &&
+    isLikelyWordTypo(view.question.word.en, given)
+  ) {
+    view.spellingWarning = given;
+    message = "";
+    render();
+    return;
+  }
+  view.spellingWarning = undefined;
   const key = html`${view.question.word.id}|${view.question.direction}|${given}|${view.hint}|${Boolean(view.context)}`;
   if (!answerRequest || answerRequest.key !== key)
     answerRequest = {
@@ -779,6 +798,7 @@ async function action(button: HTMLButtonElement) {
       render();
       return;
     }
+    if (name === "confirm-spelling") return await checkAnswer(true);
     if (name === "next") return await next();
     if (name === "stats") {
       view.tab = "stats";
