@@ -7,16 +7,17 @@ import {
   html,
   registerTranslations,
 } from "../src/i18n.ts";
+import { profileMenu } from "../src/accounts.ts";
 import { tabs, guide, wordForm, header } from "../src/views.ts";
 afterEach(() => setLanguage("en"));
 test("English is the default interface language", () => {
   assert.equal(getLanguage(), "en");
-  assert.match(tabs("practice"), /My words/);
+  assert.match(profileMenu(null, false), /My words/);
   assert.match(tabs("practice"), /Phrase practice/);
 });
 test("language switching restores Turkish labels", () => {
   setLanguage("tr");
-  assert.match(tabs("practice"), /Kelimelerim/);
+  assert.match(profileMenu(null, false), /Kelimelerim/);
   assert.match(wordForm(null), /Kelime ekle/);
 });
 test("static templates translate without changing interpolated study content", () => {
@@ -54,7 +55,11 @@ test("registered source translations preserve symbols and match before short ter
 });
 test("phrase statistics use independent phrase labels", async () => {
   const { statsOverview, statsTable } = await import("../src/views.ts");
-  const data = { words: [], dailyStats: [], study: { rate: 0, introduced: 0, newLimit: 1 } };
+  const data = {
+    words: [],
+    dailyStats: [],
+    study: { rate: 0, introduced: 0, newLimit: 1 },
+  };
   assert.match(statsOverview(data, "phrases"), /Today's new phrase limit/);
   assert.match(statsTable([], null, "phrases"), /phrases first studied/);
   setLanguage("tr");

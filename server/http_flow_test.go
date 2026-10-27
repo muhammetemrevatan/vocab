@@ -35,7 +35,7 @@ func TestLoginAndFirstQuestionOverHTTP(t *testing.T) {
 		t.Cleanup(func() { response.Body.Close() })
 		return response
 	}
-	login := call("POST", "/api/collections/users/auth-with-password", "", map[string]string{"identity": f.owner.Email(), "password": "isolated-test-password-2026"})
+	login := call("POST", "/api/collections/users/auth-with-password", "", map[string]string{"identity": f.owner.GetString("username"), "password": "isolated-test-password-2026"})
 	if login.StatusCode != http.StatusOK {
 		t.Fatalf("login status: %d", login.StatusCode)
 	}

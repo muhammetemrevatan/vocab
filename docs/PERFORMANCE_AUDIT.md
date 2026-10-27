@@ -187,3 +187,10 @@ VOCAB_PERF_PROBE=1 go test -run '^TestPerformanceProbe$' -v -count=1
 ```
 
 Regression coverage includes absence of history reads in next requests, full-state compatibility including image metadata, one source scan in sentence state, stale-pair rejection, query plans, promise deduplication, global image concurrency, LRU/byte eviction, retries after failures, account reset/late responses and obsolete renders. Existing learning, isolation, import, grammar and idempotency tests must also continue to pass.
+
+
+## Grammar query index verification
+
+Vocab uses PocketBase with SQLite. Dokploy's own PostgreSQL service is a different application's database. Migration `004_grammar.go` already creates unique `(owner, request_id)` indexes on both grammar collections, and `005_query_indexes.go` adds `(owner, created)` to grammar sessions and the other practice collections. The current grammar state query uses the owner/created path; receipt replay uses owner/request. Regression tests run SQLite `EXPLAIN QUERY PLAN` for these paths and require the corresponding existing indexes, with no temporary ordering tree for the chronological queries. No redundant index or database-engine migration is needed for this change.
+
+Generation still decodes the current owner's word state to select `asked > 0`. An owner/created index accelerates record lookup/order but does not avoid JSON decoding. Extra indexing cannot shorten the external AI request. Beginner sampling is capped at 80 eligible targets to bound added prompt size and uses the same generation call. Verification uses an isolated local database; it does not certify which migrations are currently installed on the VPS.

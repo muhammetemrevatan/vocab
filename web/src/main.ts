@@ -1,3 +1,4 @@
+import { AccountPanel, Registration } from "./accounts";
 import { loadWordImages } from "./image-loader";
 import { GrammarPractice, grammarPractice } from "./grammar";
 import { SentencePractice, sentencePractice } from "./sentences";
@@ -53,6 +54,9 @@ let phraseRequest: {
 } | null = null;
 let hardPool: Word[] = [];
 let view: views.ViewState | null = null;
+const accounts = new AccountPanel(render, handleError);
+let registering = false;
+let registration = new Registration();
 let message = "";
 let loading = false;
 let extraQueue: Word[] = [];
@@ -96,6 +100,7 @@ function errorText(error: unknown) {
 function handleError(error: unknown) {
   message = errorText(error);
   if (error instanceof api.AuthExpiredError) {
+    accounts.reset();
     view = null;
     phrases = freshPhraseView();
     sentences.reset();
@@ -301,33 +306,37 @@ function render() {
       statisticsPages[statisticsKind],
     ).page;
   const content =
-    view.tab === "practice"
-      ? views.practice(view)
-      : view.tab === "phrases"
-        ? phrasePractice(phrases)
-        : view.tab === "grammar"
-          ? grammarPractice(grammar)
-          : view.tab === "sentences"
-            ? sentencePractice(sentences)
-            : view.tab === "add"
-              ? views.wordForm(
-                  view.editing,
-                  hintEditWordId === view.editing?.id,
-                )
-              : view.tab === "words"
-                ? views.wordList(
-                    view.data.words,
-                    view.search,
-                    view.data.wordEditingLocked,
-                    wordPage,
-                  )
-                : view.tab === "stats"
-                  ? statisticsSource(statisticsKind) +
-                    (!statisticsData
-                      ? html`<section class="content-card"><p>Çalışma bilgileri yükleniyor</p><button type="button" class="neutral-button" data-action="statistics-retry">Yeniden dene</button></section>`
-                      : html`${views.statsOverview(statisticsData, statisticsKind)}<section class="content-card">${views.statsTable(statisticsData.dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
-                  : views.guide(view.data);
-  root.innerHTML = html`<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
+    view.tab === "profile"
+      ? accounts.profile()
+      : view.tab === "admin"
+        ? accounts.admin()
+        : view.tab === "practice"
+          ? views.practice(view)
+          : view.tab === "phrases"
+            ? phrasePractice(phrases)
+            : view.tab === "grammar"
+              ? grammarPractice(grammar)
+              : view.tab === "sentences"
+                ? sentencePractice(sentences)
+                : view.tab === "add"
+                  ? views.wordForm(
+                      view.editing,
+                      hintEditWordId === view.editing?.id,
+                    )
+                  : view.tab === "words"
+                    ? views.wordList(
+                        view.data.words,
+                        view.search,
+                        view.data.wordEditingLocked,
+                        wordPage,
+                      )
+                    : view.tab === "stats"
+                      ? statisticsSource(statisticsKind) +
+                        (!statisticsData
+                          ? html`<section class="content-card"><p>Çalışma bilgileri yükleniyor</p><button type="button" class="neutral-button" data-action="statistics-retry">Yeniden dene</button></section>`
+                          : html`${views.statsOverview(statisticsData, statisticsKind)}<section class="content-card">${views.statsTable(statisticsData.dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
+                      : views.guide(view.data);
+  root.innerHTML = html`<main class="app">${views.header(view.data, darkMode, api.currentUser())}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
     .querySelector<HTMLInputElement>("#desktopBackup")
     ?.addEventListener("change", (event) => {
@@ -337,6 +346,7 @@ function render() {
   bindLanguage();
   sentences.bind(root);
   grammar.bind(root);
+  accounts.bind(root);
   root
     .querySelector<HTMLFormElement>("#phraseAnswerForm")
     ?.addEventListener("submit", (event) => {
@@ -409,9 +419,24 @@ function render() {
     });
   root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((button) =>
     button.addEventListener("click", () => {
-      if (!view || view.busy || sentences.busy || phrases.busy || grammar.busy)
+      if (
+        !view ||
+        view.busy ||
+        sentences.busy ||
+        phrases.busy ||
+        grammar.busy ||
+        accounts.busy
+      )
         return;
       if (button.dataset.tab === "add" && view.data.wordEditingLocked) return;
+      if (button.dataset.tab === "admin") {
+        if (api.currentUser()?.role !== "admin") return;
+        view.tab = "admin";
+        message = "";
+        render();
+        void accounts.load();
+        return;
+      }
       if (button.dataset.tab === "phrases") {
         void enterPhrases();
         return;
@@ -794,7 +819,12 @@ async function action(button: HTMLButtonElement) {
       else if (statisticsKind === "phrases") await loadPhraseStatistics();
       return;
     }
+    if (name?.startsWith("account-")) {
+      await accounts.action(name, button.dataset.accountId);
+      return;
+    }
     if (name === "logout") {
+      accounts.reset();
       api.logout();
       view = null;
       phrases = freshPhraseView();
@@ -1150,7 +1180,23 @@ async function importDesktopFile(file: File) {
   }
 }
 function loginView() {
-  root.innerHTML = html`<main class="login-shell"><label class="login-language" for="language">Dil<select id="language" class="filter-button"><option value="en" ${getLanguage() === "en" ? "selected" : ""}>English</option><option value="tr" ${getLanguage() === "tr" ? "selected" : ""}>Türkçe</option></select></label><button type="button" class="icon-button login-theme" data-action="toggle-theme" aria-label="Temayı değiştir">${darkMode ? "☼" : "☾"}</button><section class="login"><div class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm" novalidate><label for="loginEmail">E-posta<input id="loginEmail" name="email" type="email" required autocomplete="username" aria-describedby="emailError"><span id="emailError" class="field-error" hidden></span></label><label for="loginPassword">Şifre<input id="loginPassword" name="password" type="password" required autocomplete="current-password" aria-describedby="passwordError"><span id="passwordError" class="field-error" hidden></span></label><p id="notice" class="login-alert" role="alert" tabindex="-1" ${message ? "" : "hidden"}>${escape(message)}</p><button class="primary-button">Giriş yap</button></form></section></main>`;
+  if (registering) {
+    root.innerHTML = registration.view();
+    registration.bind(root, () => {
+      registering = false;
+      render();
+    });
+    return;
+  }
+  root.innerHTML = html`<main class="login-shell"><label class="login-language" for="language">Dil<select id="language" class="filter-button"><option value="en" ${getLanguage() === "en" ? "selected" : ""}>English</option><option value="tr" ${getLanguage() === "tr" ? "selected" : ""}>Türkçe</option></select></label><button type="button" class="icon-button login-theme" data-action="toggle-theme" aria-label="Temayı değiştir">${darkMode ? "☼" : "☾"}</button><section class="login"><div class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm" novalidate><label for="loginIdentity">Kullanıcı adı veya admin e-postası<input id="loginIdentity" name="identity" type="text" maxlength="254" autocapitalize="none" spellcheck="false" required autocomplete="username" aria-describedby="identityError"><span id="identityError" class="field-error" hidden></span></label><label for="loginPassword">Şifre<input id="loginPassword" name="password" type="password" required autocomplete="current-password" aria-describedby="passwordError"><span id="passwordError" class="field-error" hidden></span></label><p id="notice" class="login-alert" role="alert" tabindex="-1" ${message ? "" : "hidden"}>${escape(message)}</p><button class="primary-button">Giriş yap</button></form><button type="button" class="text-button registration-link" id="openRegistration">Kayıt isteği oluştur</button></section></main>`;
+  root.querySelector("#openRegistration")?.addEventListener("click", () => {
+    registration = new Registration();
+    registering = true;
+    render();
+    void registration.enter(() => {
+      if (registering && !api.currentUser()) render();
+    });
+  });
   bindLanguage();
   root
     .querySelector<HTMLButtonElement>("[data-action='toggle-theme']")
@@ -1162,7 +1208,7 @@ function loginView() {
       render();
     });
   const form = root.querySelector<HTMLFormElement>("#loginForm")!;
-  const email = form.elements.namedItem("email") as HTMLInputElement;
+  const identity = form.elements.namedItem("identity") as HTMLInputElement;
   const password = form.elements.namedItem("password") as HTMLInputElement;
   const notice = form.querySelector<HTMLElement>("#notice")!;
   const setError = (input: HTMLInputElement, text: string) => {
@@ -1173,7 +1219,7 @@ function loginView() {
   };
   form.addEventListener("input", (event) => {
     const input = event.target as HTMLInputElement;
-    if (input === email || input === password) {
+    if (input === identity || input === password) {
       setError(input, "");
       notice.hidden = true;
       message = "";
@@ -1182,14 +1228,12 @@ function loginView() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (loading) return;
-    email.value = email.value.trim();
+    identity.value = identity.value.trim();
     setError(
-      email,
-      !email.value
-        ? translate("E-posta adresini yaz.")
-        : !email.validity.valid
-          ? translate("Geçerli bir e-posta adresi yaz.")
-          : "",
+      identity,
+      !identity.value
+        ? translate("Kullanıcı adını veya admin e-postanı yaz.")
+        : "",
     );
     setError(password, !password.value ? translate("Şifreni yaz.") : "");
     const invalid = form.querySelector<HTMLInputElement>(
@@ -1206,7 +1250,8 @@ function loginView() {
     button.disabled = true;
     button.textContent = translate("Giriş yapılıyor…");
     try {
-      await api.login(email.value, password.value);
+      await api.login(identity.value, password.value);
+      await api.accountInfo();
       await refresh();
       message = "";
       loading = false;
@@ -1214,8 +1259,7 @@ function loginView() {
     } catch (error) {
       if (!api.currentUser()) {
         const credentials =
-          error instanceof api.LoginError &&
-          [400, 401, 403].includes(error.status);
+          error instanceof api.LoginError && [400, 401].includes(error.status);
         const text =
           error instanceof api.LoginError
             ? error.message
@@ -1223,8 +1267,8 @@ function loginView() {
                 "Bağlantı kurulamadı. İnternet bağlantını kontrol edip yeniden dene.",
               );
         if (credentials) {
-          setError(email, translate("E-posta ve şifre eşleşmedi."));
-          setError(password, translate("E-posta ve şifre eşleşmedi."));
+          setError(identity, translate("Giriş bilgileri ve şifre eşleşmedi."));
+          setError(password, translate("Giriş bilgileri ve şifre eşleşmedi."));
         }
         notice.textContent = text;
         notice.hidden = false;
@@ -1244,6 +1288,7 @@ async function start() {
   render();
   if (!api.currentUser()) return;
   try {
+    await api.accountInfo();
     await refresh();
     await next();
   } catch (error) {

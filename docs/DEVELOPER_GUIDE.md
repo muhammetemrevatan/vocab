@@ -138,6 +138,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | `server/sentences.go` | Sentence pairs, draft/approval, source synchronization, revisions, audio data, active questions, and optional AI assessment |
 | `server/grammar.go` | Tense catalog, AI generation/assessment, private round state and receipt-based grading |
 | `server/hard_practice.go` | Daily completion check and difficulty >= 3 pool |
+| `server/grammar_start_gate.go` | Process-local serialization of duplicate round-creation requests; owner-scoped database receipts remain the durable source |
 | `server/ai.go` | Provider order, timeouts, HTTP requests, JSON validation, and free-model restriction |
 | `server/ai_limit.go` | Six AI operations per user per rolling minute; process-local mutex/map |
 | `server/desktop_import.go` | One-time desktop JSON validation, import plan, ID mapping, and atomic migration |
@@ -147,6 +148,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | `web/src/sentences.ts` | `SentencePractice` controller and sentence screen template |
 | `web/src/grammar.ts` | Grammar setup, controller, question, feedback and resumed round |
 | `web/src/phrase-views.ts` | Phrase screen and statistics source selector |
+| `web/src/practice-intro.ts` | Shared responsive heading for word, phrase, sentence and grammar practice |
 | `web/src/api.ts` | Auth storage, shared HTTP layer, timeouts/network retries, and image object-URL cache |
 | `web/src/spelling.ts` | Conservative one-edit English word detection for an unscored client-side review warning |
 | `web/src/image-cache.ts`, `web/src/image-loader.ts` | Owner-scoped promise/URL cache, bounded concurrency/LRU, cancellation and stale-render guards |
@@ -205,6 +207,7 @@ The normal flow does not download the entire word list with `GET /state` after e
 - Correct/incorrect feedback is not invented before server persistence. There is no offline answer queue.
 - Normal word/phrase answers and sentence answers without AI use an 8-second attempt timeout and **one** automatic retry for network failures only. Body, `requestId`, and answer remain unchanged.
 - `TypeError`, `NetworkError`, `TimeoutError`, and `AbortError` are recognized in that path. HTTP validation, auth, rate-limit, and server errors are not automatically retried.
+- Grammar round creation uses a 60-second attempt budget and one automatic network-only retry with the same request ID. Its modal overlay explains AI latency; duplicate concurrent starts are serialized in the Go process before checking saved receipts. HTTP/provider/quota errors and grammar answer assessment are not automatically retried.
 - AI sentence assessment is not automatically retried. The general API timeout is 60 seconds; login uses 30 seconds. Extra/hard answers do not use the short-timeout path.
 - A lost response may still correspond to a committed answer. Keep the same requestId for a manual retry; changing the answer text or item creates a new ID.
 - Draft answers exist only in the open tab; they are not autosaved across reloads or closing the page.
@@ -274,7 +277,9 @@ The frontend build runs strict TypeScript checks and Vite. `noUncheckedIndexedAc
 | `server/hard_practice_test.go`, `server/http_flow_test.go` | Hard-practice conditions, real HTTP login, strict JSON |
 | `web/tests/answer-state.test.mjs` | Compact updates, image/date preservation, repeated merges |
 | `web/tests/spelling.test.mjs` | Single-edit examples, adjacent swaps, short-word and multiword exclusions |
-| `web/tests/network-retry.test.mjs` | Lost response/body, stable requestId, attempt limit, no AI retry |
+| `web/tests/grammar.test.mjs` | Round loading and EN/TR guidance, bounded start retries, stable IDs, reset handling, and no automatic AI grading retry |
+| `server/grammar_start_gate_test.go` | Duplicate serialization, owner/application isolation, cancellation and gate cleanup |
+| `web/tests/network-retry.test.mjs` | Lost response/body, stable requestId, attempt limit, no automatic sentence assessment retry |
 | `web/tests/sentences.test.mjs` | Optional tab, text visibility, audio, translation preparation, separate statistics |
 | `web/tests/phrase-views.test.mjs`, `web/tests/pagination.test.mjs` | Phrase controls and pages of 20 |
 | `web/tests/i18n.test.mjs`, `web/tests/views.test.mjs`, `web/tests/ui.test.mjs` | Languages, critical controls, escaping, sentence highlighting |
@@ -351,3 +356,11 @@ A complete delivery includes relevant tests and build/CI, isolated browser check
 
 
 Performance implementation and measurements are recorded in [Performance audit](PERFORMANCE_AUDIT.md#local-implementation--first-optimization-pass). This pass preserves API response shapes and learning rules. Initial state is still a full-account download; server pagination, static cache-policy changes and long-lived review-state caching are separate work.
+
+Grammar rounds support Beginner/Normal difficulty in session JSON without a new migration. Both require `asked > 0` owner vocabulary; Beginner provides at most 80 studied candidates to the existing generation call. New grammar feedback is requested in Turkish even when UI language is English. See [Grammar practice](GRAMMAR_PRACTICE.md) for validation, retry behavior and legacy-session handling.
+
+## Account approval and profile navigation
+
+See [Accounts, profile and approval security](ACCOUNTS.md) for migration 006, the preexisting initial-admin assignment, the private starter catalog, minimal registration fields, approval/rejection APIs, native PocketBase restrictions and security tests. `server/accounts.go` owns route guards and account lifecycle; `web/src/accounts.ts` owns profile navigation, avatar selection, registration and pending-request views. All four utility pages moved under Profile; main navigation contains the four practice domains.
+
+Migration 007 switches public registration to username/password, preserving initial-admin email sign-in. Normal-user email fields are cleared, including legacy records; ensure existing regular users know their generated usernames before rollout. The app admin screen does not grant roles: additional admin assignment is a trusted PocketBase-superuser operation on an approved user's persisted role. See [Accounts](ACCOUNTS.md).

@@ -99,6 +99,8 @@ export type AnswerResult = {
   >;
 };
 export type Tab =
+  | "profile"
+  | "admin"
   | "practice"
   | "phrases"
   | "sentences"
@@ -138,7 +140,9 @@ export type GrammarFeedback = {
   rule: string;
   explanation: string;
 };
+export type GrammarDifficulty = "beginner" | "normal";
 export type GrammarSession = {
+  difficulty: GrammarDifficulty;
   id: string;
   total: number;
   position: number;
@@ -154,4 +158,23 @@ export type GrammarState = {
   eligibleWords: number;
   maxCount: number;
   session: GrammarSession | null;
+};
+
+export type Account = {
+  id: string;
+  username: string;
+  email?: string;
+  role: "admin" | "user";
+  avatarId: string;
+};
+export type AccountOptions = {
+  avatars: string[];
+  starterCount: number;
+  minimumPasswordLength: number;
+};
+export type PendingAccounts = {
+  items: (Account & { created: string; starterWords: boolean })[];
+  total: number;
+  page: number;
+  pageSize: number;
 };

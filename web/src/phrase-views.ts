@@ -1,3 +1,4 @@
+import { practiceIntro } from "./practice-intro.ts";
 import type { AnswerResult, AppState, Question, StatisticsKind } from "./types";
 import { html, translate, registerTranslations, locale } from "./i18n.ts";
 import { escape, percent } from "./ui.ts";
@@ -42,7 +43,7 @@ export type PhraseViewState = {
 };
 
 export function phrasePractice(view: PhraseViewState): string {
-  const intro = html`<header class="page-intro"><div><p class="eyebrow">KALIP ALIŞTIRMASI</p><h1 class="page-heading">Günlük kalıp çalışman</h1><p class="page-subtitle">Kelimelerden bağımsız günlük planın, iki yönün ve istatistiklerin.</p></div></header>`;
+  const intro = practiceIntro("KALIP ALIŞTIRMASI", "Günlük kalıp çalışman", "Kelimelerden bağımsız günlük planın, iki yönün ve istatistiklerin.");
   if (!view.data || (!view.question && !view.ready))
     return (
       intro +

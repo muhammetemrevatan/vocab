@@ -6,7 +6,7 @@ This document summarizes the contracts implemented in `server/routes.go`, `serve
 
 ## 1. Shared conventions and authentication
 
-- All application paths below are prefixed with **`/api/wordbox`** and require a PocketBase `users` account.
+- Practice/profile/admin paths below are prefixed with **`/api/wordbox`** and require an approved PocketBase `users` account. Public `/api/accounts/*` registration routes are listed separately in section 10.
 - The client sends `Authorization: <USER_TOKEN>`. The current application client uses the token directly.
 - Send JSON with `Content-Type: application/json`. Let the browser generate multipart boundaries.
 - `decodeBody()` rejects unknown fields and a second JSON value in the body. Do not copy one endpoint's complete payload into another endpoint.
@@ -19,11 +19,11 @@ Separate built-in PocketBase endpoints:
 
 | Method / path | Purpose |
 | --- | --- |
-| `POST /api/collections/users/auth-with-password` | Sign in with `{ "identity": "user@example.test", "password": "<PASSWORD>" }`; returns `token` and `record` |
+| `POST /api/collections/users/auth-with-password` | Sign in with `{ "identity": "learner_7", "password": "<PASSWORD>" }`; returns `token` and `record` |
 | `GET /api/health` | General health; does not establish fast answer transactions |
 | `/_/` | Separate superuser administration; not an application user account |
 
-Public registration is disabled. Direct collection writes for the practice domains are blocked; do not bypass custom routes with PocketBase REST CRUD.
+Public registration accepts pending account requests through the dedicated `/api/accounts/register` route. Direct PocketBase users collection registration is disabled. Direct collection writes for the practice domains are blocked; do not bypass custom routes with PocketBase REST CRUD.
 
 ## 2. Endpoint inventory
 
@@ -32,7 +32,7 @@ Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word ret
 | Method | Path | Request / operation | Successful response |
 | --- | --- | --- | --- |
 | GET | `/grammar/state` | Options and latest round | `{tenses, eligibleWords, maxCount: 20, session}` |
-| POST | `/grammar/start` | `{requestId, tenses: string[], count}` | `GrammarSession` |
+| POST | `/grammar/start` | `{requestId, tenses: string[], count, difficulty?}` | `GrammarSession` |
 | POST | `/grammar/answer` | `{requestId, sessionId, questionId, given, language}` | `GrammarSession` with assessed result |
 | POST | `/grammar/next` | `{sessionId, questionId}` | `GrammarSession` |
 | GET | `/state` | Full word-domain state | `State` |
@@ -223,7 +223,7 @@ Application errors generally use `{"error":"..."}`; PocketBase middleware uses i
 | 502 / 503 | Provider/output/configuration failure; Cloudflare 502 can also be HTML |
 | 500 | Unexpected database/application failure; inspect server diagnostics |
 
-The general client timeout is 60 seconds; login uses 30 seconds. Normal word/phrase answers and sentence answers with `evaluate: false` use an **8-second attempt timeout and one automatic retry for network failures only**, preserving body/requestId. HTTP 4xx/5xx are not automatically retried. AI assessment, extra/hard, and other mutations do not share this retry policy.
+The general client timeout is 60 seconds; login uses 30 seconds. Normal word/phrase answers and sentence answers with `evaluate: false` use an **8-second attempt timeout and one automatic retry for network failures only**, preserving body/requestId. HTTP 4xx/5xx are not automatically retried. AI assessment, extra/hard, and other mutations do not share this short-timeout retry policy. Grammar round creation has its own bounded network retry described below.
 
 A missing response does not prove a failed commit. Sending the same answer with a new requestId before resolving its status can count twice. Completed receipt IDs return their stored result; do not assign a new meaning to an ID after changing content or day.
 
@@ -231,10 +231,30 @@ Sentence-answer `replyJSON` responses include `Server-Timing: app;dur=...`. This
 
 ## 9. Grammar rounds
 
-Grammar routes require normal user authentication but no daily completion. Start accepts 1–12 distinct supported tense IDs and count 1–20. Default UI count is five. Tense IDs and English names/formulas/localized reminders come from state. Only studied vocabulary is eligible. Start uses a 16–80-byte requestId; replay returns the existing round without another generation call.
+Grammar routes require normal user authentication but no daily completion. Start accepts 1–12 distinct supported tense IDs and count 1–20. Default UI count is five. Tense IDs and English names/formulas/localized reminders come from state. Only the owner's vocabulary with `asked > 0` is eligible (one answer of either outcome is enough). Start accepts optional `difficulty: "beginner" | "normal"`, defaulting to `normal` for old clients; other values return 400. Beginner asks AI for simpler targets from at most 80 studied candidates and shorter sentences; selected tense rules still apply. Start uses a 16–80-byte requestId; replay returns the existing round without another generation call.
 
-GrammarSession contains `{id, total, position, answered, correct, incorrect, completed, question, result?}`. An ungraded question is `{id, tr}` only. English, source word and target tense are not sent with the prompt. An assessed result contains `{correct, given, expected, tense, formula, rule, explanation}`. State resumes the latest round, including already assessed feedback, with no writes to other learning domains.
+GrammarSession contains `{id, difficulty, total, position, answered, correct, incorrect, completed, question, result?}`. Difficulty is persisted in session JSON; old sessions without it return `normal`. An ungraded question is `{id, tr}` only. English, source word and target tense are not sent with the prompt. An assessed result contains `{correct, given, expected, tense, formula, rule, explanation}`. State resumes the latest round, including already assessed feedback, with no writes to other learning domains.
 
-Every answer calls AI unless a saved receipt already exists. `given` must be nonempty and at most 2000 bytes. `language: "tr"` requests Turkish feedback/rule reminders; otherwise English is used. A provider failure returns 503 without an answer/receipt. Active-question conflicts return 409 and foreign sessions 404. Next requires a saved result; replaying the immediately previous question ID does not skip another question. Final next returns completed totals with `question: null`.
+Every answer calls AI unless a saved receipt already exists. `given` must be nonempty and at most 2000 bytes. Feedback/rule reminders are currently always requested in Turkish, independent of interface language. The optional `language` field remains accepted for legacy clients but does not override this policy. Existing saved results keep their original explanations. A provider failure returns 503 without an answer/receipt. Active-question conflicts return 409 and foreign sessions 404. Next requires a saved result; replaying the immediately previous question ID does not skip another question. Final next returns completed totals with `question: null`.
 
-Grammar requests use the general 60-second timeout and no automatic AI retry. Preserve start/answer request IDs across manual retry after uncertain network failure. A new round needs a new start ID even with identical settings. Existing provider fallback, free-model restrictions and rate limits apply. Full lifecycle: [Grammar practice](GRAMMAR_PRACTICE.md).
+Grammar requests use a 60-second timeout per attempt. `/grammar/start` retries once on a network failure or timeout with the same body/requestId (at most two attempts, up to 120 seconds total), and shows a modal progress overlay. HTTP/provider/quota errors are not automatically retried. Answer assessment has no automatic retry. Preserve start/answer request IDs across manual retry after uncertain network failure. Concurrent duplicate starts are serialized per application/owner/request ID within one server process, then replay the saved round receipt. A new round needs a new start ID even with identical settings. Existing provider fallback, free-model restrictions and rate limits apply. Full lifecycle: [Grammar practice](GRAMMAR_PRACTICE.md).
+
+
+## 10. Registration, profile and administrative approval
+
+Public routes:
+
+- `GET /api/accounts/options` → `{avatars: string[], starterCount: number, minimumPasswordLength: 12}`.
+- `POST /api/accounts/register` accepts exactly `{username, password, avatarId, starterWords?}` with a 4 KiB body limit. A new account is pending. Valid existing-username requests return the same generic 202 response without changing that account. Invalid fields return 400; unavailable starter templates or persistence failures return 503. No token is returned.
+
+Standard PocketBase password login remains `/api/collections/users/auth-with-password`. Correct pending credentials receive 403 with `code: "approval_required"`; incorrect credentials remain generic. New app routes require approved status as well as authentication:
+
+- `GET /api/wordbox/account` → `{id, username, email?, role, avatarId}` for the signed-in user only.
+- `PATCH /api/wordbox/account/avatar` accepts exactly `{avatarId}` from the ten provided IDs. Generic user-record updates and photo uploads are locked.
+- Admin-only `GET /api/wordbox/admin/requests?page=1` → `{items, total, page, pageSize: 20}`. Each pending item contains `{id,username,role,avatarId,created,starterWords}`.
+- Admin-only `POST /api/wordbox/admin/requests/{id}/approve` activates a pending regular account and transactionally seeds requested starter words.
+- Admin-only `POST /api/wordbox/admin/requests/{id}/reject` deletes a pending regular account and related live application records. Both decisions return `{ok:true}`; a missing/already-decided/approved/admin target returns 404. A failed transaction returns 503 with no partial change.
+
+Anonymous app API access is denied; approved non-admin access to admin endpoints returns 403. Unknown avatar IDs, arbitrary URLs and extra fields such as `role` are rejected. Full bootstrap, migration and security details: [Accounts](ACCOUNTS.md).
+
+Public usernames are lowercase-normalized and unique case-insensitively: 3–32 ASCII letters/digits/underscores, starting with a letter. Email fields in registration payloads are rejected. Normal sign-in uses username; only administrator records may authenticate with email. The account DTO includes `email` only for an admin with a stored email. Migration 007 preserves the initial owner's email while removing regular-user emails and assigning legacy usernames. The PocketBase login example in section 1 uses a username as `identity`; administrators may instead provide their stored email.

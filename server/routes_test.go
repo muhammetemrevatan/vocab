@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -33,6 +34,7 @@ func newRouteFixture(t *testing.T) routeFixture {
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)
 	}
+	registerAccountHooks(app)
 	router, err := apis.NewRouter(app)
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +51,10 @@ func newRouteFixture(t *testing.T) routeFixture {
 	create := func(email string) (*core.Record, string) {
 		user := core.NewRecord(users)
 		user.SetEmail(email)
+		user.Set("username", strings.Split(email, "@")[0])
+		user.Set("status", "approved")
+		user.Set("role", "user")
+		user.Set("avatar_id", "fox")
 		user.SetPassword("isolated-test-password-2026")
 		if err := app.Save(user); err != nil {
 			t.Fatal(err)
@@ -138,12 +144,12 @@ func answerPayload(wordID, requestID, given string) map[string]any {
 	return map[string]any{"wordId": wordID, "requestId": requestID, "direction": "en2tr", "given": given, "hint": false, "context": false, "contextIndex": 0}
 }
 
-func TestRoutesRequireLoginAndAdministratorInvitation(t *testing.T) {
+func TestRoutesRequireLoginAndApprovedAccount(t *testing.T) {
 	f := newRouteFixture(t)
 	requireStatus(t, f.request(t, "GET", "/api/wordbox/state", "", nil), http.StatusUnauthorized)
 	registration := map[string]any{"email": "public@example.test", "password": "public-password-2026", "passwordConfirm": "public-password-2026"}
 	requireStatus(t, f.request(t, "POST", "/api/collections/users/records", "", registration), http.StatusForbidden)
-	login := f.request(t, "POST", "/api/collections/users/auth-with-password", "", map[string]string{"identity": f.owner.Email(), "password": "isolated-test-password-2026"})
+	login := f.request(t, "POST", "/api/collections/users/auth-with-password", "", map[string]string{"identity": f.owner.GetString("username"), "password": "isolated-test-password-2026"})
 	requireStatus(t, login, http.StatusOK)
 	auth := decodeRoute[struct {
 		Token  string `json:"token"`

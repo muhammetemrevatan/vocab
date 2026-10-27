@@ -1,10 +1,23 @@
+import { practiceIntro } from "./practice-intro.ts";
 import * as api from "./api.ts";
-import type { GrammarState } from "./types.ts";
-import { html, translate, getLanguage, registerTranslations } from "./i18n.ts";
+import type { GrammarState, GrammarDifficulty } from "./types.ts";
+import { html, translate, registerTranslations } from "./i18n.ts";
 import { escape, percent } from "./ui.ts";
 
 registerTranslations({
   "Gramer alıştırması": "Grammar practice",
+  "Zorluk seviyesi": "Difficulty",
+  Başlangıç: "Beginner",
+  Normal: "Normal",
+  "Geçerli bir zorluk seviyesi seç.": "Choose a valid difficulty level.",
+  "Başlangıç: AI, daha önce cevapladığın kelimeler arasından daha kolay olanları seçer ve kısa cümleler kurar. Normal: mevcut kelime ve cümle çeşitliliği korunur. Seçtiğin zamanın kuralları değişmez.":
+    "Beginner: AI chooses easier words you have already answered and builds short sentences. Normal: the existing variety of words and sentences is preserved. The selected tense still applies.",
+  "AI turunu hazırlıyor": "AI is preparing your round",
+  "Cümleler AI ile hazırlanıyor; bu işlem 10–30 saniye veya daha uzun sürebilir.":
+    "AI is creating your sentences; this can take 10–30 seconds or longer.",
+  "Tur oluşturuluyor": "Creating round",
+  "Bağlantı kesildi. Aynı tur için bir kez daha deneniyor…":
+    "The connection was interrupted. Retrying the same round once…",
   "İngilizce cümle": "English sentence",
   "İngilizce çevirini yaz…": "Write your English translation…",
   "Sonraki cümle": "Next sentence",
@@ -63,8 +76,11 @@ export class GrammarPractice {
   data: GrammarState | null = null;
   selected = ["present_simple", "present_continuous"];
   count = 5;
+  difficulty: GrammarDifficulty = "normal";
   given = "";
   busy = false;
+  starting = false;
+  startNotice = "";
   setup = true;
   error = "";
   private generation = 0;
@@ -81,17 +97,25 @@ export class GrammarPractice {
     this.data = null;
     this.selected = ["present_simple", "present_continuous"];
     this.count = 5;
+    this.difficulty = "normal";
     this.given = "";
     this.busy = false;
+    this.starting = false;
+    this.startNotice = "";
     this.setup = true;
     this.error = "";
     this.startRequest = null;
     this.answerRequest = null;
   }
-  private async run(task: (generation: number) => Promise<void>) {
+  private async run(
+    task: (generation: number) => Promise<void>,
+    starting = false,
+  ) {
     if (this.busy) return;
     const generation = this.generation;
     this.busy = true;
+    this.starting = starting;
+    this.startNotice = "";
     this.error = "";
     this.render();
     try {
@@ -106,6 +130,8 @@ export class GrammarPractice {
     } finally {
       if (generation === this.generation) {
         this.busy = false;
+        this.starting = false;
+        this.startNotice = "";
         this.render();
       }
     }
@@ -120,6 +146,7 @@ export class GrammarPractice {
         previous?.id === data.session?.id &&
         previous?.question?.id === data.session?.question?.id;
       this.data = data;
+      if (data.session) this.difficulty = data.session.difficulty ?? "normal";
       this.setup = !data.session;
       if (!sameQuestion || data.session?.result)
         this.given = data.session?.result?.given ?? "";
@@ -139,23 +166,34 @@ export class GrammarPractice {
       this.render();
       return;
     }
-    const key = JSON.stringify([this.selected.slice().sort(), this.count]);
+    const key = JSON.stringify([
+      this.selected.slice().sort(),
+      this.count,
+      this.difficulty,
+    ]);
     if (this.startRequest?.key !== key)
       this.startRequest = { key, id: crypto.randomUUID() };
     const input = {
       requestId: this.startRequest.id,
       tenses: this.selected.slice(),
       count: this.count,
+      difficulty: this.difficulty,
     };
     await this.run(async (generation) => {
-      const session = await api.grammarStart(input);
+      const session = await api.grammarStart(input, () => {
+        if (generation !== this.generation) return;
+        this.startNotice = translate(
+          "Bağlantı kesildi. Aynı tur için bir kez daha deneniyor…",
+        );
+        this.render();
+      });
       if (generation !== this.generation || !this.data) return;
       this.data.session = session;
       this.given = session.result?.given ?? "";
       this.setup = false;
       this.startRequest = null;
       this.answerRequest = null;
-    });
+    }, true);
   }
   async submit() {
     const session = this.data?.session;
@@ -173,7 +211,7 @@ export class GrammarPractice {
       questionId: session.question.id,
       requestId: this.answerRequest.id,
       given: this.given.trim(),
-      language: getLanguage(),
+      language: "tr",
     };
     await this.run(async (generation) => {
       const result = await api.grammarAnswer(input);
@@ -216,6 +254,13 @@ export class GrammarPractice {
     }
   }
   bind(root: HTMLElement) {
+    const loading = root.querySelector<HTMLDialogElement>(
+      "#grammar-start-loading",
+    );
+    if (loading) {
+      loading.addEventListener("cancel", (event) => event.preventDefault());
+      if (!loading.open) loading.showModal();
+    }
     root
       .querySelector<HTMLFormElement>("#grammarSetup")
       ?.addEventListener("submit", (event) => {
@@ -233,6 +278,12 @@ export class GrammarPractice {
           ].map((item) => item.value);
         }),
       );
+    root
+      .querySelector<HTMLSelectElement>("#grammarDifficulty")
+      ?.addEventListener("change", (event) => {
+        const value = (event.target as HTMLSelectElement).value;
+        if (value === "beginner" || value === "normal") this.difficulty = value;
+      });
     root
       .querySelector<HTMLInputElement>("#grammarCount")
       ?.addEventListener("input", (event) => {
@@ -259,6 +310,9 @@ export class GrammarPractice {
       answer?.focus();
   }
 }
+function grammarLoading(notice: string) {
+  return html`<dialog id="grammar-start-loading" class="ai-loading-dialog" aria-modal="true" aria-labelledby="grammar-loading-title" aria-describedby="grammar-loading-description" aria-busy="true"><span class="ai-loading-mark" aria-hidden="true">✦</span><h2 id="grammar-loading-title">AI turunu hazırlıyor</h2><p id="grammar-loading-description">Cümleler AI ile hazırlanıyor; bu işlem 10–30 saniye veya daha uzun sürebilir.</p><div class="ai-loading-track" role="progressbar" aria-label="${translate("Tur oluşturuluyor")}"><span></span></div><p class="ai-loading-status" role="status" aria-live="polite">${escape(notice || translate("Cümleler hazırlanıyor…"))}</p></dialog>`;
+}
 const button = (action: string, label: string, busy = false) =>
   html`<button type="button" class="neutral-button" data-action="${action}" ${busy ? "disabled" : ""}>${translate(label)}</button>`;
 export function grammarPractice(view: GrammarPractice) {
@@ -266,12 +320,17 @@ export function grammarPractice(view: GrammarPractice) {
   const notice = view.error
     ? html`<div class="notice" role="alert">${escape(view.error)} ${button("grammar-retry", "Alıştırmayı yeniden yükle", view.busy)}</div>`
     : "";
-  const header = html`<header class="page-intro"><h1 class="page-heading">Kendi gramer turun</h1><p class="page-subtitle">Çalıştığın kelimelerle Türkçeden İngilizceye cümle kur. Günlük sınır yok.</p></header>`;
+  const header =
+    practiceIntro(
+      "GRAMER ALIŞTIRMASI",
+      "Kendi gramer turun",
+      "Çalıştığın kelimelerle Türkçeden İngilizceye cümle kur. Günlük sınır yok.",
+    ) + (view.starting ? grammarLoading(view.startNotice) : "");
   if (!data)
     return html`${header}${notice}<section class="content-card" aria-busy="${view.busy}"><p>Gramer bilgileri yükleniyor…</p>${!view.busy ? button("grammar-retry", "Yeniden dene") : ""}</section>`;
   const session = data.session;
   if (view.setup || !session)
-    return html`${header}${notice}<form id="grammarSetup" class="content-card grammar-setup" aria-busy="${view.busy}"><fieldset ${view.busy ? "disabled" : ""}><legend>Çalışmak istediğin zamanları seç</legend><p>Zaman adları İngilizce gösterilir. Soruda hangi zaman olduğu açıklanmaz.</p><div class="answer-actions">${button("grammar-all", "Tümünü seç", view.busy)}${button("grammar-clear", "Seçimi temizle", view.busy)}</div><div class="grammar-tense-grid">${data.tenses.map((tense) => html`<label class="grammar-tense-option"><input type="checkbox" name="grammarTense" value="${escape(tense.id)}" ${view.selected.includes(tense.id) ? "checked" : ""}><span>${escape(tense.name)}</span></label>`).join("")}</div><label class="field" for="grammarCount">Tur başına cümle sayısı<input id="grammarCount" type="number" min="1" max="${data.maxCount}" step="1" required value="${view.count}"></label><p>Bir turda 1–20 cümle seçebilirsin. İstediğin kadar yeni tur başlatabilirsin.</p><p class="field-hint">Soru sayısı seçtiğin zamanlardan azsa rastgele bir alt küme sorulur; yeterli soru varsa her seçili zaman kullanılır.</p>${!data.eligibleWords ? html`<p role="status">Önce en az bir kelime çalış. Gramer cümleleri çalıştığın kelimelerden hazırlanır.</p>` : ""}<div class="answer-actions"><button class="primary-button" ${view.busy || !data.eligibleWords ? "disabled" : ""}>${translate(view.busy ? "Cümleler hazırlanıyor…" : "AI ile tur oluştur")}</button>${session ? button("grammar-resume", "Son turuna dön", view.busy) : ""}</div></fieldset></form>`;
+    return html`${header}${notice}<form id="grammarSetup" class="content-card grammar-setup" aria-busy="${view.busy}"><fieldset ${view.busy ? "disabled" : ""}><legend>Çalışmak istediğin zamanları seç</legend><p>Zaman adları İngilizce gösterilir. Soruda hangi zaman olduğu açıklanmaz.</p><div class="answer-actions">${button("grammar-all", "Tümünü seç", view.busy)}${button("grammar-clear", "Seçimi temizle", view.busy)}</div><div class="grammar-tense-grid">${data.tenses.map((tense) => html`<label class="grammar-tense-option"><input type="checkbox" name="grammarTense" value="${escape(tense.id)}" ${view.selected.includes(tense.id) ? "checked" : ""}><span>${escape(tense.name)}</span></label>`).join("")}</div><div class="grammar-round-options"><label class="field" for="grammarDifficulty">Zorluk seviyesi<select id="grammarDifficulty"><option value="beginner" ${view.difficulty === "beginner" ? "selected" : ""}>Başlangıç</option><option value="normal" ${view.difficulty === "normal" ? "selected" : ""}>Normal</option></select></label><label class="field" for="grammarCount">Tur başına cümle sayısı<input id="grammarCount" type="number" min="1" max="${data.maxCount}" step="1" required value="${view.count}"></label></div><p class="field-hint">Başlangıç: AI, daha önce cevapladığın kelimeler arasından daha kolay olanları seçer ve kısa cümleler kurar. Normal: mevcut kelime ve cümle çeşitliliği korunur. Seçtiğin zamanın kuralları değişmez.</p><p>Bir turda 1–20 cümle seçebilirsin. İstediğin kadar yeni tur başlatabilirsin.</p><p class="field-hint">Soru sayısı seçtiğin zamanlardan azsa rastgele bir alt küme sorulur; yeterli soru varsa her seçili zaman kullanılır.</p>${!data.eligibleWords ? html`<p role="status">Önce en az bir kelime çalış. Gramer cümleleri çalıştığın kelimelerden hazırlanır.</p>` : ""}<div class="answer-actions"><button class="primary-button" ${view.busy || !data.eligibleWords ? "disabled" : ""}>${translate(view.busy ? "Cümleler hazırlanıyor…" : "AI ile tur oluştur")}</button>${session ? button("grammar-resume", "Son turuna dön", view.busy) : ""}</div></fieldset></form>`;
   const summary = html`<div class="grammar-metrics"><span>Tamamlanan<strong>${session.answered} / ${session.total}</strong></span><span>Doğru<strong>${session.correct}</strong></span><span>Yanlış<strong>${session.incorrect}</strong></span><span>Başarı<strong>${percent(session.correct, session.answered)}</strong></span></div>`;
   if (session.completed)
     return html`${header}${notice}<section class="completion-card"><h2 class="page-heading">Gramer turu tamamlandı.</h2>${summary}<p>Kelime, kalıp ve cümle puanların ile tekrar planların değişmedi.</p>${button("grammar-setup", "Yeni tur ayarla")}</section>`;

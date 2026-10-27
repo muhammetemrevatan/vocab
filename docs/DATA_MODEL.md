@@ -16,7 +16,7 @@ Custom base collections include `owner`, `created`, and `updated`. PocketBase sy
 
 | Collection | Important fields | Uniqueness / relation |
 | --- | --- | --- |
-| `users` | PocketBase auth fields, email/password infrastructure | Administrator-created accounts |
+| `users` | PocketBase auth fields, email/password infrastructure | Pending registration requests and administrator-approved accounts |
 | `words` | `en_key`, `en`, `tr`, `legacy_id`, `state`, protected `image` | `(owner,en_key)`; nonempty `(owner,legacy_id)` |
 | `daily_stats` | `day`, `stats` | `(owner,day)` |
 | `progress` | `state` | `owner` |
@@ -38,10 +38,10 @@ Custom base collections include `owner`, `created`, and `updated`. PocketBase sy
 
 ## 3. Access rules
 
-- `users` list/view/update is restricted to the current user; normal clients cannot create/delete users. Superusers have separate privileges.
-- `ownerCollection()` sets list/view to `owner = @request.auth.id`; direct create/update/delete is disabled.
+- `users` list/view is restricted to the approved current user; native create/update/delete is locked. Dedicated registration and avatar routes restrict writable fields. Superusers have separate privileges.
+- `ownerCollection()` initially sets list/view to `owner = @request.auth.id`; migration 006 adds approved-status checks and cascading owner deletion. Direct create/update/delete remains disabled.
 - `sentences`, `grammar_sessions` and `grammar_answer_receipts` also disable direct list/view. Access is through custom application routes.
-- Custom routes require an authenticated `users` account. `currentUser()` comes from the token; request JSON cannot select `owner`.
+- Custom practice/account routes require an authenticated, approved `users` account. `currentUser()` comes from the token; request JSON cannot select `owner`.
 - Write paths use `ownedWord()` or equivalent ownership checks and transactions.
 - Images are protected; use the application's ownership-checked image endpoint.
 
@@ -182,3 +182,15 @@ Creating a round revalidates source ownership/studied status/text after AI, then
 
 
 The ordering-index migration adds no collections or fields, changes no unique constraints and rewrites no learning records. Next-question scheduling loads word/progress state without historical DailyStats. Full state and statistics still return daily history. Sentence state synchronization and filtering share one transaction-local source map; no source snapshot is cached across requests or substituted for answer-time revision checks.
+
+Grammar round JSON also stores `difficulty` (`beginner` or `normal`). Missing values in existing sessions are read as `normal`; no collection/schema migration is needed for this JSON addition. Both modes use only owner words with `asked > 0`, and selected source words are checked again before commit. Feedback on new grammar answers is requested in Turkish; old saved explanations are not translated or regenerated.
+
+## Account approval additions (migration 006)
+
+`users` adds required enum fields `role` (`user|admin`), `status` (`pending|approved`), `avatar_id` (ten allowed cartoon IDs), `starter_requested` and creation/update timestamps. `(status,created,id)` indexes pending-request listing. Native creates/updates/deletes are locked, authentication requires approved status, and self-read rules require approved status. Existing users are upgraded without altering passwords or progress. Only the preexisting initial owner email is promoted during the one-time migration.
+
+`starter_words` is a server-private snapshot with only `en` and `tr`, unique by English term, copied from the initial owner during upgrade. It contains no scores, owner history or images. Approval copies fresh records with the new user as owner. Owner relations cascade on user deletion. Rejected users are deleted rather than retained with a rejected status. See [Accounts](ACCOUNTS.md) for lifecycle and rollout limits.
+
+## Username identities (migration 007)
+
+`users.username` is a required 3–32 character lowercase ASCII identifier, unique under `NOCASE` collation. Password identities include username and email; the password hook restricts email identity to admin records. The email field is optional and left empty by public registration. Legacy regular accounts receive `member_<id>` usernames and lose their stored emails without changing IDs, passwords, roles or learning records; the initial admin retains email and receives `vatanemre123`. Other preexisting admins retain their email. Role changes performed later by a trusted PocketBase superuser persist; neither migration is reapplied on ordinary deployment.

@@ -149,3 +149,43 @@ func TestCreatedOrderingIndexesAvoidTemporarySorting(t *testing.T) {
 		}
 	}
 }
+
+func TestGrammarReceiptsUseOwnerRequestIndexes(t *testing.T) {
+	f := newRouteFixture(t)
+	for _, table := range []string{"grammar_sessions", "grammar_answer_receipts"} {
+		var rows []struct {
+			Detail string `db:"detail"`
+		}
+		query := "EXPLAIN QUERY PLAN SELECT * FROM " + table + " WHERE owner = {:owner} AND request_id = {:request} LIMIT 1"
+		if err := f.app.DB().NewQuery(query).Bind(dbx.Params{"owner": f.owner.Id, "request": "index-probe-request-0001"}).All(&rows); err != nil {
+			t.Fatal(err)
+		}
+		used := false
+		for _, row := range rows {
+			used = used || strings.Contains(row.Detail, "idx_"+table+"_request")
+		}
+		if !used {
+			t.Fatalf("%s receipt query did not use its owner/request index: %+v", table, rows)
+		}
+	}
+}
+
+func TestPendingAccountsUseStatusOrderingIndex(t *testing.T) {
+	f := newRouteFixture(t)
+	var rows []struct {
+		Detail string `db:"detail"`
+	}
+	if err := f.app.DB().NewQuery("EXPLAIN QUERY PLAN SELECT * FROM users WHERE status = 'pending' ORDER BY created,id LIMIT 20").All(&rows); err != nil {
+		t.Fatal(err)
+	}
+	used := false
+	for _, row := range rows {
+		if strings.Contains(row.Detail, "TEMP B-TREE") {
+			t.Fatal("Pending accounts require a temporary sort:", row.Detail)
+		}
+		used = used || strings.Contains(row.Detail, "idx_users_status_created")
+	}
+	if !used {
+		t.Fatal("Pending account listing did not use its index")
+	}
+}

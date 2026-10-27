@@ -116,3 +116,5 @@ An empty account can perform a **one-time desktop JSON migration** from My Words
 ## Development conventions
 
 Use English identifiers and readable, focused code. Keep business logic on the server and update TypeScript contracts together with Go JSON fields. When behavior changes, update **How it works** in `web/src/views.ts`, the relevant tests, and these handover documents in the same change. Do not edit generated bundles as the implementation source. Preserve separate histories and receipt namespaces for words, phrases, and sentences.
+
+Username/password account requests require administrator approval; normal users do not provide email. The existing admin can retain email sign-in. The Profile menu contains utility pages, ten bundled cartoon avatars and the admin-only request panel. See [account lifecycle and security](docs/ACCOUNTS.md) before deploying migrations 006–007.

@@ -93,7 +93,8 @@ test("navigation preserves sign out and the persistent theme control", () => {
   assert.match(header, /data-action="logout"/);
   assert.match(header, /data-action="toggle-theme"/);
   assert.match(header, /3 günlük öğrenme/);
-  assert.match(views.tabs("practice"), /data-tab="guide"/);
+  assert.match(header, /data-tab="guide"/);
+  assert.doesNotMatch(views.tabs("practice"), /data-tab="guide"/);
 });
 
 test("practice retains answer, hint, context, direction, and extra-work controls", () => {
@@ -169,13 +170,16 @@ test("word list retains migration, search, review details, and row actions", () 
 });
 
 test("unfinished daily work disables adding and editing words", () => {
-  assert.match(views.tabs("practice", true), /data-tab="add"[^>]*disabled/);
+  assert.match(
+    views.header({ ...data, wordEditingLocked: true }),
+    /data-tab="add"[^>]*disabled/,
+  );
   assert.match(
     views.wordList([word], "", true),
     /aria-label="Düzenle" disabled/,
   );
   assert.doesNotMatch(
-    views.tabs("practice", false),
+    views.header({ ...data, wordEditingLocked: false }),
     /data-tab="add"[^>]*disabled/,
   );
   const guide = views.guide(data);

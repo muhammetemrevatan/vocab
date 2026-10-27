@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func grammarFixtureWord(t *testing.T, f routeFixture) wordView {
@@ -39,8 +42,11 @@ func mockGrammarAI(t *testing.T, respond func(string) (string, error)) *int {
 	previous := aiHTTPClient
 	t.Cleanup(func() { aiHTTPClient = previous })
 	calls := new(int)
+	var callsMu sync.Mutex
 	aiHTTPClient = &http.Client{Transport: aiTransport(func(r *http.Request) (*http.Response, error) {
+		callsMu.Lock()
 		*calls++
+		callsMu.Unlock()
 		var body struct {
 			Messages []struct {
 				Content string `json:"content"`
@@ -272,5 +278,183 @@ func TestGrammarRejectsInvalidGeneratedQuestionsAndStaleJudgments(t *testing.T) 
 	receipt, err := grammarReceipt(f.app, "grammar_answer_receipts", f.owner.Id, "grammar-stale-answer-0001")
 	if err != nil || receipt != nil {
 		t.Fatal("Stale AI result was saved")
+	}
+}
+
+func TestGrammarConcurrentStartReusesOneGenerationAndReceipt(t *testing.T) {
+	f := newRouteFixture(t)
+	grammarFixtureWord(t, f)
+	entered, unblock := make(chan struct{}), make(chan struct{})
+	var enteredOnce, unblockOnce sync.Once
+	release := func() { unblockOnce.Do(func() { close(unblock) }) }
+	defer release()
+	calls := mockGrammarAI(t, func(prompt string) (string, error) {
+		enteredOnce.Do(func() { close(entered) })
+		select {
+		case <-unblock:
+		case <-time.After(3 * time.Second):
+			return "", errors.New("test provider wait expired")
+		}
+		return grammarGenerated(t, prompt), nil
+	})
+	input := map[string]any{"requestId": "grammar-concurrent-start-0001", "count": 2, "tenses": []string{"present_simple"}}
+	responses := make(chan *httptest.ResponseRecorder, 2)
+	post := func() { responses <- f.request(t, "POST", "/api/wordbox/grammar/start", f.ownerToken, input) }
+	go post()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("First start did not reach the provider")
+	}
+	go post()
+	select {
+	case <-responses:
+		t.Fatal("Round returned before the provider completed")
+	case <-time.After(30 * time.Millisecond):
+	}
+	release()
+	var sessionID string
+	for range 2 {
+		select {
+		case response := <-responses:
+			requireStatus(t, response, 200)
+			view := decodeRoute[grammarSessionView](t, response)
+			if sessionID != "" && view.ID != sessionID {
+				t.Fatal("Duplicate start created a different round")
+			}
+			sessionID = view.ID
+		case <-time.After(3 * time.Second):
+			t.Fatal("Concurrent start did not finish")
+		}
+	}
+	if *calls != 1 {
+		t.Fatalf("Duplicate start called AI %d times", *calls)
+	}
+	rows, err := f.app.FindRecordsByFilter("grammar_sessions", "owner = {:owner}", "", 10, 0, map[string]any{"owner": f.owner.Id})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("Expected one round receipt; got %d: %v", len(rows), err)
+	}
+}
+
+func TestGrammarBeginnerUsesOnlyAnsweredOwnerVocabulary(t *testing.T) {
+	f := newRouteFixture(t)
+	home := grammarFixtureWord(t, f)
+	otherStudied := f.add(t, f.ownerToken, "meticulous", "titiz")
+	r, err := ownedWord(f.app, f.owner.Id, otherStudied.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	word, err := loadWord(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	word.Asked = 1
+	r.Set("state", word)
+	if err := f.app.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	unseen := f.add(t, f.ownerToken, "never-studied", "çalışılmadı")
+	foreign := f.add(t, f.otherToken, "foreign-word", "başkasının kelimesi")
+	calls := mockGrammarAI(t, func(prompt string) (string, error) {
+		if !strings.Contains(prompt, "Beginner difficulty") || !strings.Contains(prompt, "5–10 words") {
+			t.Fatal("Beginner generation policy missing")
+		}
+		if strings.Contains(prompt, unseen.ID) || strings.Contains(prompt, foreign.ID) {
+			t.Fatal("Unstudied or foreign word reached the AI prompt")
+		}
+		if !strings.Contains(prompt, home.ID) || !strings.Contains(prompt, otherStudied.ID) {
+			t.Fatal("Answered words missing from the candidate pool")
+		}
+		var generated struct {
+			Questions []map[string]any `json:"questions"`
+		}
+		if err := json.Unmarshal([]byte(grammarGenerated(t, prompt)), &generated); err != nil {
+			t.Fatal(err)
+		}
+		for _, question := range generated.Questions {
+			question["wordId"] = home.ID
+		}
+		encoded, err := json.Marshal(generated)
+		return string(encoded), err
+	})
+	body := map[string]any{"requestId": "grammar-beginner-start-0001", "count": 2, "tenses": []string{"present_simple"}, "difficulty": "beginner"}
+	response := f.request(t, "POST", "/api/wordbox/grammar/start", f.ownerToken, body)
+	requireStatus(t, response, 200)
+	view := decodeRoute[grammarSessionView](t, response)
+	if view.Difficulty != "beginner" {
+		t.Fatal("Difficulty not returned")
+	}
+	_, session, err := grammarRecord(f.app, f.owner.Id, view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.Difficulty != "beginner" {
+		t.Fatal("Difficulty not persisted")
+	}
+	for _, question := range session.Questions {
+		if question.WordID != home.ID || question.Word != "home" {
+			t.Fatal("Beginner source did not match the selected studied candidate")
+		}
+	}
+	requireStatus(t, f.request(t, "POST", "/api/wordbox/grammar/start", f.ownerToken, body), 200)
+	if *calls != 1 {
+		t.Fatal("Saved beginner round called AI again")
+	}
+	requireStatus(t, f.request(t, "POST", "/api/wordbox/grammar/start", f.ownerToken, map[string]any{"requestId": "grammar-invalid-level-0001", "count": 2, "tenses": []string{"present_simple"}, "difficulty": "expert"}), 400)
+}
+
+func TestGrammarRejectsGeneratedUnstudiedTargetsAtEveryDifficulty(t *testing.T) {
+	f := newRouteFixture(t)
+	grammarFixtureWord(t, f)
+	unseen := f.add(t, f.ownerToken, "unseen", "yeni")
+	mockGrammarAI(t, func(prompt string) (string, error) {
+		var generated struct {
+			Questions []map[string]any `json:"questions"`
+		}
+		if err := json.Unmarshal([]byte(grammarGenerated(t, prompt)), &generated); err != nil {
+			t.Fatal(err)
+		}
+		generated.Questions[0]["wordId"] = unseen.ID
+		encoded, err := json.Marshal(generated)
+		return string(encoded), err
+	})
+	for _, difficulty := range []string{"normal", "beginner"} {
+		requireStatus(t, f.request(t, "POST", "/api/wordbox/grammar/start", f.ownerToken, map[string]any{"requestId": "grammar-unseen-" + difficulty + "-0001", "count": 1, "tenses": []string{"present_simple"}, "difficulty": difficulty}), 503)
+	}
+	rows, err := f.app.FindRecordsByFilter("grammar_sessions", "owner = {:owner}", "", 10, 0, map[string]any{"owner": f.owner.Id})
+	if err != nil || len(rows) != 0 {
+		t.Fatal("Invalid generated target was saved")
+	}
+}
+
+func TestGrammarFeedbackIsTurkishWithEnglishInterface(t *testing.T) {
+	f := newRouteFixture(t)
+	grammarFixtureWord(t, f)
+	tense, _ := grammarTenseByID("present_simple")
+	mockGrammarAI(t, func(prompt string) (string, error) {
+		if strings.Contains(prompt, "Plans: ") {
+			return grammarGenerated(t, prompt), nil
+		}
+		if !strings.Contains(prompt, "Always in Turkish, regardless of the interface language") {
+			t.Fatal("Feedback language was not fixed to Turkish")
+		}
+		var data map[string]string
+		if err := json.Unmarshal([]byte(strings.SplitN(prompt, "Data: ", 2)[1]), &data); err != nil {
+			t.Fatal(err)
+		}
+		if data["rule"] != tense.RuleTr {
+			t.Fatal("Teacher prompt did not use the Turkish rule")
+		}
+		return `{"correct":false,"explanation":"He öznesiyle fiil -s eki almalıdır."}`, nil
+	})
+	view := startGrammar(t, f, 1, []string{"present_simple"}, "grammar-turkish-start-0001")
+	if view.Difficulty != "normal" {
+		t.Fatal("Existing clients must default to normal")
+	}
+	response := f.request(t, "POST", "/api/wordbox/grammar/answer", f.ownerToken, map[string]any{"sessionId": view.ID, "questionId": view.Question.ID, "requestId": "grammar-turkish-answer-0001", "given": "He work at home.", "language": "en"})
+	requireStatus(t, response, 200)
+	result := decodeRoute[grammarSessionView](t, response).Result
+	if result == nil || result.Rule != tense.RuleTr || result.Explanation != "He öznesiyle fiil -s eki almalıdır." {
+		t.Fatalf("Incorrect feedback language: %+v", result)
 	}
 }

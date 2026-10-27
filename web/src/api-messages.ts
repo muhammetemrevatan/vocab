@@ -88,3 +88,8 @@ registerTranslations({
   "Bağlantı kurulamadı veya yanıt gecikti. Biraz sonra yeniden deneyebilirsin.":
     "Could not connect or the response took too long. Please try again shortly.",
 });
+
+registerTranslations({
+  "Bağlantı kesildi veya yanıt gecikti. Tur ayarların korundu; AI ile tur oluştur ile yeniden deneyebilirsin.":
+    "The connection was interrupted or the response was delayed. Your round settings are preserved; use Create round with AI to try again.",
+});

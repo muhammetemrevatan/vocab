@@ -1,5 +1,8 @@
 import { PrivateImageCache } from "./image-cache.ts";
 import type {
+  Account,
+  AccountOptions,
+  PendingAccounts,
   GrammarState,
   GrammarSession,
   SentenceState,
@@ -14,7 +17,16 @@ import type {
 import { translate } from "./i18n.ts";
 import "./api-messages.ts";
 const authKey = "vocab_auth";
-type AuthRecord = { token: string; record: { id: string; email: string } };
+type AuthRecord = {
+  token: string;
+  record: {
+    id: string;
+    email?: string;
+    username?: string;
+    role?: "admin" | "user";
+    avatar_id?: string;
+  };
+};
 export class AuthExpiredError extends Error {
   constructor() {
     super(translate("Oturumun sona erdi. Yeniden giriş yap."));
@@ -32,27 +44,32 @@ function authData(): AuthRecord | null {
 export const currentUser = () => authData()?.record ?? null;
 export class LoginError extends Error {
   status: number;
-  constructor(status: number) {
+  constructor(status: number, pending = false) {
     super(
       translate(
-        status === 429
-          ? "Çok fazla deneme yaptın. Biraz bekleyip yeniden dene."
-          : status >= 500
-            ? "Giriş hizmetine şu anda ulaşılamıyor. Biraz sonra tekrar dene."
-            : "Giriş yapılamadı. E-posta ve şifreni kontrol et.",
+        pending
+          ? "Hesabın yönetici onayı bekliyor. Onaylandıktan sonra giriş yapabilirsin."
+          : status === 429
+            ? "Çok fazla deneme yaptın. Biraz bekleyip yeniden dene."
+            : status >= 500
+              ? "Giriş hizmetine şu anda ulaşılamıyor. Biraz sonra tekrar dene."
+              : "Giriş yapılamadı. Kullanıcı adını veya admin e-postanı ve şifreni kontrol et.",
       ),
     );
     this.status = status;
   }
 }
-export async function login(email: string, password: string) {
+export async function login(identity: string, password: string) {
   const response = await fetch("/api/collections/users/auth-with-password", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ identity: email, password }),
+    body: JSON.stringify({ identity, password }),
     signal: AbortSignal.timeout(30000),
   });
-  if (!response.ok) throw new LoginError(response.status);
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new LoginError(response.status, body.code === "approval_required");
+  }
   const result = (await response.json()) as AuthRecord;
   clearImages();
   localStorage.setItem(authKey, JSON.stringify(result));
@@ -109,6 +126,7 @@ type RequestOptions = {
   retryNetwork?: boolean;
   timeoutMs?: number;
   onRetry?: () => void;
+  networkError?: string;
 };
 function isNetworkFailure(error: unknown): boolean {
   return (
@@ -138,9 +156,10 @@ async function request<T>(
       }
       throw new Error(
         translate(
-          options.retryNetwork
-            ? "Bağlantı kesildi veya yanıt gecikti. Cevabını koruduk; Kontrol et ile yeniden deneyebilirsin. Aynı cevap iki kez kaydedilmez."
-            : "Bağlantı kurulamadı veya yanıt gecikti. Biraz sonra yeniden deneyebilirsin.",
+          options.networkError ??
+            (options.retryNetwork
+              ? "Bağlantı kesildi veya yanıt gecikti. Cevabını koruduk; Kontrol et ile yeniden deneyebilirsin. Aynı cevap iki kez kaydedilmez."
+              : "Bağlantı kurulamadı veya yanıt gecikti. Biraz sonra yeniden deneyebilirsin."),
         ),
       );
     }
@@ -273,11 +292,22 @@ export const sentenceAnswer = (
   );
 
 export const grammarState = () => request<GrammarState>("/grammar/state");
-export const grammarStart = (input: {
-  requestId: string;
-  tenses: string[];
-  count: number;
-}) => request<GrammarSession>("/grammar/start", "POST", input);
+export const grammarStart = (
+  input: {
+    requestId: string;
+    tenses: string[];
+    count: number;
+    difficulty: "beginner" | "normal";
+  },
+  onRetry?: () => void,
+) =>
+  request<GrammarSession>("/grammar/start", "POST", input, {
+    timeoutMs: 60000,
+    retryNetwork: true,
+    onRetry,
+    networkError:
+      "Bağlantı kesildi veya yanıt gecikti. Tur ayarların korundu; AI ile tur oluştur ile yeniden deneyebilirsin.",
+  });
 export const grammarAnswer = (input: {
   requestId: string;
   sessionId: string;
@@ -287,3 +317,70 @@ export const grammarAnswer = (input: {
 }) => request<GrammarSession>("/grammar/answer", "POST", input);
 export const grammarNext = (sessionId: string, questionId: string) =>
   request<GrammarSession>("/grammar/next", "POST", { sessionId, questionId });
+
+export const accountInfo = async () => {
+  const user = await request<Account>("/account");
+  const auth = authData();
+  if (auth?.record.id === user.id) {
+    auth.record = {
+      id: user.id,
+      email: user.email,
+      username: user.username,
+      role: user.role,
+      avatar_id: user.avatarId,
+    };
+    localStorage.setItem(authKey, JSON.stringify(auth));
+  }
+  return user;
+};
+export const setAvatar = async (avatarId: string) => {
+  const user = await request<Account>("/account/avatar", "PATCH", { avatarId });
+  await accountInfo();
+  return user;
+};
+export const pendingAccounts = (page = 1) =>
+  request<PendingAccounts>(`/admin/requests?page=${page}`);
+export const decideAccount = (id: string, decision: "approve" | "reject") =>
+  request<{ ok: boolean }>(
+    `/admin/requests/${encodeURIComponent(id)}/${decision}`,
+    "POST",
+    {},
+  );
+async function publicAccountRequest<T>(
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  let response: Response;
+  let value: { error?: string; [key: string]: unknown };
+  try {
+    response = await fetch(`/api/accounts/${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(30000),
+    });
+    value = await response.json();
+  } catch {
+    throw new Error(
+      translate("Kayıt hizmetine ulaşılamıyor. Daha sonra yeniden dene."),
+    );
+  }
+  if (!response.ok)
+    throw new Error(
+      translate(
+        value.error ||
+          (response.status === 429
+            ? "Çok fazla deneme yaptın. Biraz bekleyip yeniden dene."
+            : "Kayıt hizmetine ulaşılamıyor. Daha sonra yeniden dene."),
+      ),
+    );
+  return value as T;
+}
+export const accountOptions = () =>
+  publicAccountRequest<AccountOptions>("options");
+export const registerAccount = (input: {
+  username: string;
+  password: string;
+  avatarId: string;
+  starterWords: boolean;
+}) => publicAccountRequest<{ message: string }>("register", input);

@@ -1,3 +1,4 @@
+import { practiceIntro } from "./practice-intro.ts";
 import * as api from "./api.ts";
 import type {
   AppState,
@@ -331,7 +332,7 @@ export class SentencePractice {
 const button = (action: string, label: string, disabled = false) =>
   html`<button type="button" class="neutral-button" data-action="${action}" ${disabled ? "disabled" : ""}>${translate(label)}</button>`;
 export function sentencePractice(view: SentencePractice): string {
-  const intro = html`<header class="page-intro"><div><h1 class="page-heading">Cümle çalışman</h1><p class="page-subtitle">İstediğin zaman Türkçeden İngilizceye çalış. Kelime ve kalıp planların etkilenmez.</p></div>${button("sentence-manage", view.managing ? "Alıştırmaya dön" : "Cümle hazırlığı", view.busy)}</header>`;
+  const intro = practiceIntro("CÜMLE ALIŞTIRMASI", "Cümle çalışman", "İstediğin zaman Türkçeden İngilizceye çalış. Kelime ve kalıp planların etkilenmez.", button("sentence-manage", view.managing ? "Alıştırmaya dön" : "Cümle hazırlığı", view.busy));
   const alerts = html`${view.error ? html`<p class="notice error" role="alert">${escape(view.error)}</p>` : ""}${view.notice ? html`<p class="notice" role="status">${escape(view.notice)}</p>` : ""}`;
   if (!view.data)
     return (

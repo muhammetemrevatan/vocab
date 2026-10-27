@@ -24,6 +24,7 @@ const ids = [
 ];
 const session = (overrides = {}) => ({
   id: "round1",
+  difficulty: "normal",
   total: 5,
   position: 1,
   answered: 0,
@@ -82,6 +83,8 @@ test("grammar tab and setup offer twelve English tense names without a daily loc
   assert.match(markup, /value="5"/);
   assert.match(markup, /Start as many rounds as you like/);
   assert.match(guide(), /Grammar practice is independent/);
+  assert.match(guide(), /Each connection attempt waits up to 60 seconds/);
+  assert.match(guide(), /retried automatically once/);
   setLanguage("tr");
   assert.match(grammarPractice(view), /Tur başına cümle sayısı/);
 });
@@ -140,9 +143,7 @@ test("round creation preserves its request ID on a lost response, then uses a ne
     return Response.json(session());
   };
   await view.start();
-  assert.equal(view.setup, true);
-  assert.equal(view.data.session, null);
-  await view.start();
+  assert.equal(inputs.length, 2);
   assert.equal(view.setup, false);
   assert.deepEqual(inputs[0], inputs[1]);
   assert.equal(inputs[1].count, 10);
@@ -215,4 +216,208 @@ test("next waits for assessment, resumes server progress and ignores responses a
   await pending;
   assert.equal(view.data, null);
   assert.equal(view.busy, false);
+});
+
+test("round loading explains AI latency in both languages and closes after success", async () => {
+  const view = controller();
+  view.data = state();
+  let release;
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
+  const pending = view.start();
+  assert.equal(view.busy, true);
+  assert.equal(view.starting, true);
+  const markup = grammarPractice(view);
+  assert.match(markup, /<dialog[^>]*id="grammar-start-loading"/);
+  assert.match(markup, /AI is preparing your round/);
+  assert.match(markup, /10–30 seconds or longer/);
+  assert.match(markup, /role="progressbar"/);
+  assert.doesNotMatch(markup, /aria-valuenow/);
+  setLanguage("tr");
+  assert.match(grammarPractice(view), /AI turunu hazırlıyor/);
+  assert.match(grammarPractice(view), /10–30 saniye/);
+  release(Response.json(session()));
+  await pending;
+  assert.equal(view.busy, false);
+  assert.equal(view.starting, false);
+  assert.doesNotMatch(grammarPractice(view), /grammar-start-loading/);
+});
+
+test("network retry announces recovery, has a 60-second attempt budget and stops after two failures", async () => {
+  const view = controller();
+  view.data = state();
+  view.count = 8;
+  view.selected = ["past_simple"];
+  const inputs = [],
+    timeouts = [],
+    notices = [];
+  const originalTimeout = AbortSignal.timeout;
+  AbortSignal.timeout = (ms) => {
+    timeouts.push(ms);
+    return originalTimeout(ms);
+  };
+  let renders = 0;
+  const render = new GrammarPractice(
+    () => {
+      renders++;
+      notices.push(render.startNotice);
+    },
+    () => {},
+  );
+  render.data = view.data;
+  render.count = view.count;
+  render.selected = view.selected;
+  globalThis.fetch = async (path, options) => {
+    inputs.push(JSON.parse(options.body));
+    if (inputs.length <= 2)
+      throw new DOMException("interrupted", "NetworkError");
+    return Response.json(session());
+  };
+  try {
+    await render.start();
+    assert.equal(inputs.length, 2);
+    assert.deepEqual(timeouts, [60000, 60000]);
+    assert.deepEqual(inputs[0], inputs[1]);
+    assert.ok(
+      notices.some((text) => /Retrying the same round once/.test(text)),
+    );
+    assert.ok(renders >= 3);
+    assert.match(render.error, /round settings are preserved/);
+    assert.equal(render.starting, false);
+    assert.equal(render.busy, false);
+    assert.equal(render.setup, true);
+    assert.equal(render.count, 8);
+    assert.deepEqual(render.selected, ["past_simple"]);
+    await render.start();
+    assert.equal(inputs.length, 3);
+    assert.deepEqual(inputs[2], inputs[0]);
+    assert.equal(render.setup, false);
+  } finally {
+    AbortSignal.timeout = originalTimeout;
+  }
+});
+
+test("round creation never automatically retries HTTP errors or grammar answer assessment", async () => {
+  for (const status of [400, 429, 503]) {
+    const view = controller();
+    view.data = state();
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls++;
+      return Response.json({ error: "Service unavailable" }, { status });
+    };
+    await view.start();
+    assert.equal(calls, 1);
+    assert.match(view.error, /Service unavailable/);
+    assert.equal(view.starting, false);
+  }
+  const view = controller();
+  view.data = { ...state(), session: session() };
+  view.setup = false;
+  view.given = "I am working at home.";
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    throw new TypeError("offline");
+  };
+  await view.submit();
+  assert.equal(calls, 1);
+  assert.equal(view.given, "I am working at home.");
+  assert.equal(view.data.session.answered, 0);
+});
+
+test("reset ignores round creation responses and retry notices from an earlier session", async () => {
+  const view = controller();
+  view.data = state();
+  let reject;
+  globalThis.fetch = () =>
+    new Promise((resolve, fail) => {
+      reject = fail;
+    });
+  const pending = view.start();
+  view.reset();
+  globalThis.fetch = async () => Response.json(session());
+  reject(new TypeError("connection lost"));
+  await pending;
+  assert.equal(view.data, null);
+  assert.equal(view.starting, false);
+  assert.equal(view.startNotice, "");
+  assert.equal(view.error, "");
+});
+
+test("the round progress dialog uses native modal behaviour and blocks accidental Escape dismissal", () => {
+  let opens = 0,
+    cancel;
+  const dialog = {
+    open: false,
+    showModal: () => {
+      opens++;
+    },
+    addEventListener: (event, handler) => {
+      if (event === "cancel") cancel = handler;
+    },
+  };
+  const root = {
+    querySelector: (selector) =>
+      selector === "#grammar-start-loading" ? dialog : null,
+    querySelectorAll: () => [],
+  };
+  controller().bind(root);
+  assert.equal(opens, 1);
+  let prevented = false;
+  cancel({
+    preventDefault: () => {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, true);
+  dialog.open = true;
+  controller().bind(root);
+  assert.equal(opens, 1);
+});
+
+test("round difficulty is selected before generation and forms part of the stable request identity", async () => {
+  const view = controller();
+  view.data = state();
+  const initial = grammarPractice(view);
+  assert.match(initial, /id="grammarDifficulty"/);
+  assert.match(initial, /value="beginner"/);
+  assert.match(initial, /value="normal" selected/);
+  const inputs = [];
+  globalThis.fetch = async (path, options) => {
+    inputs.push(JSON.parse(options.body));
+    return Response.json({ error: "Unavailable" }, { status: 503 });
+  };
+  await view.start();
+  view.difficulty = "beginner";
+  await view.start();
+  await view.start();
+  assert.equal(inputs[0].difficulty, "normal");
+  assert.equal(inputs[1].difficulty, "beginner");
+  assert.notEqual(inputs[0].requestId, inputs[1].requestId);
+  assert.equal(inputs[1].requestId, inputs[2].requestId);
+  view.reset();
+  assert.equal(view.difficulty, "normal");
+});
+
+test("grammar assessment requests Turkish explanation even in the English interface", async () => {
+  setLanguage("en");
+  const view = controller();
+  view.data = { ...state(), session: session() };
+  view.setup = false;
+  view.given = "He work at home.";
+  let input;
+  globalThis.fetch = async (path, options) => {
+    input = JSON.parse(options.body);
+    return Response.json(
+      session({
+        result: { ...feedback, explanation: "Fiilin -s eki alması gerekir." },
+      }),
+    );
+  };
+  await view.submit();
+  assert.equal(input.language, "tr");
+  assert.match(grammarPractice(view), /Fiilin -s eki alması gerekir/);
 });

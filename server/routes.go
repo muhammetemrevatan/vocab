@@ -58,12 +58,22 @@ func requireWordEditing(app core.App, owner, id string) error {
 }
 
 func registerRoutes(router *router.Router[*core.RequestEvent]) {
+	router.GET("/api/accounts/options", accountOptionsRoute)
+	router.POST("/api/accounts/register", registerAccountRoute).Bind(apis.BodyLimit(4 << 10))
 	group := router.Group("/api/wordbox")
 	group.BindFunc(func(event *core.RequestEvent) error {
 		event.Response.Header().Set("Cache-Control", "no-store")
 		return event.Next()
 	})
 	group.Bind(apis.RequireAuth("users"))
+	group.BindFunc(requireApproved)
+	group.GET("/account", accountRoute)
+	group.PATCH("/account/avatar", avatarRoute).Bind(apis.BodyLimit(2 << 10))
+	admin := group.Group("/admin")
+	admin.BindFunc(requireAdmin)
+	admin.GET("/requests", adminRequestsRoute)
+	admin.POST("/requests/{id}/approve", adminDecisionRoute)
+	admin.POST("/requests/{id}/reject", adminDecisionRoute)
 	group.GET("/grammar/state", grammarStateRoute)
 	group.POST("/grammar/start", grammarStartRoute)
 	group.POST("/grammar/answer", grammarAnswerRoute)

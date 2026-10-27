@@ -13,6 +13,7 @@ import (
 
 func main() {
 	app := pocketbase.New()
+	registerAccountHooks(app)
 	migratecmd.MustRegister(app, app.RootCmd, migratecmd.Config{})
 	app.OnServe().BindFunc(func(event *core.ServeEvent) error {
 		registerRoutes(event.Router)
