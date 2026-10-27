@@ -197,7 +197,7 @@ Creating/editing requires nonempty English up to 100 bytes and Turkish meaning u
 
 Adding/editing/images/AI suggestions use the daily word editing lock. A current-day, current-sequence hint-edit exception can unlock one word. Current delete and learned-marker routes do not invoke that same guard; account for this when changing anti-cheat behavior.
 
-Image upload uses multipart `image`, supports JPG/PNG/WebP up to 5 MiB, and has a 6 MiB route body limit. Fetch `/words/{id}/image` with the user token and display a blob URL; ownership is checked. Release blob URLs when replacing images or logging out.
+Image upload uses multipart `image`, supports JPG/PNG/WebP up to 5 MiB, and has a 6 MiB route body limit. Fetch `/words/{id}/image` with the user token and display a blob URL; ownership is checked. The client deduplicates in-flight downloads and keeps an account/word/filename-scoped LRU URL cache. At most four transfers run concurrently. Logout/login abort pending work and release URLs; obsolete render workers stop before fetching further targets. Server ownership checks and no-store behavior remain unchanged.
 
 `/ai/word` suggests meanings and bilingual example sentences; it does not automatically save a word or image. Editing supplies `wordId` for the corresponding permission. `/words/{id}/context` returns two English context examples and appropriate meanings, not full Turkish translations. An existing valid ContextPack is reused.
 

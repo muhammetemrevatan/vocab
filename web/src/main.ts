@@ -1,3 +1,4 @@
+import { loadWordImages } from "./image-loader";
 import { GrammarPractice, grammarPractice } from "./grammar";
 import { SentencePractice, sentencePractice } from "./sentences";
 import { applyAnswerUpdate } from "./answer-state";
@@ -527,28 +528,23 @@ function bindImagePicker(form: HTMLFormElement) {
 }
 async function renderImages(generation: number) {
   if (!view) return;
-  for (const element of root.querySelectorAll<HTMLImageElement>(
-    "[data-word-image]",
-  )) {
-    const word = view.data.words.find(
-      (item) => item.id === element.dataset.wordImage,
-    );
-    if (!word) continue;
-    try {
-      const url = await api.imageUrl(word);
-      if (generation === renderGeneration && element.isConnected)
-        element.src = url;
-    } catch (error) {
+  await loadWordImages(
+    [...root.querySelectorAll<HTMLImageElement>("[data-word-image]")],
+    view.data.words,
+    api.imageUrl,
+    () => generation === renderGeneration && Boolean(view),
+    (error, element) => {
       if (error instanceof api.AuthExpiredError) handleError(error);
-      else if (element.isConnected) {
+      else {
         element.hidden = true;
         const label = document.createElement("small");
         label.textContent = translate("Görsel yüklenemedi.");
         element.after(label);
       }
-    }
-  }
+    },
+  );
 }
+
 function resetQuestion() {
   if (!view) return;
   view.result = null;

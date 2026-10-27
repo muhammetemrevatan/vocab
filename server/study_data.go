@@ -1,0 +1,57 @@
+package main
+
+import (
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+)
+
+func loadWordRecords(app core.App, collection, owner string) ([]*core.Record, []WordState, error) {
+	records, err := allRecords(app, collection, owner, "created")
+	if err != nil {
+		return nil, nil, err
+	}
+	words := make([]WordState, 0, len(records))
+	for _, record := range records {
+		word, err := loadWord(record)
+		if err != nil {
+			return nil, nil, err
+		}
+		words = append(words, word)
+	}
+	return records, words, nil
+}
+
+func loadProgress(app core.App, collection, owner string) (*core.Record, Progress, error) {
+	records, err := app.FindRecordsByFilter(collection, "owner = {:owner}", "", 1, 0, dbx.Params{"owner": owner})
+	if err != nil || len(records) == 0 {
+		return nil, Progress{}, err
+	}
+	var progress Progress
+	err = records[0].UnmarshalJSONField("state", &progress)
+	return records[0], progress, err
+}
+
+func loadStudy(app core.App, collection, progressCollection, owner string) ([]*core.Record, []WordState, *core.Record, Progress, error) {
+	records, words, err := loadWordRecords(app, collection, owner)
+	if err != nil {
+		return nil, nil, nil, Progress{}, err
+	}
+	record, progress, err := loadProgress(app, progressCollection, owner)
+	return records, words, record, progress, err
+}
+
+func wordViews(records []*core.Record, words []WordState) []wordView {
+	views := make([]wordView, len(words))
+	for i, word := range words {
+		views[i] = wordView{WordState: word, Image: records[i].GetString("image")}
+	}
+	return views
+}
+
+func studyIncompleteWithStudy(words []WordState, study Study, progress Progress, day string) bool {
+	return progress.CompletedDay != day && selectQuestion(words, study, progress, "mixed", day) != nil
+}
+
+func answerUpdateWithStudy(words []WordState, study Study, progress Progress, day string, locked bool) *AnswerUpdate {
+	return &AnswerUpdate{Study: study, Progress: progress, Tomorrow: tomorrowSummary(words, nil, day), WordEditingLocked: locked}
+}

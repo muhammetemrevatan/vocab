@@ -84,13 +84,7 @@ func matchesPhrase(word WordState, name, given string) bool {
 }
 
 func phraseProgress(app core.App, owner string) (*core.Record, Progress, error) {
-	records, err := allRecords(app, "phrase_progress", owner, "")
-	if err != nil || len(records) == 0 {
-		return nil, Progress{}, err
-	}
-	var progress Progress
-	err = records[0].UnmarshalJSONField("state", &progress)
-	return records[0], progress, err
+	return loadProgress(app, "phrase_progress", owner)
 }
 
 func savePhraseProgress(app core.App, owner string, record *core.Record, progress Progress) error {
@@ -108,7 +102,7 @@ func savePhraseProgress(app core.App, owner string, record *core.Record, progres
 
 func seedPhrases(app core.App, owner string) error {
 	return app.RunInTransaction(func(tx core.App) error {
-		records, err := allRecords(tx, "phrases", owner, "")
+		records, err := tx.FindRecordsByFilter("phrases", "owner = {:owner}", "", 1, 0, dbx.Params{"owner": owner})
 		if err != nil {
 			return err
 		}
@@ -139,18 +133,11 @@ func seedPhrases(app core.App, owner string) error {
 }
 
 func loadPhrases(app core.App, owner string) ([]*core.Record, []WordState, []DailyStats, Progress, error) {
-	records, err := allRecords(app, "phrases", owner, "created")
+	records, words, err := loadWordRecords(app, "phrases", owner)
 	if err != nil {
 		return nil, nil, nil, Progress{}, err
 	}
-	words := make([]WordState, 0, len(records))
-	for _, record := range records {
-		word, err := loadWord(record)
-		if err != nil {
-			return nil, nil, nil, Progress{}, err
-		}
-		words = append(words, word)
-	}
+
 	dailyRecords, err := allRecords(app, "phrase_daily_stats", owner, "-day")
 	if err != nil {
 		return nil, nil, nil, Progress{}, err
@@ -198,12 +185,12 @@ func phraseNextRoute(event *core.RequestEvent) error {
 	var question *Question
 	var study Study
 	err := event.App.RunInTransaction(func(tx core.App) error {
-		records, words, days, progress, err := loadPhrases(tx, owner)
+		records, words, record, progress, err := loadStudy(tx, "phrases", "phrase_progress", owner)
 		if err != nil {
 			return err
 		}
 		day := today()
-		study = studyFor(words, days, day)
+		study = studyFor(words, nil, day)
 		question = selectQuestion(words, study, progress, input.Direction, day)
 		if question != nil {
 			question.ContextEligible = false
@@ -221,15 +208,11 @@ func phraseNextRoute(event *core.RequestEvent) error {
 				}
 			}
 		}
-		record, _, err := phraseProgress(tx, owner)
-		if err != nil {
-			return err
-		}
 		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
 		if question != nil {
 			progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = question.Word.ID, question.Direction, day
 		}
-		study = studyFor(words, days, day)
+		study = studyFor(words, nil, day)
 		return savePhraseProgress(tx, owner, record, progress)
 	})
 	if err != nil {

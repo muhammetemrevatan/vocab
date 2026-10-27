@@ -36,16 +36,19 @@ var errWordChanged = errors.New("kelime değiştirildi")
 var errStudyIncomplete = errors.New("Kelime eklemek veya düzenlemek için önce günlük alıştırmayı iki yönde tamamla.")
 
 func studyIncomplete(words []WordState, days []DailyStats, progress Progress, day string) bool {
-	return progress.CompletedDay != day && selectQuestion(words, studyFor(words, days, day), progress, "mixed", day) != nil
+	if progress.CompletedDay == day {
+		return false
+	}
+	return studyIncompleteWithStudy(words, studyFor(words, days, day), progress, day)
 }
 
 func requireWordEditing(app core.App, owner, id string) error {
-	_, words, days, progress, err := loadAll(app, owner)
+	_, words, _, progress, err := loadStudy(app, "words", "progress", owner)
 	if err != nil {
 		return err
 	}
 	day := today()
-	if !studyIncomplete(words, days, progress, day) {
+	if !studyIncomplete(words, nil, progress, day) {
 		return nil
 	}
 	if id != "" && progress.HintEditWordID == id && progress.HintEditDay == day && progress.HintEditSequence == progress.Sequence {
@@ -149,18 +152,7 @@ func loadDaily(record *core.Record) (DailyStats, error) {
 }
 
 func getProgress(app core.App, owner string) (*core.Record, Progress, error) {
-	records, err := allRecords(app, "progress", owner, "")
-	if err != nil {
-		return nil, Progress{}, err
-	}
-	if len(records) == 0 {
-		return nil, Progress{}, nil
-	}
-	var progress Progress
-	if err := records[0].UnmarshalJSONField("state", &progress); err != nil {
-		return nil, progress, err
-	}
-	return records[0], progress, nil
+	return loadProgress(app, "progress", owner)
 }
 
 func saveProgress(app core.App, owner string, record *core.Record, state Progress) error {
@@ -177,38 +169,20 @@ func saveProgress(app core.App, owner string, record *core.Record, state Progres
 }
 
 func answerWordStates(app core.App, collection, owner string) ([]WordState, error) {
-	records, err := allRecords(app, collection, owner, "created")
-	if err != nil {
-		return nil, err
-	}
-	words := make([]WordState, 0, len(records))
-	for _, record := range records {
-		word, err := loadWord(record)
-		if err != nil {
-			return nil, err
-		}
-		words = append(words, word)
-	}
-	return words, nil
+	_, words, err := loadWordRecords(app, collection, owner)
+	return words, err
 }
 
 func answerUpdate(words []WordState, progress Progress, day string, locked bool) *AnswerUpdate {
-	return &AnswerUpdate{Study: studyFor(words, nil, day), Progress: progress, Tomorrow: tomorrowSummary(words, nil, day), WordEditingLocked: locked}
+	return answerUpdateWithStudy(words, studyFor(words, nil, day), progress, day, locked)
 }
 
 func loadAll(app core.App, owner string) ([]*core.Record, []WordState, []DailyStats, Progress, error) {
-	records, err := allRecords(app, "words", owner, "created")
+	records, words, err := loadWordRecords(app, "words", owner)
 	if err != nil {
 		return nil, nil, nil, Progress{}, err
 	}
-	words := make([]WordState, 0, len(records))
-	for _, record := range records {
-		word, err := loadWord(record)
-		if err != nil {
-			return nil, nil, nil, Progress{}, err
-		}
-		words = append(words, word)
-	}
+
 	dailyRecords, err := allRecords(app, "daily_stats", owner, "-day")
 	if err != nil {
 		return nil, nil, nil, Progress{}, err
@@ -230,16 +204,9 @@ func stateRoute(event *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	views := make([]wordView, 0, len(records))
-	for _, record := range records {
-		view, err := wordAsView(record)
-		if err != nil {
-			return err
-		}
-		views = append(views, view)
-	}
 	day := today()
-	return event.JSON(http.StatusOK, stateResponse{Words: views, DailyStats: days, Study: studyFor(words, days, day), Progress: progress, Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: studyIncomplete(words, days, progress, day)})
+	study := studyFor(words, days, day)
+	return event.JSON(http.StatusOK, stateResponse{Words: wordViews(records, words), DailyStats: days, Study: study, Progress: progress, Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: studyIncompleteWithStudy(words, study, progress, day)})
 }
 
 func nextRoute(event *core.RequestEvent) error {
@@ -258,25 +225,21 @@ func nextRoute(event *core.RequestEvent) error {
 	var study Study
 	var editingLocked bool
 	err := event.App.RunInTransaction(func(tx core.App) error {
-		records, words, days, progress, err := loadAll(tx, owner)
+		records, words, progressRecord, progress, err := loadStudy(tx, "words", "progress", owner)
 		if err != nil {
 			return err
 		}
-		study = studyFor(words, days, day)
+		study = studyFor(words, nil, day)
 		question = selectQuestion(words, study, progress, input.Direction, day)
-		progressRecord, _, err := getProgress(tx, owner)
-		if err != nil {
-			return err
-		}
 		progress.HintEditWordID, progress.HintEditDay = "", ""
 		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
 		if question != nil {
 			progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = question.Word.ID, question.Direction, day
 		}
-		if len(words) > 0 && !studyIncomplete(words, days, progress, day) {
+		editingLocked = studyIncompleteWithStudy(words, study, progress, day)
+		if len(words) > 0 && !editingLocked {
 			progress.CompletedDay = day
 		}
-		editingLocked = studyIncomplete(words, days, progress, day)
 		if err := saveProgress(tx, owner, progressRecord, progress); err != nil {
 			return err
 		}
@@ -295,7 +258,7 @@ func nextRoute(event *core.RequestEvent) error {
 			words[i] = question.Word
 			break
 		}
-		study = studyFor(words, days, day)
+		study = studyFor(words, nil, day)
 		return nil
 	})
 	if err != nil {
@@ -439,14 +402,15 @@ func answerRoute(event *core.RequestEvent) error {
 		if err != nil {
 			return err
 		}
-		locked := studyIncomplete(allWords, nil, progress, day)
+		study := studyFor(allWords, nil, day)
+		locked := studyIncompleteWithStudy(allWords, study, progress, day)
 		if !locked {
 			progress.CompletedDay = day
 		}
 		if err := saveProgress(tx, owner, progressRecord, progress); err != nil {
 			return err
 		}
-		outcome.Update = answerUpdate(allWords, progress, day, locked)
+		outcome.Update = answerUpdateWithStudy(allWords, study, progress, day, locked)
 		collection, err := tx.FindCollectionByNameOrId("answer_receipts")
 		if err != nil {
 			return err

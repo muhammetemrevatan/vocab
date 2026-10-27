@@ -67,3 +67,8 @@ Deployment applies `003_sentences.go`, creating `sentences`, `sentence_daily_sta
 ## Grammar practice
 
 Migration `004_grammar.go` creates `grammar_sessions` and `grammar_answer_receipts` at startup, with direct collection access locked. Existing user learning records remain unchanged. Rebuild both frontend/backend and preserve `pb_data`; no extra environment variables are required when Gemini or OpenRouter is already configured. See [grammar practice](GRAMMAR_PRACTICE.md). This feature depends on AI for both round generation and assessment; no static fallback exercises are used.
+
+
+## Query index optimization
+
+Migration `005_query_indexes.go` adds nonunique `(owner, created)` indexes for words, phrases, sentences and grammar_sessions on startup. It preserves data, access rules and existing unique indexes. Preserve the volume as usual. There are no new environment variables or cache services. The client image cache and request-local loader changes require rebuilding frontend/backend; they do not require changing Cloudflare cache rules. See [performance measurements](PERFORMANCE_AUDIT.md#local-implementation--first-optimization-pass).

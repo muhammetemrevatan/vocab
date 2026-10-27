@@ -8,11 +8,11 @@ import (
 )
 
 func requireFinishedStudy(app core.App, owner string) error {
-	_, words, days, progress, err := loadAll(app, owner)
+	_, words, _, progress, err := loadStudy(app, "words", "progress", owner)
 	if err != nil {
 		return err
 	}
-	if studyIncomplete(words, days, progress, today()) {
+	if studyIncomplete(words, nil, progress, today()) {
 		return errStudyIncomplete
 	}
 	return nil
@@ -20,21 +20,17 @@ func requireFinishedStudy(app core.App, owner string) error {
 
 func hardWordsRoute(event *core.RequestEvent) error {
 	owner := currentUser(event)
-	if err := requireFinishedStudy(event.App, owner); err != nil {
-		return wordUpdateError(event, err, "Günlük çalışma kontrol edilemedi.")
-	}
-	records, _, _, _, err := loadAll(event.App, owner)
+	records, states, _, progress, err := loadStudy(event.App, "words", "progress", owner)
 	if err != nil {
 		return err
 	}
+	if studyIncomplete(states, nil, progress, today()) {
+		return wordUpdateError(event, errStudyIncomplete, "Günlük çalışma kontrol edilemedi.")
+	}
 	words := make([]wordView, 0)
-	for _, record := range records {
-		word, err := wordAsView(record)
-		if err != nil {
-			return err
-		}
+	for i, word := range states {
 		if word.Asked > 0 && word.Difficulty >= 3 {
-			words = append(words, word)
+			words = append(words, wordView{WordState: word, Image: records[i].GetString("image")})
 		}
 	}
 	sort.SliceStable(words, func(i, j int) bool { return words[i].Difficulty > words[j].Difficulty })

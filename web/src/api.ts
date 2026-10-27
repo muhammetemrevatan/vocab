@@ -1,3 +1,4 @@
+import { PrivateImageCache } from "./image-cache.ts";
 import type {
   GrammarState,
   GrammarSession,
@@ -53,6 +54,7 @@ export async function login(email: string, password: string) {
   });
   if (!response.ok) throw new LoginError(response.status);
   const result = (await response.json()) as AuthRecord;
+  clearImages();
   localStorage.setItem(authKey, JSON.stringify(result));
 }
 export function logout() {
@@ -64,6 +66,7 @@ async function response(
   method = "GET",
   body?: unknown,
   timeoutMs = 60000,
+  signal?: AbortSignal,
 ) {
   const result = await fetch(`/api/wordbox${path}`, {
     method,
@@ -81,7 +84,9 @@ async function response(
         : body === undefined
           ? undefined
           : JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs),
   });
   if (result.status === 401) {
     logout();
@@ -206,19 +211,21 @@ export function uploadImage(id: string, file: File) {
   form.set("image", file);
   return request<{ image: string }>(`${wordPath(id)}/image`, "POST", form);
 }
-const images = new Map<string, string>();
-export async function imageUrl(word: Word) {
-  if (!word.image) return "";
-  const key = `${word.id}/${word.image}`;
-  const cached = images.get(key);
-  if (cached) return cached;
-  const blob = await (await response(`${wordPath(word.id)}/image`)).blob();
-  const url = URL.createObjectURL(blob);
-  images.set(key, url);
-  return url;
+const images = new PrivateImageCache(async (word, signal) =>
+  (
+    await response(
+      `${wordPath(word.id)}/image`,
+      "GET",
+      undefined,
+      60000,
+      signal,
+    )
+  ).blob(),
+);
+export function imageUrl(word: Word) {
+  return images.get(word, currentUser()?.id ?? "");
 }
 function clearImages() {
-  for (const url of images.values()) URL.revokeObjectURL(url);
   images.clear();
 }
 

@@ -45,14 +45,9 @@ func sentenceKey(value string) string {
 	return strings.Join(strings.Fields(strings.Join(tokens, " ")), " ")
 }
 func sentenceProgress(app core.App, owner string) (*core.Record, Progress, error) {
-	records, err := allRecords(app, "sentence_progress", owner, "")
-	if err != nil || len(records) == 0 {
-		return nil, Progress{}, err
-	}
-	var progress Progress
-	err = records[0].UnmarshalJSONField("state", &progress)
-	return records[0], progress, err
+	return loadProgress(app, "sentence_progress", owner)
 }
+
 func saveSentenceProgress(app core.App, owner string, record *core.Record, progress Progress) error {
 	if record == nil {
 		c, err := app.FindCollectionByNameOrId("sentence_progress")
@@ -153,6 +148,10 @@ func sentenceRecords(app core.App, owner string) ([]*core.Record, []WordState, e
 		}
 		sourceMap[word.ID] = word
 	}
+	return sentenceRecordsFromSources(records, sourceMap)
+}
+
+func sentenceRecordsFromSources(records []*core.Record, sourceMap map[string]WordState) ([]*core.Record, []WordState, error) {
 	var eligible []*core.Record
 	var words []WordState
 	for _, record := range records {
@@ -190,6 +189,9 @@ func sentenceDays(app core.App, owner string) ([]DailyStats, error) {
 func sentenceStateRoute(e *core.RequestEvent) error {
 	owner := currentUser(e)
 	candidates := []sentenceCandidate{}
+	var words []WordState
+	var days []DailyStats
+	var progress Progress
 	err := e.App.RunInTransaction(func(tx core.App) error {
 		sources, err := allRecords(tx, "words", owner, "created")
 		if err != nil {
@@ -203,11 +205,13 @@ func sentenceStateRoute(e *core.RequestEvent) error {
 		for _, record := range existing {
 			bySource[record.GetString("source_word")] = record
 		}
+		sourceMap := make(map[string]WordState, len(sources))
 		for _, record := range sources {
 			word, err := loadWord(record)
 			if err != nil {
 				return err
 			}
+			sourceMap[word.ID] = word
 			if word.Asked == 0 || strings.TrimSpace(word.Sentence) == "" {
 				continue
 			}
@@ -229,20 +233,21 @@ func sentenceStateRoute(e *core.RequestEvent) error {
 			}
 			candidates = append(candidates, sentenceCandidate{word.ID, word.En, word.Sentence, tr, approved})
 		}
-		return nil
+		records, err := allRecords(tx, "sentences", owner, "created")
+		if err != nil {
+			return err
+		}
+		_, words, err = sentenceRecordsFromSources(records, sourceMap)
+		if err != nil {
+			return err
+		}
+		days, err = sentenceDays(tx, owner)
+		if err != nil {
+			return err
+		}
+		_, progress, err = sentenceProgress(tx, owner)
+		return err
 	})
-	if err != nil {
-		return err
-	}
-	_, words, err := sentenceRecords(e.App, owner)
-	if err != nil {
-		return err
-	}
-	days, err := sentenceDays(e.App, owner)
-	if err != nil {
-		return err
-	}
-	_, progress, err := sentenceProgress(e.App, owner)
 	if err != nil {
 		return err
 	}

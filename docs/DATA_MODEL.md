@@ -168,6 +168,7 @@ This is not general synchronization, daily backup restoration, or merging of phr
 | `002_security.go` | Enable PocketBase rate-limit settings |
 | `003_sentences.go` | Sentence source relation and separate sentence collections |
 | `004_grammar.go` | Private grammar sessions and answer receipts |
+| `005_query_indexes.go` | Nonunique `(owner, created)` ordering indexes on words, phrases, sentences and grammar_sessions |
 
 Existing migration registrations use `nil` rollback functions; do not assume automatic down migrations. Files register during Go package initialization and integrate with PocketBase's migration infrastructure. The two `002_` prefixes are current names; add a migration rather than editing/renaming already-applied files. A local file's presence does not establish that production applied it.
 
@@ -178,3 +179,6 @@ For schema changes, consider older JSON with absent fields, frontend DTOs, compa
 Grammar does not reuse WordState, DailyStats or directional review history. Its private session JSON stores selected tense IDs, ordered generated questions, current index, and optional question results. Each question snapshots source word ID/text, Turkish prompt, English reference and target form. Public ungraded questions contain only ID/Turkish. Feedback is exposed only after assessment.
 
 Creating a round revalidates source ownership/studied status/text after AI, then saves the session with a unique start request ID. Assessment revalidates the active ungraded index after AI and saves result plus receipt transactionally. Next advances only assessed questions and treats an immediate retry of the previous question ID as idempotent. The latest round is resumable; older rounds remain stored without a history browser or retention policy. Source changes after creation do not rewrite existing rounds. See [grammar persistence](GRAMMAR_PRACTICE.md#persistence-and-lifecycle).
+
+
+The ordering-index migration adds no collections or fields, changes no unique constraints and rewrites no learning records. Next-question scheduling loads word/progress state without historical DailyStats. Full state and statistics still return daily history. Sentence state synchronization and filtering share one transaction-local source map; no source snapshot is cached across requests or substituted for answer-time revision checks.

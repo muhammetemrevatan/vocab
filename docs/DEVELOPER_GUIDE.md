@@ -131,6 +131,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | --- | --- |
 | `server/main.go` | PocketBase startup, migration registration, static serving, and CSP |
 | `server/routes.go` | Shared auth/no-store middleware; word CRUD, daily next/answer, images, AI suggestions, and context |
+| `server/study_data.go` | Request-local word/progress loading, decoded views and derived-summary reuse; no long-lived review-state cache |
 | `server/review.go` | Core business rules: types, normalization, first attempts, reviews, scores, difficulty, and selection |
 | `server/phrases.go` | Phrase matching, catalog initialization, and independent state/next/answer |
 | `server/phrase_catalog.go` | Versioned starter phrases and accepted alternatives |
@@ -148,6 +149,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | `web/src/phrase-views.ts` | Phrase screen and statistics source selector |
 | `web/src/api.ts` | Auth storage, shared HTTP layer, timeouts/network retries, and image object-URL cache |
 | `web/src/spelling.ts` | Conservative one-edit English word detection for an unscored client-side review warning |
+| `web/src/image-cache.ts`, `web/src/image-loader.ts` | Owner-scoped promise/URL cache, bounded concurrency/LRU, cancellation and stale-render guards |
 | `web/src/answer-state.ts` | Merge compact answer updates into in-memory state |
 | `web/src/types.ts` | TypeScript DTOs: the subset of backend types needed by the client |
 | `web/src/i18n.ts` | Language state, translation registry, `html` / `translate`; preserve user content |
@@ -198,7 +200,7 @@ The normal flow does not download the entire word list with `GET /state` after e
 
 ### Devices, caching, and network failures
 
-- Lists and summaries live in the open tab's memory. Private images use a blob/object-URL cache, released on logout.
+- Lists and summaries live in the open tab's memory. Private images share pending promises and completed blob URLs per account/word/filename. The cache limits downloads to four and completed entries to 64/128 MiB under normal image limits, evicts old URLs and resets on logout/login.
 - Changes on another device are not pushed to the first tab through WebSockets or polling. A new load or relevant state request is needed.
 - Correct/incorrect feedback is not invented before server persistence. There is no offline answer queue.
 - Normal word/phrase answers and sentence answers without AI use an 8-second attempt timeout and **one** automatic retry for network failures only. Body, `requestId`, and answer remain unchanged.
@@ -265,6 +267,8 @@ The frontend build runs strict TypeScript checks and Vite. `noUncheckedIndexedAc
 | `server/phrases_test.go` | Catalog of 255, normalization, separate phrase history |
 | `server/sentences_test.go` | Allowance, approval, active questions, revisions, AI failures, supported answers, older clients |
 | `server/grammar_test.go`, `web/tests/grammar.test.mjs` | Selected tense coverage, hidden references, account isolation, resumed rounds, AI failure and idempotency |
+| `server/performance_regression_test.go`, `web/tests/images.test.mjs` | Scheduling without daily-history reads, wire compatibility, revision filtering, index plans, bounded image loading and account-safe cleanup |
+| `server/performance_probe_test.go` | Opt-in synthetic before/after route measurements; uses temporary data only |
 | `server/ai_test.go` | Provider fallback, timeout/network failures, key secrecy, paid-model rejection |
 | `server/desktop_import_test.go` | Atomic migration, repeat file handling, compatibility |
 | `server/hard_practice_test.go`, `server/http_flow_test.go` | Hard-practice conditions, real HTTP login, strict JSON |
@@ -344,3 +348,6 @@ Code conventions: English identifiers, readable HTML/CSS/TypeScript, focused res
 When a business rule changes, update **How it works** in the same change. Its web source is `guide()` in `web/src/views.ts`; do not edit the old desktop HTML or generated `web/dist` as implementation sources.
 
 A complete delivery includes relevant tests and build/CI, isolated browser checks when needed, updated handover/API/data-model documentation, migration implications, and separate reporting of commit and deployment status. Add new environment variables to Compose, `.env.example`, and operations documentation. Never commit real keys.
+
+
+Performance implementation and measurements are recorded in [Performance audit](PERFORMANCE_AUDIT.md#local-implementation--first-optimization-pass). This pass preserves API response shapes and learning rules. Initial state is still a full-account download; server pagination, static cache-policy changes and long-lived review-state caching are separate work.
