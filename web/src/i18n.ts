@@ -396,6 +396,7 @@ registerTranslations({
   "görsel hesabında.": "images in your account.",
   "Temayı değiştir": "Switch theme",
   "Kelime çalışmana giriş yap": "Sign in to your word practice",
+  "Kullanıcı adı veya admin e-postası": "Username",
   "E-posta": "Email",
   Şifre: "Password",
   "Giriş yap": "Sign in",
