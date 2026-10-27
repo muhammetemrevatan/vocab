@@ -62,3 +62,8 @@ Do not attach multiple PocketBase instances to the same SQLite volume. This depl
 ## Sentence practice
 
 Deployment applies `003_sentences.go`, creating `sentences`, `sentence_daily_stats`, `sentence_progress`, and `sentence_answer_receipts` without changing existing word/phrase history. No additional environment variables are needed: preparation and optional assessment use the same Gemini/OpenRouter integration. Existing English examples can be translated and approved individually in sentence preparation; unapproved drafts are not asked. AI operations are not started automatically in bulk. Reload open tabs after deployment.
+
+
+## Grammar practice
+
+Migration `004_grammar.go` creates `grammar_sessions` and `grammar_answer_receipts` at startup, with direct collection access locked. Existing user learning records remain unchanged. Rebuild both frontend/backend and preserve `pb_data`; no extra environment variables are required when Gemini or OpenRouter is already configured. See [grammar practice](GRAMMAR_PRACTICE.md). This feature depends on AI for both round generation and assessment; no static fallback exercises are used.

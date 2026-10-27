@@ -1,3 +1,4 @@
+import { GrammarPractice, grammarPractice } from "./grammar";
 import { SentencePractice, sentencePractice } from "./sentences";
 import { applyAnswerUpdate } from "./answer-state";
 import { isLikelyWordTypo } from "./spelling";
@@ -37,6 +38,9 @@ const sentences = new SentencePractice(
     if (word?.sentence === en) word.sentenceTr = tr;
   },
 );
+const grammar = new GrammarPractice(() => {
+  if (view?.tab === "grammar") render();
+}, handleError);
 let phrases = freshPhraseView();
 let phraseStarted = false;
 let statisticsKind: StatisticsKind = "words";
@@ -94,6 +98,7 @@ function handleError(error: unknown) {
     view = null;
     phrases = freshPhraseView();
     sentences.reset();
+    grammar.reset();
     phraseStarted = false;
     phraseRequest = null;
     statisticsKind = "words";
@@ -121,7 +126,7 @@ function bindLanguage() {
   root
     .querySelector<HTMLSelectElement>("#language")
     ?.addEventListener("change", (event) => {
-      if (view?.busy || phrases.busy || sentences.busy) return;
+      if (view?.busy || phrases.busy || sentences.busy || grammar.busy) return;
       const language =
         (event.target as HTMLSelectElement).value === "tr" ? "tr" : "en";
       const form = root.querySelector<HTMLFormElement>(
@@ -299,23 +304,28 @@ function render() {
       ? views.practice(view)
       : view.tab === "phrases"
         ? phrasePractice(phrases)
-        : view.tab === "sentences"
-          ? sentencePractice(sentences)
-          : view.tab === "add"
-            ? views.wordForm(view.editing, hintEditWordId === view.editing?.id)
-            : view.tab === "words"
-              ? views.wordList(
-                  view.data.words,
-                  view.search,
-                  view.data.wordEditingLocked,
-                  wordPage,
+        : view.tab === "grammar"
+          ? grammarPractice(grammar)
+          : view.tab === "sentences"
+            ? sentencePractice(sentences)
+            : view.tab === "add"
+              ? views.wordForm(
+                  view.editing,
+                  hintEditWordId === view.editing?.id,
                 )
-              : view.tab === "stats"
-                ? statisticsSource(statisticsKind) +
-                  (!statisticsData
-                    ? html`<section class="content-card"><p>Çalışma bilgileri yükleniyor</p><button type="button" class="neutral-button" data-action="statistics-retry">Yeniden dene</button></section>`
-                    : html`${views.statsOverview(statisticsData, statisticsKind)}<section class="content-card">${views.statsTable(statisticsData.dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
-                : views.guide(view.data);
+              : view.tab === "words"
+                ? views.wordList(
+                    view.data.words,
+                    view.search,
+                    view.data.wordEditingLocked,
+                    wordPage,
+                  )
+                : view.tab === "stats"
+                  ? statisticsSource(statisticsKind) +
+                    (!statisticsData
+                      ? html`<section class="content-card"><p>Çalışma bilgileri yükleniyor</p><button type="button" class="neutral-button" data-action="statistics-retry">Yeniden dene</button></section>`
+                      : html`${views.statsOverview(statisticsData, statisticsKind)}<section class="content-card">${views.statsTable(statisticsData.dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
+                  : views.guide(view.data);
   root.innerHTML = html`<main class="app">${views.header(view.data, darkMode)}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
     .querySelector<HTMLInputElement>("#desktopBackup")
@@ -325,6 +335,7 @@ function render() {
     });
   bindLanguage();
   sentences.bind(root);
+  grammar.bind(root);
   root
     .querySelector<HTMLFormElement>("#phraseAnswerForm")
     ?.addEventListener("submit", (event) => {
@@ -397,10 +408,18 @@ function render() {
     });
   root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((button) =>
     button.addEventListener("click", () => {
-      if (!view || view.busy || sentences.busy || phrases.busy) return;
+      if (!view || view.busy || sentences.busy || phrases.busy || grammar.busy)
+        return;
       if (button.dataset.tab === "add" && view.data.wordEditingLocked) return;
       if (button.dataset.tab === "phrases") {
         void enterPhrases();
+        return;
+      }
+      if (button.dataset.tab === "grammar") {
+        view.tab = "grammar";
+        message = "";
+        render();
+        void grammar.enter();
         return;
       }
       if (button.dataset.tab === "sentences") {
@@ -705,6 +724,7 @@ async function saveWord(form: HTMLFormElement) {
       }
     }
     sentences.reset();
+    grammar.reset();
     await refresh();
     const updated =
       view.data.words.find((word) => word.id === saved.id) ?? saved;
@@ -765,6 +785,10 @@ async function action(button: HTMLButtonElement) {
   const name = button.dataset.action;
   const id = button.dataset.id;
   try {
+    if (name?.startsWith("grammar-")) {
+      await grammar.action(name);
+      return;
+    }
     if (name?.startsWith("sentence-")) {
       await sentences.action(name);
       return;
@@ -779,6 +803,7 @@ async function action(button: HTMLButtonElement) {
       view = null;
       phrases = freshPhraseView();
       sentences.reset();
+      grammar.reset();
       phraseStarted = false;
       phraseRequest = null;
       statisticsKind = "words";

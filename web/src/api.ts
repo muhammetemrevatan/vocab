@@ -1,4 +1,6 @@
 import type {
+  GrammarState,
+  GrammarSession,
   SentenceState,
   SentenceResult,
   AnswerInput,
@@ -262,3 +264,19 @@ export const sentenceAnswer = (
     input,
     input.evaluate ? {} : { ...fastAnswer, onRetry },
   );
+
+export const grammarState = () => request<GrammarState>("/grammar/state");
+export const grammarStart = (input: {
+  requestId: string;
+  tenses: string[];
+  count: number;
+}) => request<GrammarSession>("/grammar/start", "POST", input);
+export const grammarAnswer = (input: {
+  requestId: string;
+  sessionId: string;
+  questionId: string;
+  given: string;
+  language: string;
+}) => request<GrammarSession>("/grammar/answer", "POST", input);
+export const grammarNext = (sessionId: string, questionId: string) =>
+  request<GrammarSession>("/grammar/next", "POST", { sessionId, questionId });

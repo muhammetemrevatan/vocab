@@ -4,11 +4,12 @@ An account-based web application for learning English vocabulary, everyday phras
 
 ## Developer handover
 
-Start with the [Developer guide](docs/DEVELOPER_GUIDE.md). The handover documents, this README, and code identifiers are written in English. They describe the implementation as reviewed on **26 October 2026**, including its limitations rather than assuming every UI restriction is enforced by every API route.
+Start with the [Developer guide](docs/DEVELOPER_GUIDE.md). The handover documents, this README, and code identifiers are written in English. They describe the implementation as reviewed on **27 October 2026**, including its limitations rather than assuming every UI restriction is enforced by every API route.
 
 | Document | Contents |
 | --- | --- |
 | [Developer guide](docs/DEVELOPER_GUIDE.md) | Architecture, local setup, source map, request flows, security, AI, tests, CI, diagnostics, and change checklist |
+| [Grammar practice](docs/GRAMMAR_PRACTICE.md) | Optional AI-generated tense exercises, private questions, grading, sessions, and limits |
 | [Learning rules](docs/LEARNING_RULES.md) | Daily allowances, independent translation directions, review scheduling, scoring, hints, and practice modes |
 | [Data model](docs/DATA_MODEL.md) | Collections, ownership, JSON state, indexes, transactions, migrations, and desktop migration |
 | [API reference](docs/API_REFERENCE.md) | Complete custom route inventory, payloads, answer lifecycle, errors, limits, and retries |
@@ -20,6 +21,7 @@ Start with the [Developer guide](docs/DEVELOPER_GUIDE.md). The handover document
 - **Extra and hard word practice:** available through the daily completion screen. Hard practice selects studied words with difficulty at least 3. Both modes check answers without changing learning records.
 - **Phrase practice:** a separate daily plan, allowance of five new phrases, direction histories, and statistics. A versioned starter catalog contains 255 phrases.
 - **Sentence practice:** optional Turkish-to-English translation using studied words' approved example sentence pairs. Five new sentences per day plus reviews, independent of word/phrase records. English reference audio plays on new questions and after saved correct answers. Known answers are checked locally on the server; unmatched answers await explicit AI evaluation or confirmation as incorrect.
+- **Grammar practice:** choose from 12 English tense/aspect forms and 1–20 Turkish-to-English sentences per round. AI generates prompts from studied vocabulary and assesses answers. The tense stays hidden until assessment; incorrect results show a reference and rule reminder. Rounds are resumable, independent of existing scores, and have no daily quota. Provider rate limits still apply.
 - **Word management:** meanings, examples in both languages, private images, clipboard image previews, search, editing, and learned markers. Daily practice restricts adding/editing, with a specific hint-edit exception for the current word.
 - **Statistics:** Words/Phrases/Sentences selection, direction totals, daily results, and a separate three-day retention score. Word lists and daily statistics paginate at 20 entries.
 - **AI assistance:** meaning/example suggestions, optional context examples, sentence translation drafts, and explicit sentence assessment. Gemini can fall back to OpenRouter. AI does not add images.

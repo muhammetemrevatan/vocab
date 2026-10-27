@@ -143,3 +143,39 @@ func TestOpenRouterRejectsPaidModelsBeforeSending(t *testing.T) {
 		t.Fatal("Paid model accepted")
 	}
 }
+
+func TestAIGrammarTokenBudgetPreservesFallback(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "fake-budget-gemini")
+	t.Setenv("OPENROUTER_API_KEY", "fake-budget-router")
+	t.Setenv("OPENROUTER_TEXT_MODEL", "openrouter/free")
+	previous := aiHTTPClient
+	t.Cleanup(func() { aiHTTPClient = previous })
+	calls := 0
+	aiHTTPClient = &http.Client{Transport: aiTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if r.URL.Host == "generativelanguage.googleapis.com" {
+			config := body["generationConfig"].(map[string]any)
+			if config["maxOutputTokens"] != float64(2400) {
+				t.Fatal("Gemini grammar budget missing")
+			}
+			return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header)}, nil
+		}
+		if body["max_tokens"] != float64(2400) || body["model"] != "openrouter/free" {
+			t.Fatal("OpenRouter budget or free-model guard changed")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"choices":[{"message":{"content":"{\"valid\":true}"}}]}`)), Header: make(http.Header)}, nil
+	})}
+	_, err := askAIWithLimit(context.Background(), "Isolated grammar test", func(value string) error {
+		if !json.Valid([]byte(value)) {
+			return errors.New("invalid")
+		}
+		return nil
+	}, 2400)
+	if err != nil || calls != 2 {
+		t.Fatalf("Budgeted fallback failed: calls=%d err=%v", calls, err)
+	}
+}

@@ -3,7 +3,7 @@
 This guide helps a developer opening the repository for the first time run the application, understand its business rules, and continue development safely. It describes behavior implemented in the source, including current limitations.
 
 - Source review date: **27 October 2026**.
-- Base application revision: **`a8c11d2`**, with local spelling-warning and correct-sentence audio changes described below. This does not establish the production revision; deployment must be verified separately.
+- Base application revision: **`3575e3a`**, with the local grammar practice feature described below. This does not establish the production revision; deployment must be verified separately.
 - Repository: `muhammetemrevatan/vocab`; default branch: `main`.
 - Production URL: `https://vocab.muhammetemrevatan.com`.
 - Communication with the product owner is in Turkish. Code identifiers, README, and developer documentation are in English.
@@ -14,7 +14,8 @@ This guide helps a developer opening the repository for the first time run the a
 2. [Learning and product rules](LEARNING_RULES.md): question order, scores, allowances, and exceptions.
 3. [Database and state model](DATA_MODEL.md): collections, JSON state, relations, and integrity.
 4. [API reference](API_REFERENCE.md): endpoints, request/response examples, and errors.
-5. [Deployment and operations](deployment.md): Dokploy, Cloudflare, accounts, and persistent storage.
+5. [Grammar practice](GRAMMAR_PRACTICE.md): independent AI-generated tense rounds and assessment.
+6. [Deployment and operations](deployment.md): Dokploy, Cloudflare, accounts, and persistent storage.
 
 ## 1. Product and scope
 
@@ -28,6 +29,7 @@ Main screens:
 | Practice | Daily word plan, two translation directions, hints, extra practice, and hard words | `web/src/views.ts`, `server/review.go`, `server/routes.go` |
 | Phrase practice | Starter catalog of 255 phrases; independent learning plan | `server/phrases.go`, `server/phrase_catalog.go`, `web/src/phrase-views.ts` |
 | Sentence practice | Translate examples from studied words from Turkish into English | `server/sentences.go`, `web/src/sentences.ts` |
+| Grammar practice | Optional AI-generated Turkish-to-English rounds; 12 forms, chosen length, hidden target tense and feedback | `server/grammar.go`, `web/src/grammar.ts` |
 | Add word | Meanings, English example, Turkish sentence translation, image, and AI suggestions | `web/src/views.ts`, `server/routes.go` |
 | My words | Search, edit, delete, learned marker, and initial desktop migration | `web/src/views.ts`, `server/desktop_import.go` |
 | Statistics | Words / Phrases / Sentences selection; daily and directional results | `web/src/views.ts`, `web/src/pagination.ts` |
@@ -133,6 +135,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | `server/phrases.go` | Phrase matching, catalog initialization, and independent state/next/answer |
 | `server/phrase_catalog.go` | Versioned starter phrases and accepted alternatives |
 | `server/sentences.go` | Sentence pairs, draft/approval, source synchronization, revisions, audio data, active questions, and optional AI assessment |
+| `server/grammar.go` | Tense catalog, AI generation/assessment, private round state and receipt-based grading |
 | `server/hard_practice.go` | Daily completion check and difficulty >= 3 pool |
 | `server/ai.go` | Provider order, timeouts, HTTP requests, JSON validation, and free-model restriction |
 | `server/ai_limit.go` | Six AI operations per user per rolling minute; process-local mutex/map |
@@ -141,6 +144,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | `web/src/main.ts` | Main state, rendering, authentication, navigation, word/phrase controllers, and event binding |
 | `web/src/views.ts` | HTML templates for practice, forms, lists, statistics, and `guide()` |
 | `web/src/sentences.ts` | `SentencePractice` controller and sentence screen template |
+| `web/src/grammar.ts` | Grammar setup, controller, question, feedback and resumed round |
 | `web/src/phrase-views.ts` | Phrase screen and statistics source selector |
 | `web/src/api.ts` | Auth storage, shared HTTP layer, timeouts/network retries, and image object-URL cache |
 | `web/src/spelling.ts` | Conservative one-edit English word detection for an unscored client-side review warning |
@@ -231,6 +235,7 @@ AI use cases:
 - Word suggestion: `meanings`, `sentence`, and the full translation `sentenceTr`.
 - Optional context: two English examples and target-word meanings appropriate to them. `ContextExample.meanings` is not a full sentence translation.
 - Sentence preparation: a Turkish draft of an existing English example; approval is required before practice.
+- Grammar rounds: generate questions from studied words and assess every answer with AI. Grammar shares the limiter, but has independent sessions and no daily quota; see [grammar practice](GRAMMAR_PRACTICE.md).
 - Sentence assessment: evaluate an alternative English translation only when requested. The prompt checks negation, tense, missing clauses, and material grammar errors. AI judgments are not guaranteed correct.
 
 `allowAIGeneration()` permits at most six operations per user per rolling minute; restarting the process resets this in-memory limit. A migration also configures a PocketBase rate limit for `/api/wordbox/ai/`; that prefix alone does not cover all other AI routes. Cached context is reused without generation. External OpenRouter quotas, availability, and access are separate from this application limit; the application does not guarantee a fixed free daily allowance. Gemini billing depends on the Google project.
@@ -259,6 +264,7 @@ The frontend build runs strict TypeScript checks and Vite. `noUncheckedIndexedAc
 | `server/word_editing_test.go` | Daily lock, missing hints, current-word-only exception |
 | `server/phrases_test.go` | Catalog of 255, normalization, separate phrase history |
 | `server/sentences_test.go` | Allowance, approval, active questions, revisions, AI failures, supported answers, older clients |
+| `server/grammar_test.go`, `web/tests/grammar.test.mjs` | Selected tense coverage, hidden references, account isolation, resumed rounds, AI failure and idempotency |
 | `server/ai_test.go` | Provider fallback, timeout/network failures, key secrecy, paid-model rejection |
 | `server/desktop_import_test.go` | Atomic migration, repeat file handling, compatibility |
 | `server/hard_practice_test.go`, `server/http_flow_test.go` | Hard-practice conditions, real HTTP login, strict JSON |

@@ -29,6 +29,8 @@ Custom base collections include `owner`, `created`, and `updated`. PocketBase sy
 | `sentence_daily_stats` | `day`, `stats` | `(owner,day)` |
 | `sentence_progress` | `state` | `owner` |
 | `sentence_answer_receipts` | `request_id`, `result` | `(owner,request_id)` |
+| `grammar_sessions` | `request_id`, private `state` (1 MiB) | `(owner,request_id)` |
+| `grammar_answer_receipts` | `request_id`, `result` (64 KiB) | `(owner,request_id)` |
 
 `words.en_key` normalizes English case and whitespace. Phrase keys use the broader `phraseKey()` normalization. Different users may have the same English word; duplicate words within one account are prevented.
 
@@ -38,7 +40,7 @@ Custom base collections include `owner`, `created`, and `updated`. PocketBase sy
 
 - `users` list/view/update is restricted to the current user; normal clients cannot create/delete users. Superusers have separate privileges.
 - `ownerCollection()` sets list/view to `owner = @request.auth.id`; direct create/update/delete is disabled.
-- `sentences` also disables direct list/view. Access is through custom application routes.
+- `sentences`, `grammar_sessions` and `grammar_answer_receipts` also disable direct list/view. Access is through custom application routes.
 - Custom routes require an authenticated `users` account. `currentUser()` comes from the token; request JSON cannot select `owner`.
 - Write paths use `ownedWord()` or equivalent ownership checks and transactions.
 - Images are protected; use the application's ownership-checked image endpoint.
@@ -165,7 +167,14 @@ This is not general synchronization, daily backup restoration, or merging of phr
 | `002_phrases.go` | Separate phrase collections |
 | `002_security.go` | Enable PocketBase rate-limit settings |
 | `003_sentences.go` | Sentence source relation and separate sentence collections |
+| `004_grammar.go` | Private grammar sessions and answer receipts |
 
 Existing migration registrations use `nil` rollback functions; do not assume automatic down migrations. Files register during Go package initialization and integrate with PocketBase's migration infrastructure. The two `002_` prefixes are current names; add a migration rather than editing/renaming already-applied files. A local file's presence does not establish that production applied it.
 
 For schema changes, consider older JSON with absent fields, frontend DTOs, compact answer updates, desktop import, and requests from old open tabs together. Examples: old word PATCH compatibility in `sentences_test.go`, ID remapping in `desktop_import_test.go`, and idempotent/concurrent answers in `routes_test.go`.
+
+## 12. Grammar sessions
+
+Grammar does not reuse WordState, DailyStats or directional review history. Its private session JSON stores selected tense IDs, ordered generated questions, current index, and optional question results. Each question snapshots source word ID/text, Turkish prompt, English reference and target form. Public ungraded questions contain only ID/Turkish. Feedback is exposed only after assessment.
+
+Creating a round revalidates source ownership/studied status/text after AI, then saves the session with a unique start request ID. Assessment revalidates the active ungraded index after AI and saves result plus receipt transactionally. Next advances only assessed questions and treats an immediate retry of the previous question ID as idempotent. The latest round is resumable; older rounds remain stored without a history browser or retention policy. Source changes after creation do not rewrite existing rounds. See [grammar persistence](GRAMMAR_PRACTICE.md#persistence-and-lifecycle).

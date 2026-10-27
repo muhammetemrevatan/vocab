@@ -73,6 +73,7 @@ export function tabs(tab: Tab, editingLocked = false) {
     ["practice", translate("Alıştırma")],
     ["phrases", translate("Kalıp alıştırması")],
     ["sentences", translate("Cümle alıştırması")],
+    ["grammar", translate("Gramer alıştırması")],
     ["add", translate("Kelime Ekle")],
     ["words", translate("Kelimelerim")],
     ["stats", translate("İstatistik")],
@@ -361,8 +362,9 @@ export function guide(data?: AppState) {
     },
     {
       title: translate("15. Cümle alıştırması"),
-      body: html`<p>Yeni cümle açıldığında İngilizcesi otomatik seslendirilir. Dinle düğmesiyle yeniden dinleyebilirsin; İngilizce metin Cevabı göster ile açılır. Seslendirme sorunun bir parçasıdır; Cevabı göster ile yazılı cevabı açmak destekli deneme sayılır.</p><p>Cümle alıştırması bağımsızdır. Günde 5 yeni cümle ve zamanı gelen tekrarlar vardır. Türkçe cümleyi İngilizceye çevirirsin. Yalnızca daha önce çalıştığın kelimelerin onaylı çevirileri seçilir. Tekrar aralıkları 1, 2, 3, 7, 14 ve 30 gündür; yanlışlar aynı oturumda yeniden gelir. İngilizce cevabı açmak destekli deneme sayılır. Kayıtlı örnek ve onaylı alternatifler hızlı kontrol edilir. Eşleşmeyen cevap henüz yanlış sayılmaz; AI ile değerlendirebilir veya yanlış olarak kaydedebilirsin. AI hatası kayıt oluşturmaz. Cümle metni değişirse o cümlenin ilerlemesi sıfırlanır; kelime ve kalıp geçmişi etkilenmez.</p>`,
+      body: html`<p>Yeni cümle açıldığında İngilizcesi otomatik seslendirilir. Dinle düğmesiyle yeniden dinleyebilirsin; İngilizce metin Cevabı göster ile açılır. Seslendirme sorunun bir parçasıdır; Cevabı göster ile yazılı cevabı açmak destekli deneme sayılır.</p><p>Cümle alıştırması bağımsızdır. Günde 5 yeni cümle ve zamanı gelen tekrarlar vardır. Türkçe cümleyi İngilizceye çevirirsin. Yalnızca daha önce çalıştığın kelimelerin onaylı çevirileri seçilir. Tekrar aralıkları 1, 2, 3, 7, 14 ve 30 gündür; yanlışlar aynı oturumda yeniden gelir. İngilizce cevabı açmak destekli deneme sayılır. Kayıtlı örnek ve onaylı alternatifler hızlı kontrol edilir. Eşleşmeyen cevap henüz yanlış sayılmaz; AI ile değerlendirebilir veya yanlış olarak kaydedebilirsin. AI hatası kayıt oluşturmaz. Yeni cümle geldiğinde ve doğru cevabın kaydedildiğinde kayıtlı İngilizce örnek otomatik okunur. Dinle düğmesiyle tekrar oynatabilirsin. Cümle metni değişirse o cümlenin ilerlemesi sıfırlanır; kelime ve kalıp geçmişi etkilenmez.</p>`,
     },
   );
+  sections.push({ title: translate("16. Gramer alıştırması"), body: html`<p>Gramer alıştırması bağımsız ve isteğe bağlıdır. Başlamadan önce 12 zaman biçiminden istediklerini ve 1–20 cümlelik tur uzunluğunu seçersin. Günlük sınır yoktur; istediğin kadar yeni tur açabilirsin. AI, daha önce çalıştığın kelimelerle Türkçe cümleler hazırlar; sen İngilizcesini yazarsın. Soruda zamanın adı veya İngilizce cevap gösterilmez. Cevabı AI değerlendirir; yanlışta doğru örnek, zaman adı, yapı ve gramer açıklaması gösterilir. AI hatası cevap kaydetmez. Son turun sunucuda saklanır ve yeniden açılabilir; kelime, kalıp ve cümle puanların ile tekrar planların etkilenmez. AI hizmetinin kota ve hız sınırları geçerlidir.</p>` });
   return html`<header class="page-intro"><h1 class="page-heading">Vocab nasıl çalışır?</h1><p class="page-subtitle">Günlük planın, tekrar kuralları ve çalışma araçları.</p></header>${score}<section class="guide-list">${sections.map((section, index) => html`<details class="guide-item" ${index === 0 ? "open" : ""}><summary>${section.title}</summary><div class="guide-copy">${section.body}</div></details>`).join("")}</section>`;
 }

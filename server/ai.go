@@ -20,12 +20,16 @@ func aiConfigured() bool {
 }
 
 func askAI(ctx context.Context, prompt string, validate func(string) error) (string, error) {
+	return askAIWithLimit(ctx, prompt, validate, 0)
+}
+
+func askAIWithLimit(ctx context.Context, prompt string, validate func(string) error, maxTokens int) (string, error) {
 	providers := []struct {
 		name, key string
 		ask       func(context.Context, string) (string, error)
 	}{
-		{"Gemini", "GEMINI_API_KEY", askGemini},
-		{"OpenRouter", "OPENROUTER_API_KEY", askOpenRouter},
+		{"Gemini", "GEMINI_API_KEY", func(ctx context.Context, prompt string) (string, error) { return askGemini(ctx, prompt, maxTokens) }},
+		{"OpenRouter", "OPENROUTER_API_KEY", func(ctx context.Context, prompt string) (string, error) { return askOpenRouter(ctx, prompt, maxTokens) }},
 	}
 	var failures []string
 	for _, provider := range providers {
@@ -84,7 +88,7 @@ func aiRequest(ctx context.Context, url, header, key string, payload any, output
 	return nil
 }
 
-func askGemini(ctx context.Context, prompt string) (string, error) {
+func askGemini(ctx context.Context, prompt string, limits ...int) (string, error) {
 	model := strings.TrimSpace(os.Getenv("GEMINI_TEXT_MODEL"))
 	if model == "" {
 		model = "gemini-3.1-flash-lite"
@@ -98,9 +102,13 @@ func askGemini(ctx context.Context, prompt string) (string, error) {
 			} `json:"content"`
 		} `json:"candidates"`
 	}
+	config := map[string]any{"responseMimeType": "application/json"}
+	if len(limits) > 0 && limits[0] > 0 {
+		config["maxOutputTokens"] = limits[0]
+	}
 	err := aiRequest(ctx, "https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent", "x-goog-api-key", strings.TrimSpace(os.Getenv("GEMINI_API_KEY")), map[string]any{
 		"contents":         []any{map[string]any{"parts": []any{map[string]string{"text": prompt}}}},
-		"generationConfig": map[string]any{"responseMimeType": "application/json"},
+		"generationConfig": config,
 	}, &output)
 	if err != nil {
 		return "", err
@@ -115,7 +123,7 @@ func askGemini(ctx context.Context, prompt string) (string, error) {
 	return strings.Join(parts, ""), nil
 }
 
-func askOpenRouter(ctx context.Context, prompt string) (string, error) {
+func askOpenRouter(ctx context.Context, prompt string, limits ...int) (string, error) {
 	model := strings.TrimSpace(os.Getenv("OPENROUTER_TEXT_MODEL"))
 	if model == "" {
 		model = "openrouter/free"
@@ -130,9 +138,13 @@ func askOpenRouter(ctx context.Context, prompt string) (string, error) {
 			} `json:"message"`
 		} `json:"choices"`
 	}
+	maxTokens := 1200
+	if len(limits) > 0 && limits[0] > 0 {
+		maxTokens = limits[0]
+	}
 	err := aiRequest(ctx, "https://openrouter.ai/api/v1/chat/completions", "Authorization", "Bearer "+strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY")), map[string]any{
 		"model": model, "messages": []map[string]string{{"role": "user", "content": prompt}},
-		"response_format": map[string]string{"type": "json_object"}, "max_tokens": 1200, "stream": false,
+		"response_format": map[string]string{"type": "json_object"}, "max_tokens": maxTokens, "stream": false,
 	}, &output)
 	if err != nil {
 		return "", err

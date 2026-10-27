@@ -2949,3 +2949,21 @@ button:disabled {
   max-width: 100%;
   white-space: normal;
 }
+
+.grammar-setup fieldset { border: 0; padding: 0; min-width: 0; }
+.grammar-setup legend { font-size: 1.2rem; font-weight: 600; }
+.grammar-tense-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 24px 0; }
+.grammar-tense-option { display: flex; align-items: center; gap: 10px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-muted); cursor: pointer; line-height: 1.5; }
+.grammar-tense-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.grammar-tense-option input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
+.grammar-setup .field { max-width: 240px; }
+.grammar-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+.grammar-metrics > span { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface-muted); color: var(--muted); }
+.grammar-metrics strong { font-size: 1.4rem; color: var(--text); }
+.grammar-card { max-width: 900px; margin-inline: auto; }
+.grammar-explanation { margin-top: 20px; padding: 20px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface-muted); overflow-wrap: anywhere; line-height: 1.7; }
+.grammar-explanation h3 { font-size: 0.95rem; font-weight: 600; margin-top: 20px; }
+.grammar-explanation h3:first-child { margin-top: 0; }
+.grammar-formula { color: var(--accent); }
+@media (max-width: 1000px) { .grammar-tense-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .grammar-tense-grid { grid-template-columns: 1fr; } .grammar-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grammar-card { padding: 24px; } }

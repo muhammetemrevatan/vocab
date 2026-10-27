@@ -31,6 +31,10 @@ Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word ret
 
 | Method | Path | Request / operation | Successful response |
 | --- | --- | --- | --- |
+| GET | `/grammar/state` | Options and latest round | `{tenses, eligibleWords, maxCount: 20, session}` |
+| POST | `/grammar/start` | `{requestId, tenses: string[], count}` | `GrammarSession` |
+| POST | `/grammar/answer` | `{requestId, sessionId, questionId, given, language}` | `GrammarSession` with assessed result |
+| POST | `/grammar/next` | `{sessionId, questionId}` | `GrammarSession` |
 | GET | `/state` | Full word-domain state | `State` |
 | POST | `/next` | `{direction}` | `{question, study, wordEditingLocked}` |
 | POST | `/answer` | Word answer; contract below | `AnswerOutcome` |
@@ -224,3 +228,13 @@ The general client timeout is 60 seconds; login uses 30 seconds. Normal word/phr
 A missing response does not prove a failed commit. Sending the same answer with a new requestId before resolving its status can count twice. Completed receipt IDs return their stored result; do not assign a new meaning to an ID after changing content or day.
 
 Sentence-answer `replyJSON` responses include `Server-Timing: app;dur=...`. This measures handler processing, not DNS/TLS/transport/body download, and does not cover every error path or endpoint. Diagnose request IDs, status, Timing, and asset hashes. Do not put tokens or private user sentences in public issue reports.
+
+## 9. Grammar rounds
+
+Grammar routes require normal user authentication but no daily completion. Start accepts 1–12 distinct supported tense IDs and count 1–20. Default UI count is five. Tense IDs and English names/formulas/localized reminders come from state. Only studied vocabulary is eligible. Start uses a 16–80-byte requestId; replay returns the existing round without another generation call.
+
+GrammarSession contains `{id, total, position, answered, correct, incorrect, completed, question, result?}`. An ungraded question is `{id, tr}` only. English, source word and target tense are not sent with the prompt. An assessed result contains `{correct, given, expected, tense, formula, rule, explanation}`. State resumes the latest round, including already assessed feedback, with no writes to other learning domains.
+
+Every answer calls AI unless a saved receipt already exists. `given` must be nonempty and at most 2000 bytes. `language: "tr"` requests Turkish feedback/rule reminders; otherwise English is used. A provider failure returns 503 without an answer/receipt. Active-question conflicts return 409 and foreign sessions 404. Next requires a saved result; replaying the immediately previous question ID does not skip another question. Final next returns completed totals with `question: null`.
+
+Grammar requests use the general 60-second timeout and no automatic AI retry. Preserve start/answer request IDs across manual retry after uncertain network failure. A new round needs a new start ID even with identical settings. Existing provider fallback, free-model restrictions and rate limits apply. Full lifecycle: [Grammar practice](GRAMMAR_PRACTICE.md).

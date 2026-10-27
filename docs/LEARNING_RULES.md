@@ -2,7 +2,7 @@
 
 [Developer guide](DEVELOPER_GUIDE.md) · [Data model](DATA_MODEL.md) · [API reference](API_REFERENCE.md)
 
-Source references: `server/review.go`, `server/routes.go`, `server/phrases.go`, `server/sentences.go`, and `web/src/views.ts`. Reviewed on 26 October 2026 at application revision `a8c11d2`. Thresholds are product decisions; update tests and user-facing `guide()` text whenever they change.
+Source references: `server/review.go`, `server/routes.go`, `server/phrases.go`, `server/sentences.go`, and `web/src/views.ts`. Reviewed on 27 October 2026; base application revision `3575e3a` plus local grammar practice changes. Thresholds are product decisions; update tests and user-facing `guide()` text whenever they change.
 
 ## 1. Practice modes are independent
 
@@ -13,6 +13,7 @@ Source references: `server/review.go`, `server/routes.go`, `server/phrases.go`, 
 | Hard words | Studied words with `difficulty >= 3` | UI and server require daily word completion | None; answer checking only |
 | Phrases | Catalog of 255 initialized on first access | Independent of word completion | Phrase records only |
 | Sentences | Approved sentence pair linked to a studied word | Optional; independent of word/phrase completion | Sentence records only |
+| Grammar | AI-generated prompts using studied vocabulary and chosen tense/aspect forms | Optional at any time; 1–20 questions per round with no daily quota | Grammar sessions and receipts only |
 
 Words, phrases, and sentences reuse core review functions but have separate collections, daily counters, and progress records. Extra/hard practice does not persist answers through `applyAnswer()`.
 
@@ -199,3 +200,11 @@ While AI runs, another device may edit or answer the sentence. AI runs outside t
 - Hiding a UI button does not replace server authorization.
 
 Choose relevant tests from the [test map](DEVELOPER_GUIDE.md#8-tests-and-validation). Update this document and the user-facing `guide()` whenever a business rule changes.
+
+## 14. Grammar practice
+
+Grammar is an independent Turkish-to-English exercise. Users choose from 12 tense/aspect forms and a round length of 1–20, default five. Rounds can be repeated without a daily quota, including before word practice is complete. Only studied words (`asked > 0`) are used as target vocabulary. When there are enough questions, every selected form is included; smaller rounds use a random subset. Word reuse is allowed when the studied pool is small.
+
+AI creates a complete round and assesses every answer. Before assessment, the active prompt reveals neither English nor its target form. Incorrect answers show the reference translation, form name, structure, localized reminder and AI feedback. Natural valid alternatives can be accepted; genuine ambiguity in Turkish should not be penalized solely because the reference chose another form. Provider errors do not create wrong answers, and lost responses must be retried with the same request ID.
+
+Grammar has no first-retention history, new-item daily allowance, paired-word failure or spaced-repetition schedule. It never changes existing word/phrase/sentence scores or review dates. The latest round and its assessed answers can be resumed. AI service quotas and the shared application rate limiter still apply. See [grammar practice](GRAMMAR_PRACTICE.md) for lifecycle and limitations.

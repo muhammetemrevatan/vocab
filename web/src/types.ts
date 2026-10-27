@@ -99,7 +99,14 @@ export type AnswerResult = {
   >;
 };
 export type Tab =
-  "practice" | "phrases" | "sentences" | "add" | "words" | "stats" | "guide";
+  | "practice"
+  | "phrases"
+  | "sentences"
+  | "grammar"
+  | "add"
+  | "words"
+  | "stats"
+  | "guide";
 
 export type StatisticsKind = "words" | "phrases" | "sentences";
 export type SentenceCandidate = {
@@ -113,4 +120,38 @@ export type SentenceState = { data: AppState; candidates: SentenceCandidate[] };
 export type SentenceResult = Partial<AnswerResult> & {
   pending?: boolean;
   feedback?: string;
+};
+
+export type GrammarTense = {
+  id: string;
+  name: string;
+  formula: string;
+  ruleEn: string;
+  ruleTr: string;
+};
+export type GrammarFeedback = {
+  correct: boolean;
+  given: string;
+  expected: string;
+  tense: string;
+  formula: string;
+  rule: string;
+  explanation: string;
+};
+export type GrammarSession = {
+  id: string;
+  total: number;
+  position: number;
+  answered: number;
+  correct: number;
+  incorrect: number;
+  completed: boolean;
+  question: { id: string; tr: string } | null;
+  result?: GrammarFeedback;
+};
+export type GrammarState = {
+  tenses: GrammarTense[];
+  eligibleWords: number;
+  maxCount: number;
+  session: GrammarSession | null;
 };
