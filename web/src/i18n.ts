@@ -476,7 +476,8 @@ registerTranslations({
 });
 
 registerTranslations({
-  "İngilizce cümlenin Türkçe çevirisini yaz…": "Write the Turkish translation of the English sentence…",
+  "İngilizce cümlenin Türkçe çevirisini yaz…":
+    "Write the Turkish translation of the English sentence…",
 });
 
 registerTranslations({
@@ -493,4 +494,15 @@ registerTranslations({
 registerTranslations({
   "Yönetim panelinde kayıt istekleri, onaylı kullanıcılar ve adminler ayrı bölümlerde gösterilir. Kullanıcı adıyla arayabilir, sayfa başına en fazla 20 hesap görebilirsin. Yalnızca adminler onaylı hesapların kullanıcı adını, avatarını ve rolünü düzenleyebilir. Değişiklikler önce inceleme ekranında gösterilir; ayrıca onaylayınca kaydedilir. Son adminin yetkisi kaldırılamaz. Aynı hesap bu sırada değişmişse eski ekranın üzerine kaydedilmez; listeyi yenilemen gerekir. Şifreler görüntülenmez veya bu panelden değiştirilmez. Admin rolü kaldırılırsa kayıtlı e-posta temizlenir ve hesap kullanıcı adıyla giriş yapar. E-posta silindiğinde mevcut oturumlar geçersiz olur; kendi hesabını düzenliyorsan yeniden giriş istenir. Uygulama adminliği PocketBase superuser yetkisi vermez.":
     "The Admin panel separates registration requests, approved users and admins. Search by username and view up to 20 accounts per page. Only admins can edit approved accounts' usernames, avatars and roles. Changes are reviewed first and saved after a separate confirmation. The last admin cannot be demoted. If the account changes while it is being edited, stale changes are rejected; refresh the list. Passwords are never shown or changed in this panel. Removing the admin role clears any stored email and the account signs in by username. Clearing email invalidates existing sessions; editing your own account can require signing in again. Application admin status does not grant PocketBase superuser privileges.",
+});
+
+registerTranslations({
+  "Çalışmaya başlanan kelimeler": "Words started",
+  "Çalışmaya başlanan kalıplar": "Phrases started",
+  "Henüz çalışılmayan kelimeler:": "Words not yet started:",
+  "Henüz çalışılmayan kalıplar:": "Phrases not yet started:",
+  "En az bir kez cevapladığın kayıtlar sayılır. İki yönde çalışmak aynı kaydı iki kez saymaz; bu sayı öğrenildiği anlamına gelmez.":
+    "Counts items answered at least once. Practising both directions counts each item once; started does not mean learned.",
+  "Kelime ve kalıp istatistiklerinde çalışmaya başlanan / toplam sayısı gösterilir. En az bir kayıtlı cevabı olan her kelime veya kalıp, doğru ya da yanlış olmasına ve yönüne bakılmadan bir kez sayılır. Henüz cevaplanmayan kayıtlar ayrıca gösterilir. Bu sayı, Öğrenildi işaretinden ve başarı oranından bağımsızdır. Üst çubukta toplam kelime ve genel başarı gösterilir; üç günlük öğrenme puanı istatistiklerde kalır.":
+    "Word and phrase statistics show started / total items. Each word or phrase with at least one recorded answer is counted once, regardless of correctness or translation direction. Items not yet answered are shown separately. This count is independent of the Learned marker and accuracy. The top bar shows total words and overall accuracy; the three-day learning score remains in Statistics.",
 });

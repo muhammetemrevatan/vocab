@@ -92,7 +92,7 @@ test("navigation preserves sign out and the persistent theme control", () => {
   const header = views.header(data, true);
   assert.match(header, /data-action="logout"/);
   assert.match(header, /data-action="toggle-theme"/);
-  assert.match(header, /3 günlük öğrenme/);
+  assert.doesNotMatch(header, /3 günlük öğrenme/);
   assert.match(header, /data-tab="guide"/);
   assert.doesNotMatch(views.tabs("practice"), /data-tab="guide"/);
 });
@@ -274,6 +274,79 @@ test("spelling review keeps answers editable and hides feedback until explicit e
       /Henüz doğru veya yanlış kaydedilmedi/,
     );
     assert.match(views.guide(data), /küçük yazım hatası uyarısı/);
+  } finally {
+    setLanguage("tr");
+  }
+});
+
+test("started coverage counts distinct answered records in each vocabulary domain", () => {
+  const coverageData = {
+    ...data,
+    words: [
+      word,
+      { ...word, id: "incorrect-first", asked: 1, correct: 0, incorrect: 1 },
+      { ...word, id: "legacy", asked: 3, directionReview: undefined },
+      { ...word, id: "unanswered", asked: 0, directionReview: undefined },
+      {
+        ...word,
+        id: "marked-only",
+        asked: 0,
+        learned: true,
+        nextReviewDate: "2026-11-20",
+        directionReview: undefined,
+      },
+    ],
+  };
+  for (const kind of ["words", "phrases"]) {
+    const markup = views.statsOverview(coverageData, kind);
+    assert.match(markup, /<strong>3 \/ 5<\/strong>/);
+    assert.match(markup, /style="width:60%"/);
+    assert.match(
+      markup,
+      /Henüz çalışılmayan (kelimeler|kalıplar): <strong>2<\/strong>/,
+    );
+    assert.match(markup, /Çalışmaya başlanan (kelimeler|kalıplar)/);
+    assert.match(markup, /bu sayı öğrenildiği anlamına gelmez/);
+  }
+  assert.doesNotMatch(
+    views.statsOverview(coverageData, "sentences"),
+    /study-coverage/,
+  );
+});
+
+test("empty and fully started catalogs have finite coverage", () => {
+  for (const kind of ["words", "phrases"]) {
+    const empty = views.statsOverview({ ...data, words: [] }, kind);
+    assert.match(empty, /<strong>0 \/ 0<\/strong>/);
+    assert.match(empty, /style="width:0%"/);
+    assert.doesNotMatch(empty, /NaN|Infinity/);
+    const full = views.statsOverview(data, kind);
+    assert.match(full, /<strong>1 \/ 1<\/strong>/);
+    assert.match(full, /style="width:100%"/);
+  }
+});
+
+test("coverage labels and guide are translated while the header keeps only two metrics", () => {
+  setLanguage("en");
+  try {
+    for (const [kind, title] of [
+      ["words", "Words"],
+      ["phrases", "Phrases"],
+    ]) {
+      const markup = views.statsOverview(data, kind);
+      assert.ok(markup.includes(`${title} started`));
+      assert.ok(markup.includes(`${title} not yet started:`));
+      assert.doesNotMatch(markup, /Çalışmaya|Henüz|öğrenildiği/);
+      assert.match(markup, /started does not mean learned/);
+    }
+    const header = views.header(data);
+    assert.equal((header.match(/class="chip"/g) ?? []).length, 2);
+    assert.doesNotMatch(header, /3-day learning|3 günlük öğrenme/);
+    assert.match(views.statsOverview(data), /3-day learning/);
+    assert.match(
+      views.guide(data),
+      /Word and phrase statistics show started \/ total items/,
+    );
   } finally {
     setLanguage("tr");
   }

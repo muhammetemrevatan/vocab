@@ -3036,3 +3036,37 @@ button:disabled {
 .account-editor form { display: grid; gap: 18px; }
 .account-role-warning { padding: 16px; border: 1px solid var(--accent); border-radius: 12px; line-height: 1.6; }
 @media (max-width:600px) { .admin-search { align-items: stretch; flex-direction: column; } .account-editor { padding: 20px; } }
+
+.study-coverage {
+  margin: 22px 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface-muted);
+}
+.study-coverage-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.study-coverage h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.study-coverage-heading strong {
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.study-coverage p {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.study-coverage .progress-track {
+  margin-top: 16px;
+}
