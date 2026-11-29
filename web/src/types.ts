@@ -100,6 +100,7 @@ export type AnswerResult = {
 };
 export type Tab =
   | "profile"
+  | "settings"
   | "admin"
   | "practice"
   | "phrases"
@@ -192,8 +193,24 @@ export type ManagedAccounts = {
   adminCount: number;
 };
 export type AccountUpdate = {
-  username: string;
   role: "admin" | "user";
   avatarId: string;
   expectedUpdated: string;
+};
+
+export type PasswordRecoveryRequest = {
+  id: string;
+  username: string;
+  created: string;
+  studiedCount: number | null;
+  lastStudyDay: string;
+  recordedCount: number;
+  recordedLastStudyDay: string;
+};
+
+export type PasswordRecoveryPage = {
+  items: PasswordRecoveryRequest[];
+  total: number;
+  page: number;
+  pageSize: number;
 };

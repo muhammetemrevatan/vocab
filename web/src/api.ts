@@ -6,6 +6,7 @@ import type {
   AccountUpdate,
   AccountOptions,
   PendingAccounts,
+  PasswordRecoveryPage,
   GrammarState,
   GrammarSession,
   SentenceState,
@@ -88,15 +89,16 @@ async function response(
   timeoutMs = 60000,
   signal?: AbortSignal,
 ) {
+  const token = authData()?.token;
   const result = await fetch(`/api/wordbox${path}`, {
     method,
     headers:
       body instanceof FormData
-        ? { Authorization: authData()?.token ?? "", Accept: "application/json" }
+        ? { Authorization: token ?? "", Accept: "application/json" }
         : {
             "Content-Type": "application/json",
             Accept: "application/json",
-            Authorization: authData()?.token ?? "",
+            Authorization: token ?? "",
           },
     body:
       body instanceof FormData
@@ -109,6 +111,8 @@ async function response(
       : AbortSignal.timeout(timeoutMs),
   });
   if (result.status === 401) {
+    if (authData()?.token !== token)
+      throw new Error(translate("Oturumun sona erdi. Yeniden giriş yap."));
     logout();
     throw new AuthExpiredError();
   }
@@ -355,6 +359,7 @@ export const decideAccount = (id: string, decision: "approve" | "reject") =>
 async function publicAccountRequest<T>(
   path: string,
   body?: unknown,
+  unavailable = "Kayıt hizmetine ulaşılamıyor. Daha sonra yeniden dene.",
 ): Promise<T> {
   let response: Response;
   let value: { error?: string; [key: string]: unknown };
@@ -367,9 +372,7 @@ async function publicAccountRequest<T>(
     });
     value = await response.json();
   } catch {
-    throw new Error(
-      translate("Kayıt hizmetine ulaşılamıyor. Daha sonra yeniden dene."),
-    );
+    throw new Error(translate(unavailable));
   }
   if (!response.ok)
     throw new Error(
@@ -377,7 +380,7 @@ async function publicAccountRequest<T>(
         value.error ||
           (response.status === 429
             ? "Çok fazla deneme yaptın. Biraz bekleyip yeniden dene."
-            : "Kayıt hizmetine ulaşılamıyor. Daha sonra yeniden dene."),
+            : unavailable),
       ),
     );
   return value as T;
@@ -415,3 +418,34 @@ export const updateManagedAccount = async (
   rememberAccount(user);
   return user;
 };
+
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const token = authData()?.token;
+  await request<{ ok: boolean }>("/account/password", "POST", {
+    currentPassword,
+    newPassword,
+  });
+  if (authData()?.token !== token) return;
+  logout();
+  throw new AuthExpiredError("Şifren değiştirildi. Yeni şifrenle giriş yap.");
+}
+
+export const requestPasswordRecovery = (input: {
+  username: string;
+  studiedCount?: number;
+  lastStudyDay?: string;
+}) =>
+  publicAccountRequest<{ message: string }>(
+    "password-recovery",
+    input,
+    "Şifre yenileme isteği gönderilemedi. Daha sonra yeniden dene.",
+  );
+
+export const passwordRecoveryRequests = (page = 1) =>
+  request<PasswordRecoveryPage>(`/admin/password-recovery?page=${page}`);
+
+export const closePasswordRecoveryRequest = (id: string) =>
+  request<{ ok: boolean }>(
+    `/admin/password-recovery/${encodeURIComponent(id)}/close`,
+    "POST",
+  );

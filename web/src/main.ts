@@ -1,4 +1,10 @@
 import { AccountPanel, Registration } from "./accounts";
+import {
+  bindPasswordRecovery,
+  bindPasswordSettings,
+  passwordRecoveryForm,
+  passwordSettings,
+} from "./passwords";
 import { loadWordImages } from "./image-loader";
 import { GrammarPractice, grammarPractice } from "./grammar";
 import { SentencePractice, sentencePractice } from "./sentences";
@@ -60,6 +66,7 @@ const accounts = new AccountPanel(() => {
   render();
 }, handleError);
 let registering = false;
+let recoveringPassword = false;
 let registration = new Registration();
 let message = "";
 let loading = false;
@@ -140,8 +147,12 @@ function bindLanguage() {
       const language =
         (event.target as HTMLSelectElement).value === "tr" ? "tr" : "en";
       const form = root.querySelector<HTMLFormElement>(
-        translate("#wordForm, #loginForm"),
+        "#wordForm, #loginForm, #passwordRecoveryForm",
       );
+      if (form?.getAttribute("aria-busy") === "true") {
+        (event.target as HTMLSelectElement).value = getLanguage();
+        return;
+      }
       const draft = form ? new FormData(form) : null;
       setLanguage(language);
       message = "";
@@ -150,7 +161,7 @@ function bindLanguage() {
       } catch {}
       render();
       const restored = root.querySelector<HTMLFormElement>(
-        translate("#wordForm, #loginForm"),
+        "#wordForm, #loginForm, #passwordRecoveryForm",
       );
       if (draft && restored)
         for (const [name, value] of draft) {
@@ -310,36 +321,38 @@ function render() {
       statisticsPages[statisticsKind],
     ).page;
   const content =
-    view.tab === "profile"
-      ? accounts.profile()
-      : view.tab === "admin"
-        ? accounts.admin()
-        : view.tab === "practice"
-          ? views.practice(view)
-          : view.tab === "phrases"
-            ? phrasePractice(phrases)
-            : view.tab === "grammar"
-              ? grammarPractice(grammar)
-              : view.tab === "sentences"
-                ? sentencePractice(sentences)
-                : view.tab === "add"
-                  ? views.wordForm(
-                      view.editing,
-                      hintEditWordId === view.editing?.id,
-                    )
-                  : view.tab === "words"
-                    ? views.wordList(
-                        view.data.words,
-                        view.search,
-                        view.data.wordEditingLocked,
-                        wordPage,
+    view.tab === "settings"
+      ? passwordSettings(api.currentUser()?.username ?? "")
+      : view.tab === "profile"
+        ? accounts.profile()
+        : view.tab === "admin"
+          ? accounts.admin()
+          : view.tab === "practice"
+            ? views.practice(view)
+            : view.tab === "phrases"
+              ? phrasePractice(phrases)
+              : view.tab === "grammar"
+                ? grammarPractice(grammar)
+                : view.tab === "sentences"
+                  ? sentencePractice(sentences)
+                  : view.tab === "add"
+                    ? views.wordForm(
+                        view.editing,
+                        hintEditWordId === view.editing?.id,
                       )
-                    : view.tab === "stats"
-                      ? statisticsSource(statisticsKind) +
-                        (!statisticsData
-                          ? html`<section class="content-card"><p>Çalışma bilgileri yükleniyor</p><button type="button" class="neutral-button" data-action="statistics-retry">Yeniden dene</button></section>`
-                          : html`${views.statsOverview(statisticsData, statisticsKind)}<section class="content-card">${views.statsTable(statisticsData.dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
-                      : views.guide(view.data);
+                    : view.tab === "words"
+                      ? views.wordList(
+                          view.data.words,
+                          view.search,
+                          view.data.wordEditingLocked,
+                          wordPage,
+                        )
+                      : view.tab === "stats"
+                        ? statisticsSource(statisticsKind) +
+                          (!statisticsData
+                            ? html`<section class="content-card"><p>Çalışma bilgileri yükleniyor</p><button type="button" class="neutral-button" data-action="statistics-retry">Yeniden dene</button></section>`
+                            : html`${views.statsOverview(statisticsData, statisticsKind)}<section class="content-card">${views.statsTable(statisticsData.dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
+                        : views.guide(view.data);
   root.innerHTML = html`<main class="app">${views.header(view.data, darkMode, api.currentUser())}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
     .querySelector<HTMLInputElement>("#desktopBackup")
@@ -351,6 +364,7 @@ function render() {
   sentences.bind(root);
   grammar.bind(root);
   accounts.bind(root);
+  bindPasswordSettings(root, handleError);
   root
     .querySelector<HTMLFormElement>("#phraseAnswerForm")
     ?.addEventListener("submit", (event) => {
@@ -1192,8 +1206,25 @@ function loginView() {
     });
     return;
   }
-  root.innerHTML = html`<main class="login-shell"><label class="login-language" for="language">Dil<select id="language" class="filter-button"><option value="en" ${getLanguage() === "en" ? "selected" : ""}>English</option><option value="tr" ${getLanguage() === "tr" ? "selected" : ""}>Türkçe</option></select></label><button type="button" class="icon-button login-theme" data-action="toggle-theme" aria-label="Temayı değiştir">${darkMode ? "☼" : "☾"}</button><section class="login"><div class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm" novalidate><label for="loginIdentity">Kullanıcı adı veya admin e-postası<input id="loginIdentity" name="identity" type="text" maxlength="254" autocapitalize="none" spellcheck="false" required autocomplete="username" aria-describedby="identityError"><span id="identityError" class="field-error" hidden></span></label><label for="loginPassword">Şifre<input id="loginPassword" name="password" type="password" required autocomplete="current-password" aria-describedby="passwordError"><span id="passwordError" class="field-error" hidden></span></label><p id="notice" class="login-alert" role="alert" tabindex="-1" ${message ? "" : "hidden"}>${escape(message)}</p><button class="primary-button">Giriş yap</button></form><button type="button" class="text-button registration-link" id="openRegistration">Kayıt isteği oluştur</button></section></main>`;
+  const shell = (content: string) => html`<main class="login-shell"><label class="login-language" for="language">Dil<select id="language" class="filter-button"><option value="en" ${getLanguage() === "en" ? "selected" : ""}>English</option><option value="tr" ${getLanguage() === "tr" ? "selected" : ""}>Türkçe</option></select></label><button type="button" class="icon-button login-theme" data-action="toggle-theme" aria-label="Temayı değiştir">${darkMode ? "☼" : "☾"}</button><section class="login">${content}</section></main>`;
+  if (recoveringPassword) {
+    root.innerHTML = shell(passwordRecoveryForm());
+    bindPasswordRecovery(root, () => {
+      recoveringPassword = false;
+      message = "";
+      render();
+    });
+    bindLoginPreferences();
+    return;
+  }
+  root.innerHTML = shell(html`<div class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 9h10M7 13h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div><h1>Vocab</h1><p>Kelime çalışmana giriş yap</p><form id="loginForm" novalidate><label for="loginIdentity">Kullanıcı adı veya admin e-postası<input id="loginIdentity" name="identity" type="text" maxlength="254" autocapitalize="none" spellcheck="false" required autocomplete="username" aria-describedby="identityError"><span id="identityError" class="field-error" hidden></span></label><label for="loginPassword">Şifre<input id="loginPassword" name="password" type="password" required autocomplete="current-password" aria-describedby="passwordError"><span id="passwordError" class="field-error" hidden></span></label><p id="notice" class="login-alert" role="alert" tabindex="-1" ${message ? "" : "hidden"}>${escape(message)}</p><button class="primary-button">Giriş yap</button></form><button type="button" class="text-button registration-link" id="openRegistration">Kayıt isteği oluştur</button><button type="button" class="text-button registration-link" id="openPasswordRecovery">Şifremi unuttum</button>`);
+  root.querySelector("#openPasswordRecovery")?.addEventListener("click", () => {
+    if (loading) return;
+    recoveringPassword = true;
+    render();
+  });
   root.querySelector("#openRegistration")?.addEventListener("click", () => {
+    if (loading) return;
     registration = new Registration();
     registering = true;
     render();
@@ -1201,16 +1232,7 @@ function loginView() {
       if (registering && !api.currentUser()) render();
     });
   });
-  bindLanguage();
-  root
-    .querySelector<HTMLButtonElement>("[data-action='toggle-theme']")
-    ?.addEventListener("click", () => {
-      darkMode = !darkMode;
-      try {
-        localStorage.setItem("vocab-theme", darkMode ? "dark" : "light");
-      } catch {}
-      render();
-    });
+  bindLoginPreferences();
   const form = root.querySelector<HTMLFormElement>("#loginForm")!;
   const identity = form.elements.namedItem("identity") as HTMLInputElement;
   const password = form.elements.namedItem("password") as HTMLInputElement;
@@ -1300,3 +1322,16 @@ async function start() {
   }
 }
 void start();
+
+function bindLoginPreferences() {
+  bindLanguage();
+  root
+    .querySelector<HTMLButtonElement>("[data-action='toggle-theme']")
+    ?.addEventListener("click", () => {
+      darkMode = !darkMode;
+      try {
+        localStorage.setItem("vocab-theme", darkMode ? "dark" : "light");
+      } catch {}
+      render();
+    });
+}

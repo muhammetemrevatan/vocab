@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"errors"
 	"net/http"
 	"strconv"
@@ -25,7 +24,7 @@ func managedAccount(user *core.Record) managedAccountView {
 var errLastAdmin = errors.New("last approved admin")
 var errAdminRequired = errors.New("approved admin required")
 var errAccountChanged = errors.New("account changed")
-var errUsernameTaken = errors.New("username unavailable")
+var errUsernameFixed = errors.New("username cannot be changed")
 
 func adminUsersRoute(e *core.RequestEvent) error {
 	role := e.Request.URL.Query().Get("role")
@@ -68,17 +67,16 @@ func adminUsersRoute(e *core.RequestEvent) error {
 
 func adminUpdateUserRoute(e *core.RequestEvent) error {
 	var input struct {
-		Username        string `json:"username"`
-		Role            string `json:"role"`
-		AvatarID        string `json:"avatarId"`
-		ExpectedUpdated string `json:"expectedUpdated"`
+		Username        *string `json:"username"`
+		Role            string  `json:"role"`
+		AvatarID        string  `json:"avatarId"`
+		ExpectedUpdated string  `json:"expectedUpdated"`
 	}
 	if decodeBody(e.Request, &input) != nil {
 		return bad(e, "Geçersiz hesap düzenleme isteği.")
 	}
-	input.Username = strings.ToLower(strings.TrimSpace(input.Username))
-	if !usernamePattern.MatchString(input.Username) || (input.Role != "admin" && input.Role != "user") || !validAvatar(input.AvatarID) || input.ExpectedUpdated == "" || len(input.ExpectedUpdated) > 50 {
-		return bad(e, "Kullanıcı adı, rol ve avatar seçimini kontrol et.")
+	if (input.Role != "admin" && input.Role != "user") || !validAvatar(input.AvatarID) || input.ExpectedUpdated == "" || len(input.ExpectedUpdated) > 50 {
+		return bad(e, "Rol ve avatar seçimini kontrol et.")
 	}
 	var view managedAccountView
 	err := e.App.RunInTransaction(func(tx core.App) error {
@@ -93,15 +91,8 @@ func adminUpdateUserRoute(e *core.RequestEvent) error {
 		if user.GetString("updated") != input.ExpectedUpdated {
 			return errAccountChanged
 		}
-		if input.Username != user.GetString("username") && !validUsername(input.Username) {
-			return errUsernameTaken
-		}
-		existing, err := tx.FindFirstRecordByData("users", "username", input.Username)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if existing != nil && existing.Id != user.Id {
-			return errUsernameTaken
+		if input.Username != nil && *input.Username != user.GetString("username") {
+			return errUsernameFixed
 		}
 		previousEmail := user.Email()
 		if user.GetString("role") == "admin" && input.Role == "user" {
@@ -115,7 +106,6 @@ func adminUpdateUserRoute(e *core.RequestEvent) error {
 			user.SetEmail("")
 			user.SetVerified(false)
 		}
-		user.Set("username", input.Username)
 		user.Set("role", input.Role)
 		user.Set("avatar_id", input.AvatarID)
 		if err := tx.Save(user); err != nil {
@@ -134,8 +124,8 @@ func adminUpdateUserRoute(e *core.RequestEvent) error {
 		return e.JSON(http.StatusConflict, map[string]string{"error": "Son yöneticinin admin yetkisi kaldırılamaz. Önce başka bir kullanıcıyı admin yap."})
 	case errors.Is(err, errAccountChanged):
 		return e.JSON(http.StatusConflict, map[string]string{"error": "Hesap bu sırada değişti. Listeyi yenileyip tekrar düzenle."})
-	case errors.Is(err, errUsernameTaken):
-		return e.JSON(http.StatusConflict, map[string]string{"error": "Bu kullanıcı adı kullanılamıyor."})
+	case errors.Is(err, errUsernameFixed):
+		return e.JSON(http.StatusConflict, map[string]string{"error": "Kullanıcı adı değiştirilemez."})
 	case err != nil:
 		return e.JSON(503, map[string]string{"error": "Hesap güncellenemedi. Hiçbir değişiklik kaydedilmedi."})
 	}

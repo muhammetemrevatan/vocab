@@ -25,7 +25,7 @@ func accountEditInput(t *testing.T, f routeFixture, id, role string) map[string]
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string]any{"username": user.GetString("username"), "role": role, "avatarId": user.GetString("avatar_id"), "expectedUpdated": user.GetString("updated")}
+	return map[string]any{"role": role, "avatarId": user.GetString("avatar_id"), "expectedUpdated": user.GetString("updated")}
 }
 func TestManagedAccountsRequireAdminAndKeepPendingSeparate(t *testing.T) {
 	f := newRouteFixture(t)
@@ -56,17 +56,16 @@ func TestManagedAccountsRequireAdminAndKeepPendingSeparate(t *testing.T) {
 	}
 	requireStatus(t, f.request(t, "PATCH", "/api/wordbox/admin/users/"+pending.Id, f.ownerToken, accountEditInput(t, f, pending.Id, "admin")), 404)
 }
-func TestManagedAccountRoleAndIdentityEditingPreservesStudyAndCredentials(t *testing.T) {
+func TestManagedAccountRoleAndAvatarEditingPreservesIdentityStudyAndCredentials(t *testing.T) {
 	f := newRouteFixture(t)
 	makeTestAdmin(t, f)
 	word := f.add(t, f.otherToken, "private", "özel")
 	input := accountEditInput(t, f, f.other.Id, "admin")
-	input["username"] = "new_member"
 	input["avatarId"] = "owl"
 	response := f.request(t, "PATCH", "/api/wordbox/admin/users/"+f.other.Id, f.ownerToken, input)
 	requireStatus(t, response, 200)
 	changed := decodeRoute[managedAccountView](t, response)
-	if changed.Username != "new_member" || changed.Role != "admin" || changed.AvatarID != "owl" {
+	if changed.Username != "other" || changed.Role != "admin" || changed.AvatarID != "owl" {
 		t.Fatal("Requested account changes missing")
 	}
 	user, err := f.app.FindRecordById("users", f.other.Id)
@@ -92,7 +91,7 @@ func TestManagedAccountRoleAndIdentityEditingPreservesStudyAndCredentials(t *tes
 		t.Fatal(err)
 	}
 	user, err = f.app.FindRecordById("users", f.other.Id)
-	if err != nil || user.GetString("username") != "new_member" || user.GetString("role") != "user" {
+	if err != nil || user.GetString("username") != "other" || user.GetString("role") != "user" {
 		t.Fatal("Deployment changed manually edited account")
 	}
 }
@@ -100,7 +99,6 @@ func TestManagedAccountLastAdminStaleAndFieldProtection(t *testing.T) {
 	f := newRouteFixture(t)
 	makeTestAdmin(t, f)
 	input := accountEditInput(t, f, f.owner.Id, "user")
-	input["username"] = "changed_owner"
 	input["avatarId"] = "cat"
 	requireStatus(t, f.request(t, "PATCH", "/api/wordbox/admin/users/"+f.owner.Id, f.ownerToken, input), 409)
 	owner, err := f.app.FindRecordById("users", f.owner.Id)
@@ -116,7 +114,7 @@ func TestManagedAccountLastAdminStaleAndFieldProtection(t *testing.T) {
 		requireStatus(t, f.request(t, "PATCH", "/api/wordbox/admin/users/"+f.other.Id, f.ownerToken, input), 400)
 	}
 	input = accountEditInput(t, f, f.other.Id, "user")
-	input["username"] = "OWNER"
+	input["username"] = "new_member"
 	requireStatus(t, f.request(t, "PATCH", "/api/wordbox/admin/users/"+f.other.Id, f.ownerToken, input), 409)
 	input = accountEditInput(t, f, f.other.Id, "superuser")
 	requireStatus(t, f.request(t, "PATCH", "/api/wordbox/admin/users/"+f.other.Id, f.ownerToken, input), 400)

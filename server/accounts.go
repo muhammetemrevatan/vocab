@@ -38,6 +38,13 @@ func validAvatar(id string) bool {
 }
 
 func registerAccountHooks(app core.App) {
+	app.OnRecordUpdate("users").BindFunc(func(e *core.RecordEvent) error {
+		previous := e.Record.Original().GetString("username")
+		if previous != "" && previous != e.Record.GetString("username") {
+			return errUsernameFixed
+		}
+		return e.Next()
+	})
 	app.OnRecordAuthWithPasswordRequest("users").BindFunc(func(e *core.RecordAuthWithPasswordRequestEvent) error {
 		if e.Record != nil && strings.Contains(e.Identity, "@") && e.Record.GetString("role") != "admin" {
 			_ = e.Record.ValidatePassword(e.Password)

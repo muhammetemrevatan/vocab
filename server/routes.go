@@ -59,6 +59,7 @@ func requireWordEditing(app core.App, owner, id string) error {
 
 func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	router.GET("/api/accounts/options", accountOptionsRoute)
+	router.POST("/api/accounts/password-recovery", requestPasswordRecoveryRoute).Bind(apis.BodyLimit(2 << 10))
 	router.POST("/api/accounts/register", registerAccountRoute).Bind(apis.BodyLimit(4 << 10))
 	group := router.Group("/api/wordbox")
 	group.BindFunc(func(event *core.RequestEvent) error {
@@ -68,10 +69,13 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.Bind(apis.RequireAuth("users"))
 	group.BindFunc(requireApproved)
 	group.GET("/account", accountRoute)
+	group.POST("/account/password", changePasswordRoute).Bind(apis.BodyLimit(2 << 10))
 	group.PATCH("/account/avatar", avatarRoute).Bind(apis.BodyLimit(2 << 10))
 	admin := group.Group("/admin")
 	admin.BindFunc(requireAdmin)
 	admin.GET("/requests", adminRequestsRoute)
+	admin.GET("/password-recovery", adminPasswordRecoveryRoute)
+	admin.POST("/password-recovery/{id}/close", closePasswordRecoveryRoute)
 	admin.GET("/users", adminUsersRoute)
 	admin.PATCH("/users/{id}", adminUpdateUserRoute).Bind(apis.BodyLimit(2 << 10))
 	admin.POST("/requests/{id}/approve", adminDecisionRoute)

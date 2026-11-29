@@ -7,6 +7,7 @@ import {
   Registration,
 } from "../src/accounts.ts";
 import * as api from "../src/api.ts";
+import { passwordSettings, passwordRecoveryForm } from "../src/passwords.ts";
 import { tabs } from "../src/views.ts";
 import { setLanguage } from "../src/i18n.ts";
 const originalFetch = globalThis.fetch,
@@ -29,7 +30,7 @@ afterEach(() => {
 test("profile menu contains utility navigation while the primary navigation has four practice tabs", () => {
   setLanguage("en");
   const menu = profileMenu({ role: "user", avatar_id: "cat" }, true);
-  for (const tab of ["add", "words", "stats", "guide"])
+  for (const tab of ["add", "words", "stats", "guide", "settings"])
     assert.match(menu, new RegExp(`data-tab="${tab}"`));
   assert.match(menu, /data-tab="add" disabled/);
   assert.match(menu, /data-action="logout"/);
@@ -250,7 +251,6 @@ test("admin panel separates requests, users and admins, with an editor before ro
   assert.doesNotMatch(markup, /name="password"|name="email"/);
   assert.equal(calls, 0);
   panel.draft = {
-    username: "learner_one",
     role: "admin",
     avatarId: "cat",
     expectedUpdated: panel.editor.updated,
@@ -425,4 +425,42 @@ test("a late demotion response cannot sign out a newer session for the same acco
   await pending;
   assert.equal(api.currentUser().role, "admin");
   assert.equal(JSON.parse(saved.get("vocab_auth")).token, "newer-token");
+});
+
+
+test("password settings and recovery keep usernames fixed and credentials out of recovery", () => {
+  for (const language of ["en", "tr"]) {
+    setLanguage(language);
+    const settings = passwordSettings("learner_one");
+    assert.match(settings, /value="learner_one" autocomplete="username" readonly/);
+    assert.equal((settings.match(/type="password"/g) ?? []).length, 3);
+    const recovery = passwordRecoveryForm();
+    assert.match(recovery, /name="username"/);
+    assert.match(recovery, /name="studiedCount"/);
+    assert.match(recovery, /name="lastStudyDay"/);
+    assert.doesNotMatch(recovery, /type="password"|name="email"/);
+  }
+});
+
+test("changing a password signs out the changed session, preserving a newer login", async () => {
+  storage();
+  const session = (token) =>
+    localStorage.setItem("vocab_auth", JSON.stringify({ token, record: { id: "learner" } }));
+  session("initial");
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, "/api/wordbox/account/password");
+    assert.equal(options.method, "POST");
+    return Response.json({ ok: true });
+  };
+  await assert.rejects(api.changePassword("old", "new"), api.AuthExpiredError);
+  assert.equal(api.currentUser(), null);
+
+  let finish;
+  session("second");
+  globalThis.fetch = () => new Promise((resolve) => { finish = resolve; });
+  const changing = api.changePassword("old", "new");
+  session("third");
+  finish(Response.json({ ok: true }));
+  await changing;
+  assert.equal(JSON.parse(localStorage.getItem("vocab_auth")).token, "third");
 });

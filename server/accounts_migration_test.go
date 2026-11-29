@@ -12,6 +12,7 @@ func TestAccountMigrationBootstrapsOnlyPreexistingAdminAndSnapshotsDefinitions(t
 		t.Fatal(err)
 	}
 	defer app.ResetBootstrapState()
+	registerAccountHooks(app)
 	var previous core.MigrationsList
 	for _, migration := range core.AppMigrations.Items() {
 		if migration.File < "006_accounts.go" {

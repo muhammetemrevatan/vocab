@@ -198,3 +198,8 @@ Grammar round JSON also stores `difficulty` (`beginner` or `normal`). Missing va
 ## Approved-user administration index (migration 008)
 
 `idx_users_status_role_username` indexes `(status,role,username,id)` for approved-account listing and role counts. No new personal-data fields or collection are added. Admin edits use `updated` as an optimistic version and recheck active-admin count and actor permissions inside a transaction. Role demotion clears any email and PocketBase consequently invalidates auth tokens. Account IDs, ownership, password hashes and learning state are preserved.
+
+
+## Password recovery (migration 009)
+
+The server-private `password_recovery_requests` collection relates each request to an approved account via `owner` (cascade-delete). It stores whether a studied count was supplied, the count, an optional last study date, creation timestamp and closure flag. Closed requests leave the open queue. The daily cleanup removes requests older than 30 days. Usernames are read from the account relation and are fixed after initial assignment. Password changes use PocketBase's existing hash and token-key fields.
