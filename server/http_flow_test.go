@@ -57,6 +57,31 @@ func TestLoginAndFirstQuestionOverHTTP(t *testing.T) {
 	if next.StatusCode != http.StatusOK {
 		t.Fatalf("first question status: %d", next.StatusCode)
 	}
+	var prompt struct {
+		Question *Question `json:"question"`
+		Study    Study     `json:"study"`
+	}
+	if err := json.NewDecoder(next.Body).Decode(&prompt); err != nil {
+		t.Fatal(err)
+	}
+	if prompt.Question == nil || prompt.Study.Introduced != 1 {
+		t.Fatalf("First question did not reserve a new slot: %+v", prompt)
+	}
+	given := "merhaba"
+	if prompt.Question.Direction == "tr2en" {
+		given = "hello"
+	}
+	body := answerPayload(prompt.Question.Word.ID, "http-flow-answer-001", given)
+	body["direction"] = prompt.Question.Direction
+	answer := call("POST", "/api/wordbox/answer", auth.Token, body)
+	if answer.StatusCode != http.StatusOK {
+		t.Fatalf("answer status: %d", answer.StatusCode)
+	}
+	for _, response := range []*http.Response{next, answer} {
+		if !strings.HasPrefix(response.Header.Get("Server-Timing"), "app;dur=") {
+			t.Fatalf("%s did not report handler time", response.Request.URL.Path)
+		}
+	}
 }
 
 func TestDecodeBodyStrictJSON(t *testing.T) {

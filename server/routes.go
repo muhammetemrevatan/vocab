@@ -184,11 +184,6 @@ func saveProgress(app core.App, owner string, record *core.Record, state Progres
 	return app.Save(record)
 }
 
-func answerWordStates(app core.App, collection, owner string) ([]WordState, error) {
-	_, words, err := loadWordRecords(app, collection, owner)
-	return words, err
-}
-
 func answerUpdate(words []WordState, progress Progress, day string, locked bool) *AnswerUpdate {
 	return answerUpdateWithStudy(words, studyFor(words, nil, day), progress, day, locked)
 }
@@ -226,6 +221,7 @@ func stateRoute(event *core.RequestEvent) error {
 }
 
 func nextRoute(event *core.RequestEvent) error {
+	started := time.Now()
 	var input struct {
 		Direction string `json:"direction"`
 	}
@@ -241,7 +237,11 @@ func nextRoute(event *core.RequestEvent) error {
 	var study Study
 	var editingLocked bool
 	err := event.App.RunInTransaction(func(tx core.App) error {
-		records, words, progressRecord, progress, err := loadStudy(tx, "words", "progress", owner)
+		words, err := answerWordStates(tx, "words", owner)
+		if err != nil {
+			return err
+		}
+		progressRecord, progress, err := getProgress(tx, owner)
 		if err != nil {
 			return err
 		}
@@ -252,7 +252,11 @@ func nextRoute(event *core.RequestEvent) error {
 		if question != nil {
 			progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = question.Word.ID, question.Direction, day
 		}
-		editingLocked = studyIncompleteWithStudy(words, study, progress, day)
+		if input.Direction == "mixed" {
+			editingLocked = progress.CompletedDay != day && question != nil
+		} else {
+			editingLocked = studyIncompleteWithStudy(words, study, progress, day)
+		}
 		if len(words) > 0 && !editingLocked {
 			progress.CompletedDay = day
 		}
@@ -262,25 +266,19 @@ func nextRoute(event *core.RequestEvent) error {
 		if question == nil || question.Word.Asked != 0 || question.Word.FirstStudyDate != "" {
 			return nil
 		}
-		question.Word.FirstStudyDate = day
-		for i, record := range records {
-			if record.Id != question.Word.ID {
-				continue
-			}
-			record.Set("state", question.Word)
-			if err := tx.Save(record); err != nil {
-				return err
-			}
-			words[i] = question.Word
-			break
+		record, err := ownedWord(tx, owner, question.Word.ID)
+		if err != nil {
+			return err
 		}
-		study = studyFor(words, nil, day)
-		return nil
+		question.Word.FirstStudyDate = day
+		record.Set("state", question.Word)
+		study.Introduced++
+		return tx.Save(record)
 	})
 	if err != nil {
 		return bad(event, "Sıradaki kelime hazırlanamadı. Tekrar deneyebilirsin.")
 	}
-	return event.JSON(http.StatusOK, map[string]any{"question": question, "study": study, "wordEditingLocked": editingLocked})
+	return timedStudyJSON(event, started, http.StatusOK, map[string]any{"question": question, "study": study, "wordEditingLocked": editingLocked})
 }
 
 func ownedWord(app core.App, owner, id string) (*core.Record, error) {
@@ -334,6 +332,7 @@ func wordUpdateError(event *core.RequestEvent, err error, fallback string) error
 }
 
 func answerRoute(event *core.RequestEvent) error {
+	started := time.Now()
 	var input struct {
 		RequestID    string `json:"requestId"`
 		WordID       string `json:"wordId"`
@@ -440,7 +439,13 @@ func answerRoute(event *core.RequestEvent) error {
 	if err != nil {
 		return wordUpdateError(event, err, "Cevap kaydedilemedi. Tekrar deneyebilirsin.")
 	}
-	return event.JSON(http.StatusOK, outcome)
+	return timedStudyJSON(event, started, http.StatusOK, outcome)
+}
+
+func timedStudyJSON(event *core.RequestEvent, started time.Time, status int, body any) error {
+	duration := float64(time.Since(started).Microseconds()) / 1000
+	event.Response.Header().Set("Server-Timing", fmt.Sprintf("app;dur=%.1f", duration))
+	return event.JSON(status, body)
 }
 
 func key(en string) string {

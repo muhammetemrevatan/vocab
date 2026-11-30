@@ -227,7 +227,7 @@ The general client timeout is 60 seconds; login uses 30 seconds. Normal word/phr
 
 A missing response does not prove a failed commit. Sending the same answer with a new requestId before resolving its status can count twice. Completed receipt IDs return their stored result; do not assign a new meaning to an ID after changing content or day.
 
-Sentence-answer `replyJSON` responses include `Server-Timing: app;dur=...`. This measures handler processing, not DNS/TLS/transport/body download, and does not cover every error path or endpoint. Diagnose request IDs, status, Timing, and asset hashes. Do not put tokens or private user sentences in public issue reports.
+Successful word `POST /next` and `POST /answer` responses and sentence answer responses using `replyJSON` include `Server-Timing: app;dur=...`. The value reports milliseconds from handler entry through transaction completion and response preparation. Compare it with the browser’s request duration to distinguish handler time from time outside the handler. Diagnose request IDs, status, Timing, and asset hashes. Do not put tokens or private user sentences in public issue reports.
 
 ## 9. Grammar rounds
 

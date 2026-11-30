@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -19,6 +21,29 @@ func loadWordRecords(app core.App, collection, owner string) ([]*core.Record, []
 		words = append(words, word)
 	}
 	return records, words, nil
+}
+
+func answerWordStates(app core.App, collection, owner string) ([]WordState, error) {
+	var rows []struct {
+		ID    string `db:"id"`
+		En    string `db:"en"`
+		Tr    string `db:"tr"`
+		State []byte `db:"state"`
+	}
+	err := app.DB().Select("id", "en", "tr", "state").From(collection).
+		Where(dbx.HashExp{"owner": owner}).OrderBy("created ASC").Limit(10000).All(&rows)
+	if err != nil {
+		return nil, err
+	}
+	words := make([]WordState, len(rows))
+	for i, row := range rows {
+		word := &words[i]
+		if err := json.Unmarshal(row.State, word); err != nil {
+			return nil, err
+		}
+		word.ID, word.En, word.Tr = row.ID, row.En, row.Tr
+	}
+	return words, nil
 }
 
 func loadProgress(app core.App, collection, owner string) (*core.Record, Progress, error) {

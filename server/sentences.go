@@ -448,8 +448,7 @@ func sentenceHintRoute(e *core.RequestEvent) error {
 func sentenceAnswerRoute(e *core.RequestEvent) error {
 	started := time.Now()
 	replyJSON := func(status int, body any) error {
-		e.Response.Header().Set("Server-Timing", fmt.Sprintf("app;dur=%.1f", float64(time.Since(started).Microseconds())/1000))
-		return e.JSON(status, body)
+		return timedStudyJSON(e, started, status, body)
 	}
 	var input struct {
 		RequestID string `json:"requestId"`

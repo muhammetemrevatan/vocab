@@ -311,7 +311,7 @@ The project workflow is to push code to GitHub and deploy separately through Dok
 | No sentence audio | Browser SpeechSynthesis, English voice, user interaction | Speech comes from the device/browser; there is no AI TTS service; try replay |
 | 404 after deployment | Traefik domain/service/8080, container health, pb_public | Inspect origin routing and the image before assuming Cloudflare cache is responsible |
 
-Sentence answer responses using `Server-Timing: app;dur=...` report handler processing time in milliseconds. This is not global instrumentation or total network time. A fast `/api/health` does not prove fast answer transactions. Public curl from the VPS does not measure the user's computer-to-server path either.
+Word next and answer responses, and sentence answer responses using `Server-Timing: app;dur=...`, report handler processing time in milliseconds. This is not global instrumentation or total network time. A fast `/api/health` does not prove fast answer transactions. Public curl from the VPS does not measure the user's computer-to-server path either.
 
 Initial read-only server measurements: `uptime`, `free -h`, `df -h /`, `vmstat 1 5`, and `docker stats --no-stream`. Disk capacity is not disk latency. Low load in one snapshot does not exclude intermittent problems. Measure before deciding to upgrade the VPS, replace the database, or reboot.
 
