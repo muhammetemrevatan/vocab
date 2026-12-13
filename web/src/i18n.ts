@@ -462,8 +462,8 @@ registerTranslations({
   "Küçük bir yazım hatası olabilir. Cevabını kontrol et. Henüz doğru veya yanlış kaydedilmedi.":
     "There may be a small spelling mistake. Check your answer. It has not been marked correct or incorrect yet.",
   "Yazdığım cevabı değerlendir": "Evaluate my answer as written",
-  "Türkçe → İngilizce kelime sorularında en az 5 harfli tek kelimelerde bir harf ekleme, silme, değiştirme veya yan yana iki harfi ters yazma küçük yazım hatası uyarısı açar. Bu aşamada cevap kaydedilmez ve doğru kelime gösterilmez. Cevabını düzeltebilir veya Yazdığım cevabı değerlendir ile mevcut yazımı normal kontrole gönderebilirsin; uyarı otomatik doğru kabul etmez. Kısa kelimeler, Türkçe karşılıklar, kalıplar ve cümleler bu kontrolü kullanmaz.":
-    "In Turkish → English word questions, single words of at least 5 letters receive a spelling warning for one added, missing, or substituted letter, or two adjacent letters swapped. No answer is saved and the correct word is not revealed at this stage. Edit your answer or choose Evaluate my answer as written for normal checking; the warning never automatically accepts it. Short words, Turkish meanings, phrases, and sentences do not use this check.",
+  "Kelime alıştırmasında Türkçe cevapları İngilizce klavyeyle yazabilirsin. Örneğin gündem için GUNDEM, yatak odası için yatak odasi doğru sayılır. En az 5 harfli bir Türkçe karşılıkta veya tek kelimelik İngilizce cevapta bir harfi eksik, fazla, farklı ya da yanındakiyle yer değiştirmiş yazarsan küçük yazım hatası uyarısı görürsün. Bu aşamada puanın değişmez. Cevabını düzeltebilir veya Yazdığım cevabı değerlendir ile gönderebilirsin.":
+    "In word practice you can type Turkish answers on an English keyboard. For example, GUNDEM counts for gündem and yatak odasi counts for yatak odası. A Turkish meaning or a single English word with at least 5 letters shows a spelling warning if you miss, add or mistype one letter, or swap two adjacent letters. Your score stays the same while you review. Edit your answer or select Evaluate my answer as written.",
 });
 
 registerTranslations({

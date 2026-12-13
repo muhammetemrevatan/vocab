@@ -1,3 +1,5 @@
+import type { ContextPack, Word } from "./types";
+
 export function isLikelyWordTypo(expected: string, given: string): boolean {
   const target = expected.trim().toLowerCase();
   const answer = given.trim().toLowerCase();
@@ -5,9 +7,14 @@ export function isLikelyWordTypo(expected: string, given: string): boolean {
     target.length < 5 ||
     !/^[a-z]+$/.test(target) ||
     !/^[a-z]+$/.test(answer) ||
-    target === answer ||
-    Math.abs(target.length - answer.length) > 1
+    target === answer
   )
+    return false;
+  return oneEditApart(target, answer);
+}
+
+function oneEditApart(target: string, answer: string): boolean {
+  if (target === answer || Math.abs(target.length - answer.length) > 1)
     return false;
   if (target.length === answer.length) {
     const differences: number[] = [];
@@ -29,4 +36,65 @@ export function isLikelyWordTypo(expected: string, given: string): boolean {
   let index = 0;
   while (index < shorter.length && shorter[index] === longer[index]) index++;
   return shorter.slice(index) === longer.slice(index + 1);
+}
+
+const keyboardLetters: Record<string, string> = {
+  ç: "c",
+  ğ: "g",
+  ı: "i",
+  ö: "o",
+  ş: "s",
+  ü: "u",
+};
+
+function turkishMeanings(value: string): string[] {
+  return value
+    .split(/[,/;\n]+/)
+    .map((part) =>
+      part
+        .trim()
+        .normalize("NFC")
+        .toLocaleLowerCase("tr")
+        .replace(/[çğıöşü]/g, (letter) => keyboardLetters[letter]!)
+        .replace(/\s+/g, " "),
+    )
+    .filter(Boolean);
+}
+
+export function isLikelyTurkishTypo(
+  word: Pick<Word, "en" | "tr" | "contextPack">,
+  given: string,
+  context: ContextPack | undefined = word.contextPack,
+): boolean {
+  const accepted = new Set(turkishMeanings(word.tr));
+  const englishKey = (value: string) =>
+    value.trim().toLowerCase().replace(/\s+/g, " ");
+  if (context && englishKey(context.word) === englishKey(word.en)) {
+    for (const example of context.examples)
+      for (const value of example.meanings)
+        for (const meaning of turkishMeanings(value)) accepted.add(meaning);
+  }
+  const unknown = [...new Set(turkishMeanings(given))].filter(
+    (answer) => !accepted.has(answer),
+  );
+  if (unknown.length !== 1 || !/^[a-z]+(?: [a-z]+)*$/.test(unknown[0]!))
+    return false;
+  const answerWords = unknown[0]!.split(" ");
+  for (const meaning of accepted) {
+    if (
+      !/^[a-z]+(?: [a-z]+)*$/.test(meaning) ||
+      meaning.replace(/ /g, "").length < 5
+    )
+      continue;
+    const words = meaning.split(" ");
+    if (words.length !== answerWords.length) continue;
+    const differing = words
+      .map((word, index) => (word !== answerWords[index] ? index : -1))
+      .filter((index) => index >= 0);
+    if (differing.length === 1) {
+      const index = differing[0]!;
+      if (oneEditApart(words[index]!, answerWords[index]!)) return true;
+    }
+  }
+  return false;
 }

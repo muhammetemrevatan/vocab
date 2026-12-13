@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+	"golang.org/x/text/unicode/norm"
 )
 
 const dateLayout = "2006-01-02"
@@ -255,6 +256,13 @@ func meanings(value string) []string {
 	return out
 }
 
+var turkishKeyboardLetters = strings.NewReplacer("ç", "c", "ğ", "g", "ı", "i", "ö", "o", "ş", "s", "ü", "u")
+
+// Meanings passed here are already lowercased by meanings().
+func keyboardMeaning(meaning string) string {
+	return turkishKeyboardLetters.Replace(norm.NFC.String(meaning))
+}
+
 func matchesAnswer(w WordState, direction, given string) bool {
 	if direction == "tr2en" {
 		return normalEnglish(given) != "" && normalEnglish(given) == normalEnglish(w.En)
@@ -269,18 +277,47 @@ func matchesAnswer(w WordState, direction, given string) bool {
 	}
 	allowed := make(map[string]bool, len(accepted))
 	for _, meaning := range accepted {
-		allowed[meaning] = true
+		allowed[keyboardMeaning(meaning)] = true
 	}
 	provided := meanings(given)
 	if len(provided) == 0 {
 		return false
 	}
 	for _, answer := range provided {
-		if !allowed[answer] {
+		if !allowed[keyboardMeaning(answer)] {
 			return false
 		}
 	}
 	return true
+}
+
+func recalledMeanings(saved, direction, given string) []string {
+	if direction != "en2tr" {
+		return nil
+	}
+	originals := meanings(saved)
+	credited := make(map[string]bool)
+	var result []string
+	for _, answer := range meanings(given) {
+		key := keyboardMeaning(answer)
+		match := ""
+		count := 0
+		for _, original := range originals {
+			if original == answer {
+				match, count = original, 1
+				break
+			}
+			if keyboardMeaning(original) == key {
+				match = original
+				count++
+			}
+		}
+		if count == 1 && !credited[match] {
+			credited[match] = true
+			result = append(result, match)
+		}
+	}
+	return result
 }
 
 func matchesContextAnswer(w WordState, exampleIndex int, given string) bool {
@@ -565,15 +602,7 @@ func applyAnswer(w *WordState, d *DailyStats, progress *Progress, name, given st
 	if w.MeaningStats == nil {
 		w.MeaningStats = make(map[string]MeaningCount)
 	}
-	answers := make(map[string]bool)
-	for _, item := range meanings(given) {
-		answers[item] = true
-	}
-	for _, meaning := range meanings(w.Tr) {
-		// An English answer cannot establish which Turkish meaning was recalled.
-		if name != "en2tr" || !answers[meaning] {
-			continue
-		}
+	for _, meaning := range recalledMeanings(w.Tr, name, given) {
 		stat := w.MeaningStats[meaning]
 		stat.Asked++
 		if correct && !hint && !context {

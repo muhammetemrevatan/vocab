@@ -103,7 +103,7 @@ Sentence next supplies the English reference in `audio`. It clears `question.wor
 
 ## 4. Daily word and phrase answers
 
-Word practice may stop a likely single-edit English typo in the client before making this request. The warning writes nothing and reveals no reference. Choosing to evaluate as written uses the unchanged exact-check API below; there is no fuzzy-correct flag or new endpoint.
+Word practice can pause submission for a likely single-edit typo in either direction. The warning writes nothing. EN→TR accepts English-keyboard equivalents of Turkish letters in each supplied meaning. Submitting a remaining typo as written uses ordinary answer scoring.
 
 Word request:
 

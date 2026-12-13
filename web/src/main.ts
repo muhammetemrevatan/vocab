@@ -9,7 +9,7 @@ import { loadWordImages } from "./image-loader";
 import { GrammarPractice, grammarPractice } from "./grammar";
 import { SentencePractice, sentencePractice } from "./sentences";
 import { applyAnswerUpdate } from "./answer-state";
-import { isLikelyWordTypo } from "./spelling";
+import { isLikelyTurkishTypo, isLikelyWordTypo } from "./spelling";
 import "./style.css";
 import * as api from "./api";
 import type { AnswerInput, AppState, Tab, Word, StatisticsKind } from "./types";
@@ -671,9 +671,14 @@ async function checkAnswer(confirmSpelling = false) {
   const given = view.given.trim();
   if (!given) return;
   if (
-    view.question.direction === "tr2en" &&
     !(confirmSpelling && view.spellingWarning === given) &&
-    isLikelyWordTypo(view.question.word.en, given)
+    (view.question.direction === "tr2en"
+      ? isLikelyWordTypo(view.question.word.en, given)
+      : isLikelyTurkishTypo(
+          view.question.word,
+          given,
+          view.context ?? view.question.word.contextPack,
+        ))
   ) {
     view.spellingWarning = given;
     message = "";

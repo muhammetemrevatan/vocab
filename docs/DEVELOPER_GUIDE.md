@@ -179,7 +179,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 
 ### Normal answer
 
-Before the request, TR→EN word practice can show a client-side spelling warning for a one-edit difference in a single English target of at least five letters. The warning sends no request and creates no score, receipt, or schedule change. Explicit submission as written still uses exact server matching. See [matching rules](LEARNING_RULES.md#10-word-matching-context-and-speech).
+Word practice checks for likely typos in both directions before submission. EN→TR accepts English-keyboard equivalents of Turkish letters, including multiword meanings. A warning sends no request. See [matching rules](LEARNING_RULES.md#10-word-matching-context-and-speech).
 
 ```mermaid
 sequenceDiagram

@@ -328,3 +328,36 @@ func TestFirstCorrectAndOldWordWrongDoNotMarkOtherDirection(t *testing.T) {
 		t.Fatal("An old word failure affected other direction")
 	}
 }
+
+func TestTurkishKeyboardWordAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		saved, given string
+		want         bool
+	}{
+		{"gündem", "gundem", true}, {"gündem", "GUNDEM", true}, {"gündem", "Gundem", true},
+		{"gündem", "gunden", false}, {"gündem", "gumdem", false},
+		{"yatak odası", "yatak odasi", true}, {"yatak odası", "  YATAK   ODASI  ", true},
+		{"çalışma odası", "CALISMA ODASI", true}, {"öğrenci", "ogrenci", true},
+		{"ışık", "ISIK", true}, {"iç çamaşırı", "IC CAMASIRI", true},
+		{"gözlük", "go\u0308zlu\u0308k", true}, {"iğne", "I\u0307GNE", true},
+		{"gün ışığı / güneş", "GUNES, gun isigi", true},
+		{"gün ışığı / güneş", "GUNES, yanlis", false}, {"yatak odası", "yemek odasi", false},
+		{"çay", "cay", true}, {"gündem", "", false},
+	} {
+		if got := matchesAnswer(WordState{Tr: tc.saved}, "en2tr", tc.given); got != tc.want {
+			t.Errorf("%q / %q = %v, want %v", tc.saved, tc.given, got, tc.want)
+		}
+	}
+	w := WordState{En: "meeting", Tr: "toplantı", ContextPack: &ContextPack{Word: "meeting", Examples: []ContextExample{{Meanings: []string{"görüşme"}}}}}
+	if !matchesContextAnswer(w, 0, "GORUSME") || matchesAnswer(w, "tr2en", "meetıng") {
+		t.Fatal("Context meanings should fold Turkish letters only for Turkish answers")
+	}
+	day := "2026-10-12"
+	outcome := applyAnswer(&w, &DailyStats{}, &Progress{}, "en2tr", "toplanti / TOPLANTI", false, false, 0, day)
+	if !outcome.Correct || w.MeaningStats["toplantı"].Correct != 1 || len(w.MeaningStats) != 1 {
+		t.Fatalf("Expected one correct answer under its saved Turkish spelling: %+v", w.MeaningStats)
+	}
+	if got := recalledMeanings("sık / şık", "en2tr", "sik"); len(got) != 0 {
+		t.Fatalf("Ambiguous spelling credited a specific meaning: %v", got)
+	}
+}
