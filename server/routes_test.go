@@ -231,7 +231,7 @@ func TestRoutesAnswerIdempotencyAndPersistence(t *testing.T) {
 	requireStatus(t, first, http.StatusOK)
 	requireStatus(t, second, http.StatusOK)
 	a, b := decodeRoute[AnswerOutcome](t, first), decodeRoute[AnswerOutcome](t, second)
-	if !a.Correct || !reflect.DeepEqual(a, b) {
+	if !a.Correct || a.Update == nil || a.Update.Study.NewLimit != 6 || !reflect.DeepEqual(a, b) {
 		t.Fatal("Repeated submission must return the original result")
 	}
 	state := decodeRoute[stateResponse](t, f.request(t, "GET", "/api/wordbox/state", f.ownerToken, nil))
@@ -516,4 +516,45 @@ func TestNewWordPairedFailureReceiptIsIdempotent(t *testing.T) {
 	if state.Progress.Sequence != 2 || state.DailyStats[0].Incorrect != 2 || state.Study.Introduced != 1 || state.Progress.HintEditSequence != 2 || !reflect.DeepEqual(result.Word, state.Words[0].WordState) {
 		t.Fatal("Paired update, daily counts or hint permission is inconsistent")
 	}
+}
+
+func TestDailyWordSlotsReplaceThreeKnownWords(t *testing.T) {
+	f := newRouteFixture(t)
+	for _, en := range []string{"escape", "garden", "bedroom", "agenda", "study", "ticket", "school", "street", "letter"} {
+		f.add(t, f.ownerToken, en, "anlam")
+	}
+	opened, known := 0, 0
+	for attempt := 0; attempt < 25; attempt++ {
+		response := f.request(t, "POST", "/api/wordbox/next", f.ownerToken, map[string]string{"direction": "en2tr"})
+		requireStatus(t, response, http.StatusOK)
+		next := decodeRoute[struct {
+			Question *Question
+			Study    Study
+		}](t, response)
+		if next.Question == nil {
+			if opened != 8 || known != 3 || next.Study.NewLimit != 8 || next.Study.Introduced != 8 {
+				t.Fatalf("Finished after %d introductions and %d known words: %+v", opened, known, next.Study)
+			}
+			return
+		}
+		word := next.Question.Word
+		input := answerPayload(word.ID, "daily-slot-test-"+word.ID+string(rune('a'+attempt)), word.Tr)
+		if word.Asked == 0 {
+			opened++
+			if opened <= 3 {
+				known++
+			} else if opened == 4 {
+				input["given"] = "yanlış"
+			} else {
+				input["hint"] = true
+			}
+		}
+		response = f.request(t, "POST", "/api/wordbox/answer", f.ownerToken, input)
+		requireStatus(t, response, http.StatusOK)
+		result := decodeRoute[AnswerOutcome](t, response)
+		if result.Update.Study.NewLimit != 5+known || result.Update.Study.Introduced != opened {
+			t.Fatalf("Expected %d / %d after %s: %+v", opened, 5+known, word.En, result.Update.Study)
+		}
+	}
+	t.Fatal("Word practice did not finish")
 }

@@ -361,3 +361,24 @@ func TestTurkishKeyboardWordAnswers(t *testing.T) {
 		t.Fatalf("Ambiguous spelling credited a specific meaning: %v", got)
 	}
 }
+
+func TestKnownWordCreditIsPerWordAndDay(t *testing.T) {
+	day := "2026-12-13"
+	word := testWord()
+	progress := Progress{}
+	daily := DailyStats{Date: day}
+	applyWordAnswer(&word, &daily, &progress, "tr2en", word.En, false, false, 0, day)
+	applyWordAnswer(&word, &daily, &progress, "en2tr", "özlemek", false, false, 0, day)
+	if got := studyFor([]WordState{word}, nil, day); got.NewLimit != 6 || got.Introduced != 1 || got.Total != 0 {
+		t.Fatalf("Both directions of a known word: %+v", got)
+	}
+	if got := studyFor([]WordState{word}, nil, addDays(day, 1)); got.NewLimit != 5 || got.Introduced != 0 {
+		t.Fatalf("Credit carried to another day: %+v", got)
+	}
+	word = testWord()
+	word.ContextPack = &ContextPack{Word: word.En, Examples: []ContextExample{{Meanings: []string{"özlemek"}}}}
+	result := applyWordAnswer(&word, &daily, &progress, "en2tr", "özlemek", false, true, 0, day)
+	if !result.Correct || word.KnownOnFirstAnswer {
+		t.Fatal("Sentence support should count as a correct answer using a slot")
+	}
+}

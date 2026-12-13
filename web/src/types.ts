@@ -18,6 +18,7 @@ export type ContextPack = {
   examples: { sentence: string; meanings: string[] }[];
 };
 export type Word = {
+  knownOnFirstAnswer?: boolean;
   id: string;
   en: string;
   tr: string;

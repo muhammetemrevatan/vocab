@@ -20,8 +20,8 @@ Words, phrases, and sentences reuse core review functions but have separate coll
 ## 2. Day boundaries and new-item allowance
 
 - The backend uses **Europe/Istanbul** and `YYYY-MM-DD`. The frontend also derives the study day in that timezone.
-- The daily allowance is fixed at **five** new items. The former score-dependent 0/1/3/5 calculation has been removed.
-- Each domain has its own allowance: five words, five phrases, five sentences. Entering these modes is optional; unused slots do not carry forward.
+- Word practice starts with five new slots. A word’s first recorded answer in either direction earns one additional slot that day if it is correct and unaided. Replacement words qualify under the same rule. A wrong or supported first answer consumes a slot even if a retry succeeds. The word remains scheduled for ordinary reviews.
+- Phrase and sentence practice each retain five new slots. Slots do not carry forward. Earlier records without a first-answer credit retain their original counts.
 - Studying two directions of one word does not consume two new-word slots. `studyFor()` counts records whose `FirstStudyDate` is today.
 - Displaying a new question reserves a slot by saving `FirstStudyDate`. Reloading must not consume a second slot or make a reserved, unanswered item inaccessible.
 - Reviews precede new items. A quota of five cannot create questions when no eligible unstudied items remain. A pool of two permits only two new items.

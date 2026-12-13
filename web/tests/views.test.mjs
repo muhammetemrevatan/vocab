@@ -351,3 +351,11 @@ test("coverage labels and guide are translated while the header keeps only two m
     setLanguage("tr");
   }
 });
+
+test("new word credit appears on the first unaided result only", () => {
+  const result = { correct: true, word: { ...word, asked: 1, knownOnFirstAnswer: true } };
+  const note = /bir yeni kelime hakkı daha kazandın/;
+  assert.match(views.practice(practiceView({ result })), note);
+  assert.doesNotMatch(views.practice(practiceView({ result, extra: true })), note);
+  assert.doesNotMatch(views.practice(practiceView({ result: { ...result, word: { ...result.word, asked: 2 } } })), note);
+});

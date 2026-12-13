@@ -116,6 +116,8 @@ type WordState struct {
 	RepeatDate      string                  `json:"repeatDate"`
 	AddedAt         int64                   `json:"addedAt"`
 	Learned         bool                    `json:"learned"`
+
+	KnownOnFirstAnswer bool `json:"knownOnFirstAnswer,omitempty"`
 }
 
 type NewWord struct {
@@ -463,6 +465,10 @@ func recordDaily(daily *DailyStats, w *WordState, correct, hint, context bool) {
 func applyWordAnswer(w *WordState, daily *DailyStats, progress *Progress, name, given string, hint, context bool, contextIndex int, day string) AnswerOutcome {
 	newWord := w.Asked == 0
 	outcome := applyAnswer(w, daily, progress, name, given, hint, context, contextIndex, day)
+	if newWord && outcome.Result == "correct" {
+		w.KnownOnFirstAnswer = true
+		outcome.Word = *w
+	}
 	if newWord && !outcome.Correct {
 		other := "en2tr"
 		if name == other {
@@ -625,7 +631,7 @@ func applyAnswer(w *WordState, d *DailyStats, progress *Progress, name, given st
 
 func studyFor(words []WordState, days []DailyStats, day string) Study {
 	start := addDays(day, -2)
-	study := Study{Day: day}
+	study := Study{Day: day, NewLimit: 5}
 	// Daily workload includes retries; only the first recall per direction/day
 	// measures retention. Never infer historical recalls from aggregate totals.
 	for _, word := range words {
@@ -654,9 +660,11 @@ func studyFor(words []WordState, days []DailyStats, day string) Study {
 	for _, w := range words {
 		if w.FirstStudyDate == day {
 			study.Introduced++
+			if w.KnownOnFirstAnswer {
+				study.NewLimit++
+			}
 		}
 	}
-	study.NewLimit = 5
 	return study
 }
 
