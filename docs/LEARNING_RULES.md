@@ -10,7 +10,7 @@ Source references: `server/review.go`, `server/routes.go`, `server/phrases.go`, 
 | --- | --- | --- | --- |
 | Normal words | User's words; both directions or a direction filter | Complete the mixed daily plan to add/edit words | Word state, daily results, progress, schedule, scores |
 | Extra practice | Previously studied words (`asked > 0`) | UI offers it after daily word completion | None; answer checking only |
-| Hard words | Studied words with `difficulty >= 3` | UI and server require daily word completion | None; answer checking only |
+| Hard words | Studied words with `difficulty >= 2.3` | UI and server require daily word completion | None; answer checking only |
 | Phrases | Catalog of 255 initialized on first access | Independent of word completion | Phrase records only |
 | Sentences | Approved sentence pair linked to a studied word | Optional; independent of word/phrase completion | Sentence records only |
 | Grammar | AI-generated prompts using studied vocabulary and chosen tense/aspect forms | Optional at any time; 1–20 questions per round with no daily quota | Grammar sessions and receipts only |
@@ -98,7 +98,7 @@ Example: two unaided correct answers, one supported correct answer, and one inco
 
 ### Weighted directional accuracy
 
-`trackAccuracy()` skips learning entries and weights the remaining first attempts from oldest to newest by `1,2,...`. Supported correct results earn half weight. The result is `(score + 1) / (weight + 2)`, or 0.5 with no history. It affects review priority and interval caps; it is distinct from the header's three-day score.
+`trackAccuracy()` skips learning entries and weights the remaining first attempts from oldest to newest by `1,2,...`. Supported correct results earn half weight. The result is `(score + 1) / (weight + 2)`, or 0.5 with no history. It affects review priority and interval caps. The three-day percentage is calculated on demand from the same first-attempt history for display only. It does not control the new word limit, review intervals or hard practice eligibility.
 
 ### Word difficulty
 
@@ -106,7 +106,7 @@ Example: two unaided correct answers, one supported correct answer, and one inco
 
 `Difficulty = round(1 + 4 * (1 - legacyAccuracy), 1 decimal place)`.
 
-Difficulty determines hard-word eligibility (`>= 3`). Directional scheduling priority uses its own accuracy/wrongStreak calculation. Aggregate wrongStreak remains internal state and is not a standalone consecutive-failures metric in the statistics table. History arrays retain at most 20 entries.
+Difficulty determines hard-word eligibility (`>= 2.3`). Directional scheduling priority uses its own accuracy/wrongStreak calculation. Aggregate wrongStreak remains internal state and is not a standalone consecutive-failures metric in the statistics table. History arrays retain at most 20 entries.
 
 ## 8. Daily statistics semantics
 

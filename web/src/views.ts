@@ -313,7 +313,7 @@ export function statsTable(
 }
 export function guide(data?: AppState) {
   const score = data
-    ? html`<section class="guide-score" aria-label="Güncel öğrenme puanın"><span>SON 3 TAKVİM GÜNÜ</span><strong>${Math.round(data.study.rate * 100)}% öğrenme puanı</strong><p>${data.study.total} ölçülebilir ilk deneme · Bugün ${data.study.introduced} / ${data.study.newLimit} yeni kelime</p><p>Üstteki genel başarı tüm normal çalışma cevaplarını içerir. Bu puan yalnızca kalıcılık için ölçülen ilk denemeleri içerir.</p></section>`
+    ? html`<section class="guide-score" aria-label="Güncel öğrenme puanın"><span>SON 3 TAKVİM GÜNÜ</span><strong>${Math.round(data.study.rate * 100)}% öğrenme puanı</strong><p>${data.study.total} ölçülebilir ilk deneme · Bugün ${data.study.introduced} / ${data.study.newLimit} yeni kelime</p><p>Bu puan bugün, dün ve önceki gün ilk denemede ne kadarını hatırladığını gösterir. Günlük yeni kelime limitini veya tekrar tarihlerini değiştirmez. Genel başarı ise normal çalışmadaki tüm cevaplarını kapsar.</p></section>`
     : "";
   const sections = [
     {
@@ -360,7 +360,7 @@ export function guide(data?: AppState) {
   sections.push(
     {
       title: translate("11. Zor kelime alıştırması"),
-      body: html`<p>Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru 3 veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.</p><p>Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru normal çalışmadaki sonuçlarından hesaplanmaya devam eder.</p>`,
+      body: html`<p>Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru 2,3 veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.</p><p>Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru iki yöndeki son 20 normal çalışma cevabına göre hesaplanır. Yeni cevaplar daha fazla ağırlık taşır. Aynı gün yaptığın doğru tekrarlar da skoru düşürebilir.</p>`,
     },
     {
       title: translate("12. Kalıp alıştırması"),

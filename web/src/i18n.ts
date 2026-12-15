@@ -235,8 +235,8 @@ registerTranslations({
   "% öğrenme puanı": "% learning score",
   "ölçülebilir ilk deneme · Bugün": "measured first attempts · Today",
   "yeni kelime": "new words",
-  "Üstteki genel başarı tüm normal çalışma cevaplarını içerir. Bu puan yalnızca kalıcılık için ölçülen ilk denemeleri içerir.":
-    "Overall accuracy includes every regular practice answer. This score includes only first attempts measured for retention.",
+  "Bu puan bugün, dün ve önceki gün ilk denemede ne kadarını hatırladığını gösterir. Günlük yeni kelime limitini veya tekrar tarihlerini değiştirmez. Genel başarı ise normal çalışmadaki tüm cevaplarını kapsar.":
+    "This score shows how much you recalled on your first try today and over the previous two days. It does not change your daily new word limit or review dates. Overall accuracy includes every regular practice answer.",
   "Vocab nasıl çalışır?": "How does Vocab work?",
   "Günlük planın, tekrar kuralları ve çalışma araçları.":
     "Your daily plan, review rules and study tools.",
@@ -311,10 +311,10 @@ registerTranslations({
 });
 registerTranslations({
   "11. Zor kelime alıştırması": "11. Hard word practice",
-  "Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru 3 veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.":
-    "After completing daily word practice in both directions, practise previously studied words with a difficulty score of 3 or higher. Eligible words are shuffled. You can finish at any time.",
-  "Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru normal çalışmadaki sonuçlarından hesaplanmaya devam eder.":
-    "This works like extra practice: answers do not change your learning score, difficulty, review schedule or saved statistics. Difficulty continues to be calculated from your regular practice results.",
+  "Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru 2,3 veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.":
+    "After completing daily word practice in both directions, practise previously studied words with a difficulty score of 2.3 or higher. Eligible words are shuffled. You can finish at any time.",
+  "Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru iki yöndeki son 20 normal çalışma cevabına göre hesaplanır. Yeni cevaplar daha fazla ağırlık taşır. Aynı gün yaptığın doğru tekrarlar da skoru düşürebilir.":
+    "This works like extra practice: answers do not change your learning score, difficulty, review schedule or saved statistics. Difficulty uses your last 20 regular practice answers across both directions. Recent answers carry more weight. Correct retries on the same day can lower the score.",
   "12. Kalıp alıştırması": "12. Phrase practice",
   "Kalıp alıştırması, günlük kelime çalışmasından bağımsızdır. İngilizce → Türkçe, Türkçe → İngilizce veya karışık çalışabilirsin. Kalıpların kendi günlük planı, yeni kalıp limiti, tekrar tarihleri ve öğrenme puanı vardır; kelimelerle aynı öğrenme kuralları uygulanır.":
     "Phrase practice is independent of daily word practice. Choose English → Turkish, Turkish → English or mixed directions. Phrases have their own daily plan, new phrase limit, review dates and learning score, using the same learning rules as words.",

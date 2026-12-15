@@ -39,8 +39,8 @@ Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word ret
 | POST | `/next` | `{direction}` | `{question, study, wordEditingLocked}` |
 | POST | `/answer` | Word answer; contract below | `AnswerOutcome` |
 | POST | `/extra/answer` | Answer for a studied word | `{correct, expected, word}`; no writes |
-| GET | `/hard/words` | Requires completed daily word practice | `{words, threshold: 3}` |
-| POST | `/hard/answer` | Answer for studied word with difficulty ≥ 3 | `{correct, expected, word}`; no writes |
+| GET | `/hard/words` | Requires completed daily word practice | `{words, threshold: 2.3}` |
+| POST | `/hard/answer` | Answer for studied word with difficulty ≥ 2.3 | `{correct, expected, word}`; no writes |
 | GET | `/phrases/state` | Initialize user catalog if needed | `State` |
 | POST | `/phrases/next` | `{direction}` | `{question, study}` |
 | POST | `/phrases/answer` | `{requestId, wordId, direction, given, hint}` | `AnswerOutcome` |

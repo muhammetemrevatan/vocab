@@ -934,7 +934,7 @@ async function action(button: HTMLButtonElement) {
         message =
           name === "start-hard"
             ? translate(
-                "Zorluk skoru 3 veya üzeri olan çalışılmış kelimen yok.",
+                "Çalıştığın kelimeler arasında zorluk skoru 2,3 veya üzeri olan yok.",
               )
             : translate("Ek çalışma için önce kelime çalışmalısın.");
         render();

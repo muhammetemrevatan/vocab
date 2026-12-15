@@ -31,10 +31,10 @@ registerTranslations({
   "İngilizce kelime alanı geçersiz.": "Invalid English word.",
   "Günlük çalışma kontrol edilemedi.":
     "Daily practice status could not be checked.",
-  "Zor kelime alıştırması için zorluk en az 3 olmalı.":
-    "Hard-word practice requires a difficulty score of at least 3.",
-  "Zorluk skoru 3 veya üzeri olan çalışılmış kelimen yok.":
-    "You have no studied words with a difficulty score of 3 or above.",
+  "Zor kelime alıştırması için zorluk skoru en az 2,3 olmalı.":
+    "Hard-word practice requires a difficulty score of at least 2.3.",
+  "Çalıştığın kelimeler arasında zorluk skoru 2,3 veya üzeri olan yok.":
+    "None of the words you’ve studied have a difficulty score of 2.3 or higher.",
   "Kalıp hazırlanamadı. Tekrar dene.":
     "The next phrase could not be prepared. Please try again.",
   "Kalıp cevabı kaydedilemedi. Tekrar dene.":

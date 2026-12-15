@@ -137,7 +137,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | `server/phrase_catalog.go` | Versioned starter phrases and accepted alternatives |
 | `server/sentences.go` | Sentence pairs, draft/approval, source synchronization, revisions, audio data, active questions, and optional AI assessment |
 | `server/grammar.go` | Tense catalog, AI generation/assessment, private round state and receipt-based grading |
-| `server/hard_practice.go` | Daily completion check and difficulty >= 3 pool |
+| `server/hard_practice.go` | Daily completion check and difficulty >= 2.3 pool |
 | `server/grammar_start_gate.go` | Process-local serialization of duplicate round-creation requests; owner-scoped database receipts remain the durable source |
 | `server/ai.go` | Provider order, timeouts, HTTP requests, JSON validation, and free-model restriction |
 | `server/ai_limit.go` | Six AI operations per user per rolling minute; process-local mutex/map |

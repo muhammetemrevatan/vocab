@@ -8,10 +8,34 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 )
 
+func TestHardPracticeAfterFirstDayRetries(t *testing.T) {
+	const day = "2026-12-15"
+	for _, firstWrong := range []bool{false, true} {
+		word := testWord()
+		daily := DailyStats{Date: day}
+		progress := Progress{}
+		if firstWrong {
+			// An initial miss records one incorrect answer in each direction.
+			applyWordAnswer(&word, &daily, &progress, "en2tr", "unknown", false, false, 0, day)
+		}
+		applyWordAnswer(&word, &daily, &progress, "en2tr", "özlemek", false, false, 0, day)
+		applyWordAnswer(&word, &daily, &progress, "tr2en", "miss", false, false, 0, day)
+		if (word.Difficulty >= hardPracticeThreshold) != firstWrong {
+			t.Fatalf("firstWrong=%v: unexpected eligibility at difficulty %.1f", firstWrong, word.Difficulty)
+		}
+		if firstWrong && word.Difficulty != 2.3 {
+			t.Fatalf("expected 2.3 after paired miss and two correct retries, got %.1f", word.Difficulty)
+		}
+		if studyFor([]WordState{word}, nil, day).Total != 0 {
+			t.Fatal("first-day practice must stay out of the three-day recall score")
+		}
+	}
+}
+
 func TestHardPracticeRequiresFinishedDailyWorkFiltersAndNeverWritesScores(t *testing.T) {
 	f := newRouteFixture(t)
 	var selected []wordView
-	for index, level := range []float64{2.9, 3, 5} {
+	for index, level := range []float64{2.2, 2.3, 5} {
 		word := f.add(t, f.ownerToken, []string{"easy", "boundary", "hard"}[index], "anlam")
 		_, err := updateOwnedWord(f.app, f.owner.Id, word.ID, func(_ core.App, _ *core.Record, w *WordState) error {
 			w.Asked = 2
@@ -31,10 +55,11 @@ func TestHardPracticeRequiresFinishedDailyWorkFiltersAndNeverWritesScores(t *tes
 	response := f.request(t, "GET", "/api/wordbox/hard/words", f.ownerToken, nil)
 	requireStatus(t, response, http.StatusOK)
 	pool := decodeRoute[struct {
-		Words []wordView `json:"words"`
+		Words     []wordView `json:"words"`
+		Threshold float64    `json:"threshold"`
 	}](t, response)
-	if len(pool.Words) != 2 || pool.Words[0].ID != selected[2].ID || pool.Words[1].ID != selected[1].ID {
-		t.Fatal("hard pool must include studied difficulty >=3 only")
+	if pool.Threshold != 2.3 || len(pool.Words) != 2 || pool.Words[0].ID != selected[2].ID || pool.Words[1].ID != selected[1].ID {
+		t.Fatal("hard pool must include studied difficulty >= 2.3 only")
 	}
 	before := routeSnapshot(t, f.app, f.owner.Id)
 	for index, given := range []string{"anlam", "yanlış"} {

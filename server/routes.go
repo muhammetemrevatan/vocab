@@ -687,8 +687,8 @@ func practiceAnswerRoute(event *core.RequestEvent, hard bool) error {
 	if word.Asked == 0 {
 		return bad(event, "Ek çalışma yalnızca önceden çalışılan kelimeler içindir.")
 	}
-	if hard && word.Difficulty < 3 {
-		return bad(event, "Zor kelime alıştırması için zorluk en az 3 olmalı.")
+	if hard && word.Difficulty < hardPracticeThreshold {
+		return bad(event, "Zor kelime alıştırması için zorluk skoru en az 2,3 olmalı.")
 	}
 	expected := word.Tr
 	if input.Direction == "tr2en" {
