@@ -432,10 +432,14 @@ test("password settings and recovery keep usernames fixed and credentials out of
   for (const language of ["en", "tr"]) {
     setLanguage(language);
     const settings = passwordSettings("learner_one");
-    assert.match(settings, /value="learner_one" autocomplete="username" readonly/);
+    const label = language === "en" ? "Username" : "Kullanıcı adı";
+    assert.ok(settings.includes(`<label for="settingsUsername">${label}</label>`));
+    assert.match(settings, /value="learner_one" autocomplete="username" readonly disabled/);
+    assert.doesNotMatch(settings, /User adı|name="username"/);
     assert.equal((settings.match(/type="password"/g) ?? []).length, 3);
     const recovery = passwordRecoveryForm();
-    assert.match(recovery, /name="username"/);
+    assert.ok(recovery.includes(`${label}<input name="username"`));
+    assert.doesNotMatch(recovery, /name="username"[^>]*(readonly|disabled)/);
     assert.match(recovery, /name="studiedCount"/);
     assert.match(recovery, /name="lastStudyDay"/);
     assert.doesNotMatch(recovery, /type="password"|name="email"/);

@@ -355,7 +355,7 @@ function render() {
                         ? statisticsSource(statisticsKind) +
                           (!statisticsData
                             ? html`<section class="content-card"><p>Çalışma bilgileri yükleniyor</p><button type="button" class="neutral-button" data-action="statistics-retry">Yeniden dene</button></section>`
-                            : html`${views.statsOverview(statisticsData, statisticsKind)}<section class="content-card">${views.statsTable(statisticsData.dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind])}</section>`)
+                            : html`${views.statsOverview(statisticsData, statisticsKind)}<section class="content-card">${views.statsTable(statisticsData.dailyStats, view.selectedDay, statisticsKind, statisticsPages[statisticsKind], statisticsData)}</section>`)
                         : views.guide(view.data);
   root.innerHTML = html`<main class="app">${views.header(view.data, darkMode, api.currentUser())}${views.tabs(view.tab, view.data.wordEditingLocked)}<section class="page-shell"><div id="notice" class="notice" role="status" ${message ? "" : "hidden"}>${escape(message)}</div>${content}</section></main>`;
   root
@@ -451,6 +451,8 @@ function render() {
       )
         return;
       if (button.dataset.tab === "add" && view.data.wordEditingLocked) return;
+      view.selectedDay = null;
+      if (button.dataset.tab === "add") formReturn = "words";
       if (button.dataset.tab === "admin") {
         if (api.currentUser()?.role !== "admin") return;
         view.tab = "admin";
@@ -489,7 +491,11 @@ function render() {
     .forEach((button) =>
       button.addEventListener("click", () => void action(button)),
     );
-  root.querySelector<HTMLDialogElement>("#dayDialog")?.showModal();
+  const dayDialog = root.querySelector<HTMLDialogElement>("#dayDialog");
+  dayDialog?.addEventListener("cancel", () => {
+    if (view) view.selectedDay = null;
+  });
+  dayDialog?.showModal();
   if (view.tab === "practice")
     root.querySelector<HTMLInputElement>("#answer")?.focus();
   if (view.tab === "phrases" && !phrases.busy)
@@ -735,6 +741,24 @@ async function checkAnswer(confirmSpelling = false) {
     }
   }
 }
+function finishWordEdit() {
+  if (!view) return;
+  const id = view.editing?.id;
+  hintEditWordId = null;
+  view.editing = null;
+  view.tab = formReturn;
+  if (formReturn === "stats") {
+    const selectedDate = view.selectedDay?.date;
+    view.selectedDay = view.data.dailyStats.find((day) => day.date === selectedDate) ?? null;
+  }
+  render();
+  if (formReturn === "stats" && id) {
+    root.querySelector<HTMLButtonElement>(
+      `#dayDialog [data-action="edit"][data-id="${CSS.escape(id)}"]`,
+    )?.focus();
+  }
+}
+
 async function saveWord(form: HTMLFormElement) {
   if (!view || view.busy) return;
   const data = new FormData(form);
@@ -786,12 +810,9 @@ async function saveWord(form: HTMLFormElement) {
     const revealHint =
       hintEditWordId === saved.id && Boolean(updated.sentence || updated.image);
     if (revealHint) view.hint = true;
-    hintEditWordId = null;
-    view.editing = null;
-    view.tab = formReturn;
     message = translate("Kelime kaydedildi.");
     view.busy = false;
-    render();
+    finishWordEdit();
     if (revealHint && view.question?.direction === "en2tr" && updated.sentence)
       speak(updated.sentence);
   } catch (error) {
@@ -1113,30 +1134,41 @@ async function action(button: HTMLButtonElement) {
         render();
         return;
       }
+      const word = view.data.words.find((item) => item.id === id);
+      if (!word) return;
       hintEditWordId = null;
-      view.editing = view.data.words.find((word) => word.id === id) ?? null;
-      formReturn = "words";
+      view.editing = word;
+      formReturn = view.tab === "stats" ? "stats" : "words";
       view.tab = "add";
+      message = "";
       render();
+      root.querySelector<HTMLInputElement>('#wordForm [name="en"]')?.focus();
       return;
     }
     if (name === "cancel-edit") {
-      hintEditWordId = null;
-      view.editing = null;
-      view.tab = formReturn;
-      render();
+      finishWordEdit();
       return;
     }
-    if (
-      name === "delete" &&
-      id &&
-      confirm(translate("Bu kelimeyi silmek istiyor musun?"))
-    ) {
+    if (name === "delete" && id) {
+      if (view.tab === "stats" && view.data.wordEditingLocked) return;
+      const word = view.data.words.find((item) => item.id === id);
+      if (!word || !confirm(translate(
+        "“{word}” kelimesini listenden silmek istiyor musun? Günlük çalışma geçmişin korunur.",
+      ).replace("{word}", () => word.en))) return;
+      const list = button.closest("ul");
+      const position = list?.scrollTop ?? 0;
+      view.busy = true;
       button.disabled = true;
-      await api.removeWord(id);
-      await refresh();
-      if (view.question?.word.id === id) view.question = null;
+      try {
+        await api.removeWord(id);
+        await refresh();
+        if (view.question?.word.id === id) view.question = null;
+      } finally {
+        if (view) view.busy = false;
+      }
       render();
+      const updatedList = root.querySelector("#dayDialog ul");
+      if (updatedList) updatedList.scrollTop = position;
       return;
     }
     if (name === "review-stages" && id) {
@@ -1196,7 +1228,11 @@ async function action(button: HTMLButtonElement) {
     }
   } catch (error) {
     button.disabled = false;
-    handleError(error);
+    const alert = button.closest("#dayDialog")?.querySelector<HTMLElement>(".day-error");
+    if (alert && !(error instanceof api.AuthExpiredError)) {
+      alert.textContent = errorText(error);
+      alert.hidden = false;
+    } else handleError(error);
   }
 }
 async function importDesktopFile(file: File) {

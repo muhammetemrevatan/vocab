@@ -239,6 +239,11 @@ registerTranslations({
   "Genel başarı tüm cevapları içerir. Üç günlük öğrenme puanı, her yönün günlük ilk denemesini esas alır. Ek çalışma kayıtları değiştirmez.":
     "Overall accuracy includes all answers. The three-day learning score uses each direction's first recall attempt of the day. Extra practice does not change these records.",
   "Yeni kelimeler": "New words",
+  "Listede yok": "Not in list",
+  "“{word}” kelimesini listenden silmek istiyor musun? Günlük çalışma geçmişin korunur.":
+    "Delete “{word}” from your word list? Your daily practice history will be kept.",
+  "İstatistikte bir günün Kelimeler listesinden kalemle düzenleme ekranını açabilirsin. Kaydet veya Vazgeç ile aynı güne dönersin. Çöp kutusuyla silme işlemini onaylarsan kelime listenden kaldırılır. O günün sayıları ve geçmiş kaydı korunur.":
+    "In Statistics, open Words for a day and select the pencil to edit a word. Save or Cancel returns you to that day. Select the trash icon and confirm to remove a word from your list. The entry and totals for that day stay in your history.",
   Kapat: "Close",
   "Bu gün yeni kelime çalışılmadı.": "No new words were studied on this day.",
   "SON 3 TAKVİM GÜNÜ": "LAST 3 CALENDAR DAYS",

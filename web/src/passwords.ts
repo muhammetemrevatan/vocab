@@ -4,6 +4,7 @@ import { escape } from "./ui.ts";
 
 registerTranslations({
   Ayarlar: "Settings",
+  "Kullanıcı adı": "Username",
   "Şifre değiştir": "Change password",
   "Mevcut şifre": "Current password",
   "Yeni şifre": "New password",
@@ -55,7 +56,17 @@ registerTranslations({
 export function passwordSettings(username: string) {
   return html`<header class="page-intro"><h1 class="page-heading">Ayarlar</h1></header>
     <form id="passwordSettingsForm" class="content-card profile-card form-grid">
-      <label class="field">Kullanıcı adı<input value="${escape(username)}" autocomplete="username" readonly><span class="field-hint">Kullanıcı adı değiştirilemez.</span></label>
+      <div class="field fixed-username">
+        <label for="settingsUsername">Kullanıcı adı</label>
+        <div class="fixed-username-value">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <rect x="5" y="10" width="14" height="11" rx="2.5"/>
+            <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>
+          </svg>
+          <input id="settingsUsername" value="${escape(username)}" autocomplete="username" readonly disabled aria-describedby="usernameHint">
+        </div>
+        <span id="usernameHint" class="field-hint">Kullanıcı adı değiştirilemez.</span>
+      </div>
       <label class="field">Mevcut şifre<input name="currentPassword" type="password" autocomplete="current-password" required></label>
       <label class="field">Yeni şifre<input name="newPassword" type="password" autocomplete="new-password" required></label>
       <label class="field">Yeni şifreyi tekrar yaz<input name="confirmPassword" type="password" autocomplete="new-password" required></label>

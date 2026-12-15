@@ -257,6 +257,50 @@ test("statistics keep real daily values and the selected-day word dialog", () =>
   assert.match(markup, /miss/);
 });
 
+test("daily word shortcuts use the current record ID and keep historical results", () => {
+  const day = {
+    ...data.dailyStats[0],
+    newWords: [{ ...data.dailyStats[0].newWords[0], learned: true }],
+  };
+  const library = {
+    words: [{ ...word, en: "miss <out>", tr: "kaçırmak", learned: false }],
+    wordEditingLocked: false,
+  };
+  const markup = views.statsTable([day], day, "words", 1, library);
+  assert.match(markup, /data-action="edit" data-id="word-1" aria-label="Düzenle · miss &lt;out&gt;"/);
+  assert.match(markup, /data-action="delete" data-id="word-1"/);
+  assert.match(markup, /day-check/);
+  assert.doesNotMatch(markup, /<out>|özlemek/);
+  assert.equal(day.newWords[0].en, "miss");
+  const archived = views.statsTable([day], day, "words", 1, {
+    ...library,
+    words: [{ ...word, id: "same-spelling-new-record" }],
+  });
+  assert.match(archived, /Listede yok/);
+  assert.match(archived, /özlemek/);
+  assert.doesNotMatch(archived, /data-action="(edit|delete)"/);
+});
+
+test("daily actions respect the editing lock and never target phrases or sentences", () => {
+  const day = data.dailyStats[0];
+  const library = { ...data, wordEditingLocked: true };
+  setLanguage("en");
+  try {
+    const markup = views.statsTable([day], day, "words", 1, library);
+    assert.match(markup, /data-action="edit"[^>]+aria-label="Edit · miss"[^>]+disabled/);
+    assert.match(markup, /data-action="delete"[^>]+aria-label="Delete · miss"[^>]+disabled/);
+    assert.match(markup, /Complete daily practice in both directions before editing words/);
+    assert.match(views.guide(data), /Save or Cancel returns you to that day/);
+    for (const kind of ["phrases", "sentences"]) {
+      const other = views.statsTable([day], day, kind, 1, library);
+      assert.doesNotMatch(other, /data-action="(edit|delete)"|day-lock|day-archived/);
+      assert.match(other, /miss/);
+    }
+  } finally {
+    setLanguage("tr");
+  }
+});
+
 test("statistics aggregate both directions from recorded direction histories", () => {
   const markup = views.statsOverview({
     ...data,

@@ -355,15 +355,72 @@ export function statsOverview(data: AppState, kind: StatisticsKind = "words") {
     : 0;
   return html`<header class="page-intro"><h1 class="page-heading">İstatistik</h1><p class="page-subtitle">Günlük çalışma ve kalıcı öğrenme ilerlemen.</p></header>${kind === "sentences" ? "" : studyCoverage(data.words, kind)}<section class="stat-summary"><article class="summary-tile"><span>Son 3 gün öğrenme</span><strong class="accent">${Math.round(data.study.rate * 100)}%</strong></article><article class="summary-tile"><span>Toplam çalışma günü</span><strong>${data.dailyStats.length}</strong></article><article class="summary-tile"><span>Toplam cevap</span><strong>${answers.toLocaleString(locale())}</strong></article><article class="summary-tile"><span>Bugünkü yeni kelime sınırı</span><strong>${data.study.introduced} / ${data.study.newLimit}</strong><div class="progress-track"><span style="width:${goal}%"></span></div></article></section>${directionSummary(data.words, kind)}`;
 }
+type WordLibrary = Pick<AppState, "words" | "wordEditingLocked">;
+
+function dayWordActions(word: Word, locked: boolean) {
+  const id = escape(word.id);
+  const name = escape(word.en);
+  const editTitle = translate(locked ? "Önce günlük alıştırmayı tamamla" : "Düzenle");
+  return html`<div class="row-actions">
+    ${button(
+      "edit",
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 13-13-4-4L4 15z"/></svg>',
+      "small-icon",
+      html`data-id="${id}" aria-label="Düzenle · ${name}" title="${editTitle}" ${locked ? "disabled" : ""}`,
+    )}
+    ${button(
+      "delete",
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>',
+      "small-icon",
+      html`data-id="${id}" aria-label="Sil · ${name}" title="Sil" ${locked ? "disabled" : ""}`,
+    )}
+  </div>`;
+}
+
+function dayDialog(day: Daily, kind: StatisticsKind, library?: WordLibrary) {
+  const html = statisticsHtml(kind);
+  // Historical labels survive deletion. Only link to the original record by ID.
+  const current = kind === "words" && library
+    ? new Map(library.words.map((word) => [word.id, word]))
+    : null;
+  const locked = Boolean(current && library?.wordEditingLocked);
+  const entries = day.newWords ?? [];
+  const rows = entries.map((entry) => {
+    const live = current?.get(entry.id);
+    const word = live ?? entry;
+    const actions = live
+      ? dayWordActions(live, locked)
+      : current
+        ? html`<span class="day-archived">Listede yok</span>`
+        : "";
+    return html`<li>
+      <div class="day-word"><b>${escape(word.en)}</b>${entry.learned ? html`<span class="day-check" title="Öğrenilen" role="img" aria-label="Öğrenilen">✓</span>` : ""}
+      <span class="day-meaning">${escape(word.tr)}</span></div>
+      ${actions}
+    </li>`;
+  });
+  return html`<dialog id="dayDialog" class="day-dialog" aria-labelledby="dayTitle">
+    <div class="dialog-head">
+      <div><span class="day-date">${escape(date(day.date))}</span>
+      <h2 id="dayTitle">Yeni kelimeler <span>${entries.length}</span></h2></div>
+      ${button("close-day", "×", "dialog-close", translate('aria-label="Kapat"'))}
+    </div>
+    ${locked && entries.length ? html`<p class="day-lock">Kelime düzenlemek için önce günlük alıştırmayı iki yönde tamamla.</p>` : ""}
+    <p class="day-error" role="alert" hidden></p>
+    <ul>${rows.join("") || html`<li>Bu gün yeni kelime çalışılmadı.</li>`}</ul>
+  </dialog>`;
+}
+
 export function statsTable(
   days: Daily[],
   selectedDay: Daily | null,
   kind: StatisticsKind = "words",
   requestedPage = 1,
+  library?: WordLibrary,
 ) {
   const html = statisticsHtml(kind);
   const page = paginate(days, requestedPage);
-  return html`<h2 id="dailyStats">Günlük çalışma</h2><p>Yeni: bugün ilk kez çalışılan kelimeler. Öğrenilen: yeni kelimelerden en az bir kez ipucusuz doğru bilinenler. Kalıcı öğrenme için tekrarlar devam eder.</p><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Yeni</th><th>Öğrenilen</th><th>Eski tekrar</th><th>Doğru / Yanlış</th><th>Başarı</th><th>İpucu</th><th></th></tr></thead><tbody>${page.items.map((day) => html`<tr><td>${date(day.date)}</td><td>${(day.newWords ?? []).length}</td><td>${(day.newWords ?? []).filter((word) => word.learned).length}</td><td>${day.oldReviews}<small class="detail">${(day.oldIds ?? []).length} farklı kelime</small></td><td>${day.correct} / ${day.incorrect}</td><td>${percent(day.correct, day.correct + day.incorrect)}</td><td>${day.hints}</td><td>${button("day-words", translate(kind === "sentences" ? "Cümleler" : kind === "phrases" ? "Kalıplar" : "Kelimeler"), "secondary compact", html`data-date="${escape(day.date)}"`)}</td></tr>`).join("") || translate('<tr><td colspan="8">Henüz çalışma kaydı yok.</td></tr>')}</tbody></table></div>${pageNavigation(page.total, page.page, "stats")}<p>Genel başarı tüm cevapları içerir. Üç günlük öğrenme puanı, her yönün günlük ilk denemesini esas alır. Ek çalışma kayıtları değiştirmez.</p>${selectedDay ? html`<dialog id="dayDialog"><div class="dialog-head"><h2>${date(selectedDay.date)} · Yeni kelimeler</h2>${button("close-day", "×", "dialog-close", 'aria-label="Kapat"')}</div><ul>${(selectedDay.newWords ?? []).map((word) => html`<li><b>${escape(word.en)}</b> — ${escape(word.tr)} ${word.learned ? "✓" : ""}</li>`).join("") || translate(kind === "sentences" ? "<li>Bu gün yeni cümle çalışılmadı.</li>" : kind === "phrases" ? "<li>Bu gün yeni kalıp çalışılmadı.</li>" : "<li>Bu gün yeni kelime çalışılmadı.</li>")}</ul></dialog>` : ""}`;
+  return html`<h2 id="dailyStats">Günlük çalışma</h2><p>Yeni: bugün ilk kez çalışılan kelimeler. Öğrenilen: yeni kelimelerden en az bir kez ipucusuz doğru bilinenler. Kalıcı öğrenme için tekrarlar devam eder.</p><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Yeni</th><th>Öğrenilen</th><th>Eski tekrar</th><th>Doğru / Yanlış</th><th>Başarı</th><th>İpucu</th><th></th></tr></thead><tbody>${page.items.map((day) => html`<tr><td>${date(day.date)}</td><td>${(day.newWords ?? []).length}</td><td>${(day.newWords ?? []).filter((word) => word.learned).length}</td><td>${day.oldReviews}<small class="detail">${(day.oldIds ?? []).length} farklı kelime</small></td><td>${day.correct} / ${day.incorrect}</td><td>${percent(day.correct, day.correct + day.incorrect)}</td><td>${day.hints}</td><td>${button("day-words", translate(kind === "sentences" ? "Cümleler" : kind === "phrases" ? "Kalıplar" : "Kelimeler"), "secondary compact", html`data-date="${escape(day.date)}"`)}</td></tr>`).join("") || translate('<tr><td colspan="8">Henüz çalışma kaydı yok.</td></tr>')}</tbody></table></div>${pageNavigation(page.total, page.page, "stats")}<p>Genel başarı tüm cevapları içerir. Üç günlük öğrenme puanı, her yönün günlük ilk denemesini esas alır. Ek çalışma kayıtları değiştirmez.</p>${selectedDay ? dayDialog(selectedDay, kind, library) : ""}`;
 }
 export function guide(data?: AppState) {
   const score = data
@@ -404,7 +461,7 @@ export function guide(data?: AppState) {
     },
     {
       title: translate("9. İstatistikler, özet ve Öğrenildi yıldızı"),
-      body: html`<p>Kelime ve kalıp istatistiklerinde çalışmaya başlanan / toplam sayısı gösterilir. En az bir kayıtlı cevabı olan her kelime veya kalıp, doğru ya da yanlış olmasına ve yönüne bakılmadan bir kez sayılır. Henüz cevaplanmayan kayıtlar ayrıca gösterilir. Bu sayı, Öğrenildi işaretinden ve başarı oranından bağımsızdır. Üst çubukta toplam kelime ve genel başarı gösterilir; üç günlük öğrenme puanı istatistiklerde kalır.</p><p>İstatistik ekranı İngilizce → Türkçe ve Türkçe → İngilizce yönleri için tüm kayıtlı cevapların doğru/yanlış toplamını, genel başarısını ve ilk tekrar sonuçlarını ayrı gösterir. Yönü bilinmeyen eski masaüstü cevapları bu yön toplamına girmez. Günlük tablo her günün yeni kelime, eski tekrar cevabı, doğru, yanlış, başarı ve ipucu sayılarını gösterir. Eski tekrar, cevap sayısıdır; farklı kelime sayısı ayrıca yazılır. Günlük “öğrenilen”, o gün yeni gelenlerden en az bir kez desteksiz doğru bildiklerindir; kalıcı öğrenme garantisi değildir.</p><p>Kelimelerim'deki yıldızla bir kelimeyi Öğrenildi olarak işaretlersen iki yönü 14 gün sonrasına planlanır; işareti kaldırırsan bugüne alınır. Çalışma sonunda bugünün sonuçları ve yarının tahmini tekrar/yeni kelime sayısı gösterilir. Tahmin gelecekteki cevaplarına göre değişebilir.</p>`,
+      body: html`<p>Kelime ve kalıp istatistiklerinde çalışmaya başlanan / toplam sayısı gösterilir. En az bir kayıtlı cevabı olan her kelime veya kalıp, doğru ya da yanlış olmasına ve yönüne bakılmadan bir kez sayılır. Henüz cevaplanmayan kayıtlar ayrıca gösterilir. Bu sayı, Öğrenildi işaretinden ve başarı oranından bağımsızdır. Üst çubukta toplam kelime ve genel başarı gösterilir; üç günlük öğrenme puanı istatistiklerde kalır.</p><p>İstatistik ekranı İngilizce → Türkçe ve Türkçe → İngilizce yönleri için tüm kayıtlı cevapların doğru/yanlış toplamını, genel başarısını ve ilk tekrar sonuçlarını ayrı gösterir. Yönü bilinmeyen eski masaüstü cevapları bu yön toplamına girmez. Günlük tablo her günün yeni kelime, eski tekrar cevabı, doğru, yanlış, başarı ve ipucu sayılarını gösterir. Eski tekrar, cevap sayısıdır; farklı kelime sayısı ayrıca yazılır. Günlük “öğrenilen”, o gün yeni gelenlerden en az bir kez desteksiz doğru bildiklerindir; kalıcı öğrenme garantisi değildir.</p><p>İstatistikte bir günün Kelimeler listesinden kalemle düzenleme ekranını açabilirsin. Kaydet veya Vazgeç ile aynı güne dönersin. Çöp kutusuyla silme işlemini onaylarsan kelime listenden kaldırılır. O günün sayıları ve geçmiş kaydı korunur.</p><p>Kelimelerim'deki yıldızla bir kelimeyi Öğrenildi olarak işaretlersen iki yönü 14 gün sonrasına planlanır; işareti kaldırırsan bugüne alınır. Çalışma sonunda bugünün sonuçları ve yarının tahmini tekrar/yeni kelime sayısı gösterilir. Tahmin gelecekteki cevaplarına göre değişebilir.</p>`,
     },
     {
       title: translate("10. Kelimeler, AI ve hesabın"),
