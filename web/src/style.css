@@ -2002,6 +2002,110 @@ td small {
 .detail {
   color: var(--faint);
 }
+.review-dialog {
+  width: min(450px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(16px, 5vw, 28px);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  box-shadow: 0 24px 80px #0004;
+  color: var(--text);
+}
+.review-dialog::backdrop {
+  background: #080c18a8;
+}
+.review-dialog .dialog-head {
+  align-items: flex-start;
+}
+.review-caption {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.review-dialog h2 {
+  margin: 4px 0 0;
+  font-size: 28px;
+  overflow-wrap: anywhere;
+}
+.review-track {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.review-track-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px 10px;
+}
+.review-track h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.review-track strong {
+  font-size: 14px;
+  color: var(--muted);
+}
+.review-track ol {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(5px, 2vw, 10px);
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 10px;
+}
+.review-step {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.review-step.reached {
+  color: color-mix(in srgb, var(--success) 68%, var(--text));
+  border-color: color-mix(in srgb, var(--success) 44%, var(--line));
+  background: color-mix(in srgb, var(--success) 16%, var(--surface));
+}
+.review-step[aria-current="step"] {
+  color: var(--surface);
+  background: var(--success);
+  border-color: var(--success);
+  outline: 1px solid var(--success);
+  outline-offset: 2px;
+}
+.review-dialog p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.review-track b {
+  margin-left: 4px;
+  color: var(--text);
+  font-weight: 600;
+}
+.review-dialog .review-note,
+.review-dialog .review-empty {
+  margin-top: 20px;
+}
+.review-dialog .review-note {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+
 .direction-detail {
   min-width: 220px;
   color: var(--muted);

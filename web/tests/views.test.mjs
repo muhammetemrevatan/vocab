@@ -169,6 +169,68 @@ test("word list retains migration, search, review details, and row actions", () 
   assert.doesNotMatch(markup, /Art arda yanlış/);
 });
 
+test("review action stays available while editing is locked and shows each direction independently", () => {
+  const list = views.wordList([word], "", true);
+  assert.match(list, /data-action="review-stages" data-id="word-1" aria-haspopup="dialog"/);
+  assert.match(list, /<dialog id="reviewDialog"/);
+  const item = {
+    ...word,
+    en: "<miss>",
+    directionReview: {
+      en2tr: { ...word.directionReview.en2tr, reviewStage: 4 },
+      tr2en: { ...word.directionReview.tr2en, reviewStage: 2 },
+    },
+  };
+  const markup = views.reviewProgress(item);
+  assert.match(markup, /&lt;miss&gt;/);
+  assert.match(markup, /method="dialog"/);
+  const [en, tr] = markup.split("</section>");
+  assert.match(en, /İngilizce → Türkçe.*7 günlük aşama/);
+  assert.match(en, /aria-current="step">7<\/li>/);
+  assert.match(en, /14\.10\.2026/);
+  assert.equal((en.match(/review-step reached/g) ?? []).length, 4);
+  assert.match(tr, /Türkçe → İngilizce.*2 günlük aşama/);
+  assert.match(tr, /aria-current="step">2<\/li>/);
+  assert.match(tr, /15\.10\.2026/);
+  assert.equal((tr.match(/review-step reached/g) ?? []).length, 2);
+});
+
+test("review stages follow the saved stage even if the scheduled date is capped", () => {
+  setLanguage("en");
+  try {
+    for (const [index, days] of [1, 2, 3, 7, 14, 30].entries()) {
+      const markup = views.reviewProgress({
+        ...word,
+        directionReview: {
+          en2tr: { ...word.directionReview.en2tr, reviewStage: index + 1 },
+          tr2en: { ...word.directionReview.tr2en, reviewStage: 0 },
+        },
+      });
+      assert.ok(markup.includes(days + "-day stage"));
+      assert.ok(markup.includes('aria-current="step">' + days + "</li>"));
+      assert.equal((markup.match(/review-step reached/g) ?? []).length, index + 1);
+      assert.match(markup, /Next review <b>14\.10\.2026/);
+      assert.match(markup, /Learning/);
+      assert.doesNotMatch(markup, /Tekrar aşamaları|günlük|Sonraki|Kapat|İlk öğrenme/);
+    }
+    assert.match(views.guide(data), /At the 7-day stage, 1, 2, 3 and 7 are green/);
+  } finally {
+    setLanguage("tr");
+  }
+});
+
+test("review stages handle new, manually marked and legacy words without inventing progress", () => {
+  const legacy = { ...word, directionReview: undefined };
+  const fresh = views.reviewProgress({ ...legacy, asked: 0, learned: true });
+  assert.match(fresh, /henüz çalışmadın/);
+  assert.doesNotMatch(fresh, /reached/);
+  const imported = views.reviewProgress({ ...legacy, reviewStage: 5 });
+  assert.match(imported, /Genel ilerleme/);
+  assert.match(imported, /aria-current="step">14<\/li>/);
+  assert.equal((imported.match(/review-track-head/g) ?? []).length, 1);
+  assert.doesNotMatch(views.reviewProgress(word), /reached|aria-current/);
+});
+
 test("unfinished daily work disables adding and editing words", () => {
   assert.match(
     views.header({ ...data, wordEditingLocked: true }),

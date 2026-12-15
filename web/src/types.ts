@@ -35,6 +35,7 @@ export type Word = {
   lastAskedDate?: string;
   nextReviewDate?: string;
   contextPack?: ContextPack;
+  reviewStage?: number;
   directionReview?: { en2tr: DirectionState; tr2en: DirectionState };
 };
 export type Daily = {

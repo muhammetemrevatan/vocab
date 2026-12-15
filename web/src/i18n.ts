@@ -189,6 +189,17 @@ registerTranslations({
   "Son soru:": "Last asked:",
   "Tekrar:": "Review:",
   Yönler: "Directions",
+  "Tekrar aşamaları": "Review stages",
+  "{n} günlük aşama": "{n}-day stage",
+  "Öğrenme aşaması": "Learning",
+  "Henüz başlanmadı": "Not started",
+  "Sonraki tekrar": "Next review",
+  "Genel ilerleme": "Overall progress",
+  "Bu kelimeyi henüz çalışmadın.": "You haven’t studied this word yet.",
+  "İlk öğrenme gününden sonra, günün ilk denemesinde desteksiz doğru cevap verdiğinde bir aşama ilerlersin. Yanlış veya destekli cevap o yönü başa alır.":
+    "After the first day, a correct first try without help advances you one stage. A wrong or assisted answer resets that direction.",
+  "Kelimelerim sayfasında İşlemler altındaki Tekrar aşamaları düğmesi her yönü ayrı gösterir. Yeşil kutular ulaştığın aşamaları, dolu kutu güncel aşamanı gösterir. Örneğin 7 günlük aşamada 1, 2, 3 ve 7 yeşildir. Sayılar ilk çalışmadan beri geçen günleri değil, tekrar aralıklarını gösterir. Planlanan tarihi her sıranın altında görebilirsin.":
+    "In My words, choose Review stages under Actions to see each direction separately. Green squares show the stages you have reached. The solid square marks your current stage. At the 7-day stage, 1, 2, 3 and 7 are green. The numbers are review intervals, not days since you first studied the word. The scheduled date appears below each row.",
   "Genel:": "Overall:",
   cevap: "answers",
   "İlk deneme:": "First attempt:",

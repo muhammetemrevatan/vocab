@@ -1139,6 +1139,15 @@ async function action(button: HTMLButtonElement) {
       render();
       return;
     }
+    if (name === "review-stages" && id) {
+      const word = view.data.words.find((item) => item.id === id);
+      const dialog = root.querySelector<HTMLDialogElement>("#reviewDialog");
+      if (word && dialog) {
+        dialog.innerHTML = views.reviewProgress(word);
+        dialog.showModal();
+      }
+      return;
+    }
     if (name === "learned" && id) {
       const word = view.data.words.find((item) => item.id === id);
       if (word) {

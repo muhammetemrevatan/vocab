@@ -185,6 +185,60 @@ export function practice(view: ViewState) {
 export function wordForm(editing: Word | null, addingHint = false) {
   return html`<header class="page-intro"><h1 class="page-heading">${addingHint ? translate("İpucu ekle") : editing ? translate("Kelimeyi düzenle") : translate("Kelime ekle")}</h1><p class="page-subtitle">${addingHint ? translate("Bu kelime için resim veya İngilizce cümle ekle. Kaydettikten sonra soruya döneceksin.") : translate("Kelime anlamını, cümlesini ve görselini hesabına kaydet.")}</p></header><form id="wordForm" class="content-card content-grid"><div class="form-grid"><label class="field">İngilizce kelime<input name="en" maxlength="100" required value="${escape(editing?.en ?? "")}" placeholder="Örn. curious"></label><label class="field">Türkçe karşılığı<input name="tr" maxlength="800" required value="${escape(editing?.tr ?? "")}" placeholder="meraklı"><span class="field-hint">Birden fazla anlamı virgül veya / ile ayırabilirsin.</span></label><label class="field">İngilizce örnek cümle<textarea name="sentence" maxlength="800" placeholder="She is curious about the world.">${escape(editing?.sentence ?? "")}</textarea><span class="field-hint">İsteğe bağlı · Kelimeyi cümle içinde hatırlamana yardımcı olur.</span></label><label class="field" for="sentenceTr">Türkçe cümle<textarea id="sentenceTr" name="sentenceTr" maxlength="2000" rows="3" placeholder="${translate("İngilizce cümlenin Türkçe çevirisini yaz…")}">${escape(editing?.sentenceTr ?? "")}</textarea><span class="field-hint">Cümle alıştırması için İngilizce örneğin tam Türkçe çevirisi.</span></label><p id="formNotice" role="status" class="form-notice"></p><div class="form-actions">${button("cancel-edit", translate("Vazgeç"))}<button type="submit" class="primary-button">${editing ? translate("Kaydet") : translate("Kelimeyi ekle")}</button></div></div><aside class="form-grid"><label class="upload-box"><input name="image" type="file" accept="image/jpeg,image/png,image/webp"><span class="upload-placeholder"><span class="upload-icon">＋</span><p>Kelime için görsel ekle</p><small>JPG, PNG veya WebP · En fazla 5 MB</small></span><img class="upload-preview" alt="Seçilen görselin önizlemesi"></label><p id="imageNotice" class="upload-hint" role="status">Dosya seç, sürükle veya kopyaladığın görseli yapıştır.</p><div class="image-search-row">${button("image-search", translate("Google görsel ara ↗"), "secondary image-search-button")}<small>Bulduğun görseli kopyalayıp buraya yapıştır veya indirip yükle.</small></div>${editing?.image ? html`<img class="image-preview" data-word-image="${escape(editing.id)}" alt="Mevcut görsel">` : ""}<article class="ai-card"><h3>AI ile destekle</h3><p>Kelime için Türkçe anlam ve basit bir İngilizce cümle önerisi al.</p>${button("ai-word", translate("✦ AI ile öner"))}</article></aside></form>`;
 }
+// Matches intervals in server/review.go. Actual review dates may be capped.
+const reviewIntervals = [1, 2, 3, 7, 14, 30];
+
+function reviewButton(word: Word) {
+  const label = translate("Tekrar aşamaları");
+  return button(
+    "review-stages",
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 19h18M5 15v-3m7 3V8m7 7V4" stroke-width="3"/></svg>',
+    "small-icon",
+    html`data-id="${escape(word.id)}" aria-haspopup="dialog" aria-controls="reviewDialog" title="${label}" aria-label="${label} · ${escape(word.en)}"`,
+  );
+}
+
+function reviewTrack(
+  label: string,
+  track: Pick<Word, "asked" | "reviewStage" | "nextReviewDate">,
+) {
+  const stage = Math.max(
+    0,
+    Math.min(reviewIntervals.length, track.reviewStage ?? 0),
+  );
+  const days = reviewIntervals[stage - 1];
+  const status = days
+    ? translate("{n} günlük aşama").replace("{n}", String(days))
+    : translate(track.asked ? "Öğrenme aşaması" : "Henüz başlanmadı");
+  const boxes = reviewIntervals.map((interval, index) => {
+    const reached = index < stage ? " reached" : "";
+    const current = index + 1 === stage ? ' aria-current="step"' : "";
+    return html`<li class="review-step${reached}"${current}>${interval}</li>`;
+  });
+  return html`<section class="review-track">
+    <div class="review-track-head"><h3>${label}</h3><strong>${status}</strong></div>
+    <ol aria-label="${label}">${boxes.join("")}</ol>
+    <p>Sonraki tekrar <b>${escape(date(track.nextReviewDate))}</b></p>
+  </section>`;
+}
+
+export function reviewProgress(word: Word) {
+  const tracks = word.directionReview;
+  const rows = tracks
+    ? reviewTrack(translate("İngilizce → Türkçe"), tracks.en2tr) +
+      reviewTrack(translate("Türkçe → İngilizce"), tracks.tr2en)
+    : word.asked
+      ? reviewTrack(translate("Genel ilerleme"), word)
+      : html`<p class="review-empty">Bu kelimeyi henüz çalışmadın.</p>`;
+  return html`<div class="dialog-head">
+    <div><span class="review-caption">Tekrar aşamaları</span>
+    <h2 id="reviewTitle">${escape(word.en)}</h2></div>
+    <form method="dialog"><button class="small-icon dialog-close" aria-label="Kapat" autofocus>×</button></form>
+  </div>
+  ${rows}
+  <p class="review-note">İlk öğrenme gününden sonra, günün ilk denemesinde desteksiz doğru cevap verdiğinde bir aşama ilerlersin. Yanlış veya destekli cevap o yönü başa alır.</p>`;
+}
+
 export function wordList(
   words: Word[],
   search: string,
@@ -208,10 +262,10 @@ export function wordList(
                   })
                   .join("")}</details>`
               : ""
-          }</td><td><div class="row-actions">${button("learned", word.learned ? "★" : "☆", "small-icon", html`data-id="${escape(word.id)}" aria-label="${word.learned ? translate("Öğrenildi işaretini kaldır") : translate("Öğrenildi işaretle")}"`)}${button("edit", "✎", "small-icon", html`data-id="${escape(word.id)}" aria-label="Düzenle" ${editingLocked ? translate('disabled title="Önce günlük alıştırmayı tamamla"') : ""}`)}${button("delete", "×", "small-icon", html`data-id="${escape(word.id)}" aria-label="Sil"`)}</div></td></tr>`,
+          }</td><td><div class="row-actions">${reviewButton(word)}${button("learned", word.learned ? "★" : "☆", "small-icon", html`data-id="${escape(word.id)}" aria-label="${word.learned ? translate("Öğrenildi işaretini kaldır") : translate("Öğrenildi işaretle")}"`)}${button("edit", "✎", "small-icon", html`data-id="${escape(word.id)}" aria-label="Düzenle" ${editingLocked ? translate('disabled title="Önce günlük alıştırmayı tamamla"') : ""}`)}${button("delete", "×", "small-icon", html`data-id="${escape(word.id)}" aria-label="Sil"`)}</div></td></tr>`,
       )
       .join("") || translate('<tr><td colspan="6">Kelime bulunamadı.</td></tr>')
-  }</tbody></table></div>${pageNavigation(page.total, page.page, "words")}</section>`;
+  }</tbody></table></div>${pageNavigation(page.total, page.page, "words")}</section><dialog id="reviewDialog" class="review-dialog" aria-labelledby="reviewTitle" closedby="any"></dialog>`;
 }
 function statisticsHtml(kind: StatisticsKind) {
   return (parts: TemplateStringsArray, ...values: unknown[]) =>
@@ -322,7 +376,7 @@ export function guide(data?: AppState) {
     },
     {
       title: translate("2. Doğru, yanlış ve tekrar aralıkları"),
-      body: html`<p>Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla 1, 2, 3, 7, 14 ve 30 güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.</p><p>Yanlış veya ipucu/cümle desteğiyle doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime genellikle araya üç cevap girdikten sonra aynı gün yeniden gelir ve yarına da planlanır. Başka soru kalmadıysa daha erken gelebilir. Aynı gün sonraki desteksiz doğru, yakın tekrarı bitirir; o günün ilk denemesini değiştirmez veya aşamayı ilerletmez. Diğer çeviri yönünün aşaması etkilenmez.</p><p>Yeni bir kelimeye verdiğin ilk cevap yanlışsa iki çeviri yönüne de birer yanlış kaydedilir. Her iki yön aynı gün yeniden sorulur ve yarına planlanır. Bu otomatik kayıt yalnızca ilk cevapta uygulanır; eski kelimelerde veya aynı gün sonraki yanlışlarda diğer yön etkilenmez. Aynı gün daha sonra doğru bilmek ilk yanlış kaydını değiştirmez. Günlük ve yön bazındaki toplamlarda iki yanlış görünür; yeni kelime kotasında tek kelime sayılır.</p>`,
+      body: html`<p>Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla 1, 2, 3, 7, 14 ve 30 güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.</p><p>Yanlış veya ipucu/cümle desteğiyle doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime genellikle araya üç cevap girdikten sonra aynı gün yeniden gelir ve yarına da planlanır. Başka soru kalmadıysa daha erken gelebilir. Aynı gün sonraki desteksiz doğru, yakın tekrarı bitirir; o günün ilk denemesini değiştirmez veya aşamayı ilerletmez. Diğer çeviri yönünün aşaması etkilenmez.</p><p>Kelimelerim sayfasında İşlemler altındaki Tekrar aşamaları düğmesi her yönü ayrı gösterir. Yeşil kutular ulaştığın aşamaları, dolu kutu güncel aşamanı gösterir. Örneğin 7 günlük aşamada 1, 2, 3 ve 7 yeşildir. Sayılar ilk çalışmadan beri geçen günleri değil, tekrar aralıklarını gösterir. Planlanan tarihi her sıranın altında görebilirsin.</p><p>Yeni bir kelimeye verdiğin ilk cevap yanlışsa iki çeviri yönüne de birer yanlış kaydedilir. Her iki yön aynı gün yeniden sorulur ve yarına planlanır. Bu otomatik kayıt yalnızca ilk cevapta uygulanır; eski kelimelerde veya aynı gün sonraki yanlışlarda diğer yön etkilenmez. Aynı gün daha sonra doğru bilmek ilk yanlış kaydını değiştirmez. Günlük ve yön bazındaki toplamlarda iki yanlış görünür; yeni kelime kotasında tek kelime sayılır.</p>`,
     },
     {
       title: translate("3. Öğrenme puanı ve yeni kelime limiti"),
