@@ -63,6 +63,7 @@ func prepareDesktopImport(payload []byte) (*desktopImportPlan, error) {
 	for _, id := range backup.Study.IntroducedIDs {
 		introduced[id] = true
 	}
+	day := today()
 	for _, raw := range backup.Words {
 		var word WordState
 		if err := json.Unmarshal(raw, &word); err != nil {
@@ -113,6 +114,7 @@ func prepareDesktopImport(payload []byte) (*desktopImportPlan, error) {
 			}
 		}
 		ids[word.ID], keys[key(word.En)] = true, true
+		refreshWordDifficulty(&word, day)
 		plan.Words = append(plan.Words, word)
 	}
 	days := make(map[string]bool)

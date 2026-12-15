@@ -349,6 +349,8 @@ test("guide keeps the repeat schedule, learning score, and extra-work rules", ()
   assert.match(markup, /%70/);
   assert.match(markup, /75% öğrenme puanı/);
   assert.match(markup, /zorluk skoru 2,3 veya daha yüksek/);
+  assert.match(markup, /toplam son 20 ilk deneme/);
+  assert.match(markup, /genel başarıya katılır ama zorluk skorunu değiştirmez/);
   assert.match(markup, /limitini veya tekrar tarihlerini değiştirmez/);
   assert.match(markup, /günlük ilk kalıcılık denemesi/);
   assert.match(markup, /Ek çalışma/);
@@ -452,6 +454,8 @@ test("coverage labels and guide are translated while the header keeps only two m
     assert.doesNotMatch(header, /3-day learning|3 günlük öğrenme/);
     assert.match(views.statsOverview(data), /3-day learning/);
     assert.match(views.guide(data), /difficulty score of 2\.3 or higher/);
+    assert.match(views.guide(data), /latest 20 first attempts across both directions/);
+    assert.match(views.guide(data), /leave difficulty unchanged/);
     assert.match(views.guide(data), /does not change your daily new word limit or review dates/);
     assert.match(
       views.guide(data),

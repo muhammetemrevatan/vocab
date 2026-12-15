@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/muhammetemrevatan/vocab/server/internal/difficulty"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 	"golang.org/x/text/unicode/norm"
@@ -21,11 +22,7 @@ var (
 	intervals   = []int{1, 2, 3, 7, 14, 30}
 )
 
-type FirstAttempt struct {
-	Date     string `json:"date"`
-	Result   string `json:"result"`
-	Learning bool   `json:"learning"`
-}
+type FirstAttempt = difficulty.Attempt
 
 type AnswerHistory struct {
 	Date    string `json:"date"`
@@ -462,12 +459,22 @@ func recordDaily(daily *DailyStats, w *WordState, correct, hint, context bool) {
 	daily.OldIDs = append(daily.OldIDs, w.ID)
 }
 
+func refreshWordDifficulty(w *WordState, day string) {
+	d := w.DirectionReview
+	if w.Asked == 0 || d == nil {
+		return
+	}
+	if score, ok := difficulty.Score(d.EnToTr.FirstAttempts, d.TrToEn.FirstAttempts, day); ok {
+		w.Difficulty = score
+	}
+}
+
 func applyWordAnswer(w *WordState, daily *DailyStats, progress *Progress, name, given string, hint, context bool, contextIndex int, day string) AnswerOutcome {
 	newWord := w.Asked == 0
+	previousDifficulty := w.Difficulty
 	outcome := applyAnswer(w, daily, progress, name, given, hint, context, contextIndex, day)
 	if newWord && outcome.Result == "correct" {
 		w.KnownOnFirstAnswer = true
-		outcome.Word = *w
 	}
 	if newWord && !outcome.Correct {
 		other := "en2tr"
@@ -478,8 +485,15 @@ func applyWordAnswer(w *WordState, daily *DailyStats, progress *Progress, name, 
 		direction(w, name).RepeatAtSeq = progress.Sequence + 3
 		direction(w, other).RepeatAtSeq = progress.Sequence + 3
 		outcome.PairedWrong = true
-		outcome.Word, outcome.Daily = *w, *daily
+		outcome.Daily = *daily
 	}
+	// Score once after both sides of a paired miss. The shared answer path
+	// keeps its existing scoring for phrase and sentence practice.
+	w.Difficulty = previousDifficulty
+	if outcome.First || outcome.PairedWrong {
+		refreshWordDifficulty(w, day)
+	}
+	outcome.Word = *w
 	return outcome
 }
 

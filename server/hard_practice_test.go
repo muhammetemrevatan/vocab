@@ -23,8 +23,8 @@ func TestHardPracticeAfterFirstDayRetries(t *testing.T) {
 		if (word.Difficulty >= hardPracticeThreshold) != firstWrong {
 			t.Fatalf("firstWrong=%v: unexpected eligibility at difficulty %.1f", firstWrong, word.Difficulty)
 		}
-		if firstWrong && word.Difficulty != 2.3 {
-			t.Fatalf("expected 2.3 after paired miss and two correct retries, got %.1f", word.Difficulty)
+		if firstWrong && word.Difficulty != 4.2 {
+			t.Fatalf("expected 4.2 after paired miss and two correct retries, got %.1f", word.Difficulty)
 		}
 		if studyFor([]WordState{word}, nil, day).Total != 0 {
 			t.Fatal("first-day practice must stay out of the three-day recall score")

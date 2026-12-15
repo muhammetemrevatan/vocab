@@ -23,7 +23,7 @@ func importFixturePayload(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	source := map[string]any{
-		"words":      []any{map[string]any{"id": "legacy-one", "en": "miss", "tr": "özlemek / kaçırmak", "sentence": "I miss home.", "asked": 9, "correct": 7, "incorrect": 2, "hintUsed": 1, "difficulty": 2.3, "nextReviewDate": "2026-10-15", "directionReview": map[string]any{"version": 1, "en2tr": map[string]any{"asked": 4, "correct": 3, "incorrect": 1, "recallAsked": 2, "recallCorrect": 1, "nextReviewDate": "2026-10-15", "repeatIn": 3, "repeatDate": "2026-10-12", "firstAttempts": []any{map[string]any{"date": "2026-10-11", "result": "correct", "learning": false}}}, "tr2en": map[string]any{"asked": 5, "correct": 4, "nextReviewDate": "2026-10-16"}}}},
+		"words":      []any{map[string]any{"id": "legacy-one", "en": "miss", "tr": "özlemek / kaçırmak", "sentence": "I miss home.", "asked": 9, "correct": 7, "incorrect": 2, "hintUsed": 1, "difficulty": 4.9, "nextReviewDate": "2026-10-15", "directionReview": map[string]any{"version": 1, "en2tr": map[string]any{"asked": 4, "correct": 3, "incorrect": 1, "recallAsked": 2, "recallCorrect": 1, "nextReviewDate": "2026-10-15", "repeatIn": 3, "repeatDate": "2026-10-12", "firstAttempts": []any{map[string]any{"date": "2026-10-11", "result": "correct", "learning": false}}}, "tr2en": map[string]any{"asked": 5, "correct": 4, "nextReviewDate": "2026-10-16"}}}},
 		"dailyStats": []any{map[string]any{"date": "2026-10-12", "correct": 7, "incorrect": 2, "oldReviews": 9, "oldIds": []string{"legacy-one"}, "newWords": []any{map[string]any{"id": "legacy-one", "en": "miss", "tr": "özlemek / kaçırmak", "learned": true}}}},
 		"images":     map[string]string{"legacy-one": "data:image/png;base64," + base64.StdEncoding.EncodeToString(picture.Bytes())},
 	}
@@ -47,6 +47,9 @@ func TestDesktopImportPreservesProgressAndIsIdempotent(t *testing.T) {
 	records, words, days, progress, err := loadAll(f.app, f.owner.Id)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if words[0].Difficulty != 2.3 {
+		t.Fatalf("expected difficulty from imported first attempts, got %v", words[0].Difficulty)
 	}
 	if words[0].Asked != 9 || words[0].Correct != 7 || words[0].DirectionReview.EnToTr.RecallAsked != 2 || words[0].DirectionReview.EnToTr.RepeatAtSeq != 4 || records[0].GetString("image") == "" {
 		t.Fatalf("progress or image lost: %+v", words[0])

@@ -49,6 +49,10 @@ Configure PocketBase snapshots in the admin panel and store copies outside the V
 
 These are infrastructure operations. The application has no general user-facing backup download/upload workflow.
 
+## Recalculate word difficulty
+
+On the first startup of the new server, PocketBase migration `010_word_difficulty.go` recalculates the stored difficulty of studied words across accounts in one transaction. Only the difficulty field changes. Unstudied words and records without usable directional first attempts retain their existing values. No manual export, reset or extra environment variables are needed. The server logs aggregate counts for updated words and missing histories. New desktop imports use the same calculation. Reload open tabs after rollout to see the new scores.
+
 ## 5. Deployment acceptance
 
 - `/api/health` should succeed; the Compose healthcheck monitors it.

@@ -471,7 +471,7 @@ export function guide(data?: AppState) {
   sections.push(
     {
       title: translate("11. Zor kelime alıştırması"),
-      body: html`<p>Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru 2,3 veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.</p><p>Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru iki yöndeki son 20 normal çalışma cevabına göre hesaplanır. Yeni cevaplar daha fazla ağırlık taşır. Aynı gün yaptığın doğru tekrarlar da skoru düşürebilir.</p>`,
+      body: html`<p>Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru 2,3 veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.</p><p>Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru için ilk öğrenme günü dahil her gün her yöndeki ilk cevabın sayılır. İki yönden toplam son 20 ilk deneme kullanılır. Yakın tarihli denemeler daha fazla ağırlık taşır. Desteksiz doğru 1, ipucu veya cümle desteğiyle doğru 0,5, yanlış 0 puan kazandırır. Başarı arttıkça zorluk azalır. Aynı gün aynı yöndeki tekrarlar genel başarıya katılır ama zorluk skorunu değiştirmez.</p>`,
     },
     {
       title: translate("12. Kalıp alıştırması"),

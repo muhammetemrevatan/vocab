@@ -102,9 +102,13 @@ Example: two unaided correct answers, one supported correct answer, and one inco
 
 ### Word difficulty
 
-`legacyAccuracy()` weights recent answer history by recency; supported answers earn half credit. With history, it uses `(score + 1) / (weight + 2)`. Without history but with totals, it uses `(Correct + 2) / (Asked + 4)`; an unstudied word defaults to 0.5.
+For words, `difficulty.Score` merges the daily first attempts in both directions, including learning days and both recorded sides of a paired initial miss. Each date contributes at most one valid attempt per direction. Ignore future dates, invalid dates and unknown outcomes. Keep the newest 20 first attempts in total. Rank them from 1 (oldest) to N (newest). When both directions share a date in that window, each gets the average of their ranks.
 
-`Difficulty = round(1 + 4 * (1 - legacyAccuracy), 1 decimal place)`.
+Multiply each rank by 1 for an unaided correct answer, 0.5 for a supported correct answer or 0 for a miss. Divide the sum of these products plus 1 by the sum of the ranks plus 2 to obtain `accuracy`. Same-day retries in the same direction still affect daily workload and overall accuracy. They never change word difficulty. Extra and hard practice continue to leave all scores untouched.
+
+`Difficulty = round(1 + 4 * (1 - accuracy), 1 decimal place)`.
+
+For example, three correct first attempts on different days followed by a miss give 2.7. Same-day retries leave it at 2.7. An unaided correct answer the next day lowers it to 2.2. The separate `legacyAccuracy()` calculation still supports legacy scheduling, phrase and sentence practice.
 
 Difficulty determines hard-word eligibility (`>= 2.3`). Directional scheduling priority uses its own accuracy/wrongStreak calculation. Aggregate wrongStreak remains internal state and is not a standalone consecutive-failures metric in the statistics table. History arrays retain at most 20 entries.
 
