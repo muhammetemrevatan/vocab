@@ -3078,3 +3078,48 @@ button:disabled {
 .recovery-details p {
   margin: 4px 0;
 }
+
+.voice-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.voice-field .answer-input {
+  flex: 1;
+  min-width: 0;
+}
+.voice-button {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  min-height: 46px;
+  padding: 0;
+  color: var(--accent);
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface-muted);
+  cursor: pointer;
+}
+.voice-button.listening {
+  background: #c63547;
+  color: white;
+  border-color: #c63547;
+}
+.voice-button.listening svg {
+  display: none;
+}
+.voice-button.listening::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: currentColor;
+}
+.voice-status {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}

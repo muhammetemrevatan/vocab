@@ -247,7 +247,9 @@ registerTranslations({
   "4. İpucu ve ipucu ekleme": "4. Using and adding hints",
   "5. İsteğe bağlı cümle desteği": "5. Optional sentence support",
   "6. Anlamlar ve cevap kontrolü": "6. Meanings and answer checking",
-  "7. Sesli okuma": "7. Audio",
+  "7. Sesli okuma ve sesli cevap": "7. Audio and voice answers",
+  "Mikrofonla cevap vermek için düğmeye dokun ve cevabını söyle. Dinleme dili sorunun yönüne göre seçilir. Konuşman bitince kayıt otomatik durur. Düğmeye tekrar dokunarak da bitirebilirsin. En fazla 15 saniyelik ses Cloudflare’a gönderilir ve Vocab’da saklanmaz. Metni kontrol edip düzeltebilir veya yeniden söyleyebilirsin. Sesli giriş ipucu sayılmaz. Cevabını sen gönderirsin.":
+    "Tap the microphone and speak your answer. The question determines the listening language. Recording stops when you finish speaking or tap again. Up to 15 seconds of audio is sent to Cloudflare for transcription. Vocab does not store your audio. Review the text, edit it or record again before submitting. Voice input does not count as a hint.",
   "8. Ek çalışma": "8. Extra practice",
   "9. İstatistikler, özet ve Öğrenildi yıldızı":
     "9. Statistics, summary and the Learned star",

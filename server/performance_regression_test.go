@@ -74,7 +74,7 @@ func TestFullStatePreservesDecodedWordsImagesHistoryAndSummaries(t *testing.T) {
 		expectedWords = append(expectedWords, view)
 	}
 	day := today()
-	expected := stateResponse{Words: expectedWords, DailyStats: days, Progress: progress, Study: studyFor(words, days, day), Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: studyIncomplete(words, days, progress, day)}
+	expected := stateResponse{SpeechEnabled: speechConfigured(), Words: expectedWords, DailyStats: days, Progress: progress, Study: studyFor(words, days, day), Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: studyIncomplete(words, days, progress, day)}
 	response := f.request(t, "GET", "/api/wordbox/state", f.ownerToken, nil)
 	requireStatus(t, response, 200)
 	if !reflect.DeepEqual(expected, decodeRoute[stateResponse](t, response)) {

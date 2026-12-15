@@ -10,6 +10,7 @@ import { GrammarPractice, grammarPractice } from "./grammar";
 import { SentencePractice, sentencePractice } from "./sentences";
 import { applyAnswerUpdate } from "./answer-state";
 import { isLikelyTurkishTypo, isLikelyWordTypo } from "./spelling";
+import { bindVoice } from "./voice";
 import "./style.css";
 import * as api from "./api";
 import type { AnswerInput, AppState, Tab, Word, StatisticsKind } from "./types";
@@ -282,7 +283,10 @@ async function submitPhrase() {
     }
   }
 }
+let releaseVoice: (() => void) | undefined;
 function render() {
+  releaseVoice?.();
+  releaseVoice = undefined;
   renderGeneration++;
   document.documentElement.lang = getLanguage();
   document.title =
@@ -490,6 +494,10 @@ function render() {
     root.querySelector<HTMLInputElement>("#answer")?.focus();
   if (view.tab === "phrases" && !phrases.busy)
     root.querySelector<HTMLInputElement>("#phraseAnswer")?.focus();
+  if (view.data.speechEnabled) {
+    const question = view.tab === "phrases" ? phrases.question : view.question;
+    releaseVoice = bindVoice(root, question?.direction ?? "tr2en", handleError);
+  }
   void renderImages(renderGeneration);
 }
 function bindImagePicker(form: HTMLFormElement) {
@@ -601,6 +609,8 @@ function resetQuestion() {
 }
 async function next() {
   if (!view || loading || view.busy) return;
+  releaseVoice?.();
+  releaseVoice = undefined;
   loading = true;
   try {
     resetQuestion();

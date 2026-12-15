@@ -90,22 +90,17 @@ async function response(
   signal?: AbortSignal,
 ) {
   const token = authData()?.token;
+  const rawBody = body instanceof FormData || body instanceof Blob;
   const result = await fetch(`/api/wordbox${path}`, {
     method,
-    headers:
-      body instanceof FormData
-        ? { Authorization: token ?? "", Accept: "application/json" }
-        : {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            Authorization: token ?? "",
-          },
-    body:
-      body instanceof FormData
-        ? body
-        : body === undefined
-          ? undefined
-          : JSON.stringify(body),
+    headers: rawBody
+      ? { Authorization: token ?? "", Accept: "application/json" }
+      : {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: token ?? "",
+        },
+    body: rawBody ? body : JSON.stringify(body),
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
       : AbortSignal.timeout(timeoutMs),
@@ -172,6 +167,20 @@ async function request<T>(
     }
   }
   throw new Error(translate("Bir hata oluştu. Tekrar deneyebilirsin."));
+}
+export async function transcribe(
+  audio: Blob,
+  language: "en" | "tr",
+  signal: AbortSignal,
+): Promise<{ text: string }> {
+  const result = await response(
+    `/transcribe?language=${language}`,
+    "POST",
+    audio,
+    15000,
+    signal,
+  );
+  return result.json();
 }
 const fastAnswer: RequestOptions = { timeoutMs: 8000, retryNetwork: true };
 const wordPath = (id: string) => `/words/${encodeURIComponent(id)}`;

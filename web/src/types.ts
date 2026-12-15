@@ -62,6 +62,7 @@ export type Question = {
   contextEligible: boolean;
 };
 export type AppState = {
+  speechEnabled?: boolean;
   wordEditingLocked: boolean;
   words: Word[];
   dailyStats: Daily[];

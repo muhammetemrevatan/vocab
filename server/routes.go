@@ -23,6 +23,7 @@ type wordView struct {
 }
 
 type stateResponse struct {
+	SpeechEnabled     bool            `json:"speechEnabled,omitempty"`
 	WordEditingLocked bool            `json:"wordEditingLocked"`
 	Words             []wordView      `json:"words"`
 	DailyStats        []DailyStats    `json:"dailyStats"`
@@ -85,6 +86,7 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.POST("/grammar/answer", grammarAnswerRoute)
 	group.POST("/grammar/next", grammarNextRoute)
 	group.GET("/state", stateRoute)
+	group.POST("/transcribe", transcribeRoute).Bind(apis.BodyLimit(maxSpeechBytes))
 	group.POST("/next", nextRoute)
 	group.POST("/desktop-import", desktopImportRoute).Bind(apis.BodyLimit(34 << 20))
 	group.POST("/answer", answerRoute)
@@ -217,7 +219,7 @@ func stateRoute(event *core.RequestEvent) error {
 	}
 	day := today()
 	study := studyFor(words, days, day)
-	return event.JSON(http.StatusOK, stateResponse{Words: wordViews(records, words), DailyStats: days, Study: study, Progress: progress, Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: studyIncompleteWithStudy(words, study, progress, day)})
+	return event.JSON(http.StatusOK, stateResponse{SpeechEnabled: speechConfigured(), Words: wordViews(records, words), DailyStats: days, Study: study, Progress: progress, Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: studyIncompleteWithStudy(words, study, progress, day)})
 }
 
 func nextRoute(event *core.RequestEvent) error {

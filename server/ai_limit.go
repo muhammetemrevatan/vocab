@@ -5,30 +5,39 @@ import (
 	"time"
 )
 
-var aiRequests = struct {
+type requestWindow struct {
 	sync.Mutex
-	users map[string][]time.Time
-}{users: make(map[string][]time.Time)}
+	users     map[string][]time.Time
+	perMinute int
+}
 
-// Limit both generation endpoints per account; cached contexts do not consume a slot.
+func newRequestWindow(perMinute int) *requestWindow {
+	return &requestWindow{users: make(map[string][]time.Time), perMinute: perMinute}
+}
+
+var aiRequests = newRequestWindow(6)
+
 func allowAIGeneration(owner string) bool {
-	aiRequests.Lock()
-	defer aiRequests.Unlock()
-	cutoff := time.Now().Add(-time.Minute)
-	for id, timestamps := range aiRequests.users {
+	return aiRequests.allow(owner)
+}
+
+func (window *requestWindow) allow(owner string) bool {
+	window.Lock()
+	defer window.Unlock()
+	now := time.Now()
+	cutoff := now.Add(-time.Minute)
+	for id, timestamps := range window.users {
 		if len(timestamps) == 0 || timestamps[len(timestamps)-1].Before(cutoff) {
-			delete(aiRequests.users, id)
+			delete(window.users, id)
 		}
 	}
-	var recent []time.Time
-	for _, timestamp := range aiRequests.users[owner] {
-		if !timestamp.Before(cutoff) {
-			recent = append(recent, timestamp)
-		}
+	recent := window.users[owner]
+	for len(recent) > 0 && recent[0].Before(cutoff) {
+		recent = recent[1:]
 	}
-	if len(recent) >= 6 {
+	if len(recent) >= window.perMinute {
 		return false
 	}
-	aiRequests.users[owner] = append(recent, time.Now())
+	window.users[owner] = append(recent, now)
 	return true
 }

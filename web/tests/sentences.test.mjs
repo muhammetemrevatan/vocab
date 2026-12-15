@@ -156,7 +156,7 @@ test("new sentences automatically play English and the listen button can replay 
   const originalSpeech = globalThis.speechSynthesis;
   const originalUtterance = globalThis.SpeechSynthesisUtterance;
   const spoken = [];
-  globalThis.window = { speechSynthesis: true };
+  globalThis.window = Object.assign(new EventTarget(), { speechSynthesis: true });
   globalThis.speechSynthesis = {
     cancel() {},
     getVoices() {
@@ -220,7 +220,7 @@ test("saved correct sentence answers read the reference once; pending, incorrect
   const originalSpeech = globalThis.speechSynthesis;
   const originalUtterance = globalThis.SpeechSynthesisUtterance;
   const spoken = [];
-  globalThis.window = { speechSynthesis: true };
+  globalThis.window = Object.assign(new EventTarget(), { speechSynthesis: true });
   globalThis.speechSynthesis = {
     cancel() {},
     getVoices() {

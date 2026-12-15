@@ -22,6 +22,7 @@ export function speak(text: string) {
     !("speechSynthesis" in window)
   )
     return;
+  window.dispatchEvent(new Event("vocab-playback"));
   speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "en-US";
