@@ -48,12 +48,26 @@ async function encodeSpeech(frames: Float32Array[], sampleRate: number) {
   return new Blob([pcm.buffer], { type: "application/octet-stream" });
 }
 
+const captureModules = new WeakMap<AudioContext, Promise<void>>();
+
+function loadCapture(context: AudioContext) {
+  const existing = captureModules.get(context);
+  if (existing) return existing;
+  const pending = context.audioWorklet.addModule("/voice-capture.js");
+  captureModules.set(context, pending);
+  void pending.catch(() => captureModules.delete(context));
+  return pending;
+}
+
 export async function recordAnswer(
   signal: AbortSignal,
   onReady: (finish: () => void) => void,
+  sessionContext?: AudioContext,
 ) {
-  const context = new AudioContext();
+  signal.throwIfAborted();
+  const context = sessionContext ?? new AudioContext();
   let stream: MediaStream | undefined;
+  let source: MediaStreamAudioSourceNode | undefined;
   let capture: AudioWorkletNode | undefined;
   let timer: number | undefined;
   let released = false;
@@ -62,17 +76,19 @@ export async function recordAnswer(
     released = true;
     window.clearTimeout(timer);
     stream?.getTracks().forEach((track) => track.stop());
+    source?.disconnect();
+    capture?.port.postMessage("stop");
     capture?.port.close();
     capture?.disconnect();
-    if (context.state !== "closed") void context.close();
+    if (!sessionContext && context.state !== "closed") void context.close();
   };
   signal.addEventListener("abort", release, { once: true });
   const frames: Float32Array[] = [];
   const detector = new SpeechDetector();
   try {
-    const [, , microphone] = await Promise.all([
+    const setup = Promise.all([
       context.resume(),
-      context.audioWorklet.addModule("/voice-capture.js"),
+      loadCapture(context),
       navigator.mediaDevices
         .getUserMedia({
           audio: {
@@ -87,8 +103,18 @@ export async function recordAnswer(
           return device;
         }),
     ]);
+    // Some mobile browsers suspend audio until a fresh user gesture.
+    // Never leave a microphone open if audio startup stalls.
+    const [, , microphone] = await Promise.race([
+      setup,
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error("Audio setup timed out")), 15000);
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }),
+    ]);
+    window.clearTimeout(timer);
     signal.throwIfAborted();
-    const source = context.createMediaStreamSource(microphone);
+    source = context.createMediaStreamSource(microphone);
     const node = new AudioWorkletNode(context, "voice-capture");
     capture = node;
     await new Promise<void>((resolve, reject) => {
@@ -103,7 +129,7 @@ export async function recordAnswer(
         frames.push(data);
         if (detector.push(data) || frames.length >= 750) finish();
       };
-      source.connect(node);
+      source!.connect(node);
       node.connect(context.destination);
       timer = window.setTimeout(finish, 15000);
       onReady(finish);

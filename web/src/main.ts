@@ -9,8 +9,8 @@ import { loadWordImages } from "./image-loader";
 import { GrammarPractice, grammarPractice } from "./grammar";
 import { SentencePractice, sentencePractice } from "./sentences";
 import { applyAnswerUpdate } from "./answer-state";
-import { isLikelyTurkishTypo, isLikelyWordTypo } from "./spelling";
-import { bindVoice } from "./voice";
+import { isLikelyTurkishTypo, isLikelyWordTypo, matchesSpokenWord } from "./spelling";
+import { bindVoice, canRecordVoice } from "./voice";
 import "./style.css";
 import * as api from "./api";
 import type { AnswerInput, AppState, Tab, Word, StatisticsKind } from "./types";
@@ -88,6 +88,7 @@ function initial(data: AppState): views.ViewState {
   return {
     data,
     tab: "practice",
+    speakingMode: data.speechEnabled && canRecordVoice() ? "off" : undefined,
     direction: "mixed",
     question: null,
     result: null,
@@ -284,7 +285,44 @@ async function submitPhrase() {
   }
 }
 let releaseVoice: (() => void) | undefined;
-function render() {
+let speakingContext: AudioContext | undefined;
+let advanceTimer: number | undefined;
+
+function stopSpeaking() {
+  window.clearTimeout(advanceTimer);
+  releaseVoice?.();
+  releaseVoice = undefined;
+  if (speakingContext && speakingContext.state !== "closed")
+    void speakingContext.close();
+  speakingContext = undefined;
+  if (view?.speakingMode) view.speakingMode = "off";
+}
+
+function pauseSpeaking() {
+  if (!speakingContext) return;
+  stopSpeaking();
+  render();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pauseSpeaking();
+});
+window.addEventListener("pagehide", pauseSpeaking);
+
+function spokenWord(text: string) {
+  if (!view?.question || view.tab !== "practice" || view.result || view.busy ||
+      loading || view.speakingMode !== "auto" || document.hidden) return;
+  const { word, direction } = view.question;
+  if (!matchesSpokenWord(word, direction, text, view.context ?? word.contextPack)) {
+    view.voiceReview = true;
+    render();
+    return;
+  }
+  void checkAnswer(false, true);
+}
+
+function render(listen = false) {
+  if (view?.tab !== "practice" || !view.question || !view.data.speechEnabled)
+    stopSpeaking();
   releaseVoice?.();
   releaseVoice = undefined;
   renderGeneration++;
@@ -369,8 +407,28 @@ function render() {
   // view focuses the input, since reparenting a focused field blurs it.
   if (view.data.speechEnabled) {
     const question = view.tab === "phrases" ? phrases.question : view.question;
-    releaseVoice = bindVoice(root, question?.direction ?? "tr2en", handleError);
+    releaseVoice = bindVoice(root, question?.direction ?? "tr2en", handleError, {
+      context: speakingContext,
+      listen: listen && !!speakingContext,
+      onTranscript: view.tab === "practice" ? spokenWord : undefined,
+    });
   }
+  root.querySelector<HTMLSelectElement>("#speakingMode")?.addEventListener("change", (event) => {
+    if (!view || view.busy || loading) return;
+    const mode = (event.target as HTMLSelectElement).value;
+    stopSpeaking();
+    if (mode === "confirm" || mode === "auto") {
+      try {
+        // Unlock audio in the user gesture and reuse it across cards on mobile.
+        speakingContext = new AudioContext();
+        void speakingContext.resume().catch(() => {});
+        view.speakingMode = mode;
+      } catch {
+        message = translate("Mikrofon açılamadı. Cihazını kontrol et.");
+      }
+    }
+    render(true);
+  });
   sentences.bind(root);
   grammar.bind(root);
   accounts.bind(root);
@@ -417,6 +475,12 @@ function render() {
       if (!view) return;
       const input = event.target as HTMLInputElement;
       view.given = input.value;
+      if (view.voiceReview) {
+        view.voiceReview = false;
+        root.querySelector("#voiceReview")?.remove();
+        const button = input.form?.querySelector("button.primary-button");
+        if (button) button.textContent = translate("Kontrol et");
+      }
       view.spellingWarning = undefined;
       root.querySelector("#spelling-warning")?.remove();
       input.removeAttribute("aria-invalid");
@@ -505,7 +569,10 @@ function render() {
     if (view) view.selectedDay = null;
   });
   dayDialog?.showModal();
-  if (view.tab === "practice")
+  if (listen && speakingContext && window.matchMedia("(pointer: coarse)").matches)
+    root.querySelector(".work-toolbar")?.scrollIntoView({ block: "start" });
+  if (view.tab === "practice" &&
+      (!speakingContext || view.mnemonicDraft !== undefined || !window.matchMedia("(pointer: coarse)").matches))
     root.querySelector<HTMLElement>(view.mnemonicDraft === undefined ? "#answer" : "#mnemonicDraft")?.focus();
   if (view.tab === "phrases" && !phrases.busy)
     root.querySelector<HTMLInputElement>("#phraseAnswer")?.focus();
@@ -609,6 +676,8 @@ async function renderImages(generation: number) {
 
 function resetQuestion() {
   if (!view) return;
+  window.clearTimeout(advanceTimer);
+  view.voiceReview = false;
   view.mnemonicDraft = undefined;
   view.mnemonicPending = false;
   view.mnemonicError = "";
@@ -670,8 +739,9 @@ async function next() {
       }
     }
     message = "";
-    render();
-    if (view.question?.direction === "en2tr") speak(view.question.word.en);
+    if (view.tab === "practice" && view.question?.direction === "en2tr")
+      speak(view.question.word.en);
+    render(true);
   } catch (error) {
     handleError(error);
   } finally {
@@ -686,7 +756,7 @@ function shuffle(words: Word[]) {
   }
   return list;
 }
-async function checkAnswer(confirmSpelling = false) {
+async function checkAnswer(confirmSpelling = false, automatic = false) {
   if (!view?.question || view.busy || loading) return;
   if (view.result) {
     await next();
@@ -695,7 +765,7 @@ async function checkAnswer(confirmSpelling = false) {
   const given = view.given.trim();
   if (!given) return;
   if (
-    !(confirmSpelling && view.spellingWarning === given) &&
+    !automatic && !view.voiceReview && !(confirmSpelling && view.spellingWarning === given) &&
     (view.question.direction === "tr2en"
       ? isLikelyWordTypo(view.question.word.en, given)
       : isLikelyTurkishTypo(
@@ -710,6 +780,7 @@ async function checkAnswer(confirmSpelling = false) {
     return;
   }
   view.spellingWarning = undefined;
+  view.voiceReview = false;
   const key = html`${view.question.word.id}|${view.question.direction}|${given}|${view.hint}|${Boolean(view.context)}`;
   if (!answerRequest || answerRequest.key !== key)
     answerRequest = {
@@ -731,8 +802,14 @@ async function checkAnswer(confirmSpelling = false) {
       ? view.hard
         ? api.hardAnswer(answerRequest.input)
         : api.extraAnswer(answerRequest.input)
-      : api.answer(answerRequest.input));
+      : automatic
+        ? api.trySpokenAnswer(answerRequest.input)
+        : api.answer(answerRequest.input));
     if (!view) return;
+    if ("needsConfirmation" in result || (automatic && !result.correct)) {
+      view.voiceReview = true;
+      return;
+    }
     view.result = result;
     if (view.extra) {
       view.extraCount++;
@@ -740,6 +817,12 @@ async function checkAnswer(confirmSpelling = false) {
     } else if (!applyAnswerUpdate(view.data, result)) await refresh();
     speak(view.question!.word.en);
     message = "";
+    if (automatic && result.correct && view.speakingMode === "auto") {
+      advanceTimer = window.setTimeout(() => {
+        if (view?.tab === "practice" && view.result === result &&
+            view.speakingMode === "auto" && !document.hidden) void next();
+      }, 950);
+    }
   } catch (error) {
     handleError(error);
   } finally {
@@ -1019,6 +1102,7 @@ async function action(button: HTMLButtonElement) {
       return;
     }
     if (name === "stop-extra") {
+      stopSpeaking();
       view.extra = false;
       view.hard = false;
       view.extraPoolSize = undefined;

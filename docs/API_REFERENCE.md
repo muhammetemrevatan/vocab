@@ -37,7 +37,7 @@ Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word ret
 | POST | `/grammar/next` | `{sessionId, questionId}` | `GrammarSession` |
 | GET | `/state` | Full word-domain state | `State` |
 | POST | `/next` | `{direction}` | `{question, study, wordEditingLocked}` |
-| POST | `/answer` | Word answer; contract below | `AnswerOutcome` |
+| POST | `/answer` | Word answer; contract below | `AnswerOutcome` or `{needsConfirmation: true}` in automatic speaking mode |
 | POST | `/extra/answer` | Answer for a studied word | `{correct, expected, word}`; no writes |
 | GET | `/hard/words` | Requires completed daily word practice | `{words, threshold: 2.3}` |
 | POST | `/hard/answer` | Answer for studied word with difficulty ≥ 2.3 | `{correct, expected, word}`; no writes |
@@ -117,12 +117,14 @@ Word request:
   "hint":false,
   "context":false,
   "contextIndex":0,
-  "missingHint":false
+  "missingHint":false,
+  "onlyIfCorrect":false
 }
 ```
 
 - `requestId`: 16–80 bytes; the client generates a UUID. Repeating a committed answer with this ID returns its stored receipt without scoring it twice.
 - `given`: up to 800 bytes for words; up to 2000 and nonempty for phrases.
+- `onlyIfCorrect` is optional for daily word answers and defaults to false. Automatic voice submissions set it to true. The server checks the active word, direction and day, then evaluates the transcript in the saving transaction. A mismatch returns HTTP 200 with `{"needsConfirmation":true}` without recording an attempt or a receipt. Explicit confirmation submits an ordinary answer.
 - `hint`: the user revealed saved image/example support; a correct answer is supported.
 - `context`/`contextIndex`: identify an actually shown context example. Merely offering support does not mean it was used.
 - Phrase answer accepts only the five fields in the inventory. Do not send context/missingHint. Active ID, direction, and day must match.

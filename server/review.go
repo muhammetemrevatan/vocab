@@ -531,13 +531,17 @@ func scheduleSmartRetry(track *DirectionState, progress Progress, day string, st
 	track.PairedAtRepeat = progress.PairedMisses
 }
 
+func correctWordAnswer(w WordState, name, given string, context bool, contextIndex int) bool {
+	if context {
+		return name == "en2tr" && matchesContextAnswer(w, contextIndex, given)
+	}
+	return matchesAnswer(w, name, given)
+}
+
 func applyAnswer(w *WordState, d *DailyStats, progress *Progress, name, given string, hint, context bool, contextIndex int, day string) AnswerOutcome {
 	ensureDirections(w, day, progress.Sequence)
 	track := direction(w, name)
-	correct := matchesAnswer(*w, name, given)
-	if context {
-		correct = name == "en2tr" && matchesContextAnswer(*w, contextIndex, given)
-	}
+	correct := correctWordAnswer(*w, name, given, context, contextIndex)
 	first := track.LastAttemptDate != day
 	learning := !track.Established || track.StartedDate == day
 	result := "wrong"

@@ -61,19 +61,42 @@ function turkishMeanings(value: string): string[] {
     .filter(Boolean);
 }
 
-export function isLikelyTurkishTypo(
+const englishKey = (value: string) =>
+  value.trim().toLowerCase().replace(/\s+/g, " ");
+
+function acceptedMeanings(
   word: Pick<Word, "en" | "tr" | "contextPack">,
-  given: string,
   context: ContextPack | undefined = word.contextPack,
-): boolean {
+) {
   const accepted = new Set(turkishMeanings(word.tr));
-  const englishKey = (value: string) =>
-    value.trim().toLowerCase().replace(/\s+/g, " ");
   if (context && englishKey(context.word) === englishKey(word.en)) {
     for (const example of context.examples)
       for (const value of example.meanings)
         for (const meaning of turkishMeanings(value)) accepted.add(meaning);
   }
+  return accepted;
+}
+
+// Never use fuzzy spelling suggestions to approve a transcript.
+export function matchesSpokenWord(
+  word: Pick<Word, "en" | "tr" | "contextPack">,
+  direction: "en2tr" | "tr2en",
+  given: string,
+  context?: ContextPack,
+): boolean {
+  if (direction === "tr2en")
+    return !!given.trim() && englishKey(given) === englishKey(word.en);
+  const accepted = acceptedMeanings(word, context);
+  const provided = turkishMeanings(given);
+  return provided.length > 0 && provided.every((answer) => accepted.has(answer));
+}
+
+export function isLikelyTurkishTypo(
+  word: Pick<Word, "en" | "tr" | "contextPack">,
+  given: string,
+  context: ContextPack | undefined = word.contextPack,
+): boolean {
+  const accepted = acceptedMeanings(word, context);
   const unknown = [...new Set(turkishMeanings(given))].filter(
     (answer) => !accepted.has(answer),
   );

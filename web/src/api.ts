@@ -193,6 +193,10 @@ export const nextQuestion = (direction: string) =>
   }>("/next", "POST", { direction });
 export const answer = (input: AnswerInput) =>
   request<AnswerResult>("/answer", "POST", input, fastAnswer);
+export const trySpokenAnswer = (input: AnswerInput) =>
+  request<AnswerResult | { needsConfirmation: true }>(
+    "/answer", "POST", { ...input, onlyIfCorrect: true }, fastAnswer,
+  );
 export const extraAnswer = (input: AnswerInput) =>
   request<AnswerResult>("/extra/answer", "POST", input);
 export const hardWords = () =>

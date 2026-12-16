@@ -13,6 +13,8 @@ registerTranslations({
   "Kaydı bitir": "Finish recording",
   "İptal et": "Cancel",
   "Yazıya çevriliyor…": "Transcribing…",
+  "Seslendirme bitince dinleyeceğim.": "Listening will start after playback.",
+  "Devam etmek için mikrofona dokun.": "Tap the microphone to continue.",
   "Sesini anlayamadım. Tekrar dene.": "I couldn’t hear an answer. Try again.",
   "Mikrofon izni gerekiyor. Tarayıcı ayarlarını kontrol et.":
     "Allow microphone access in your browser settings.",
@@ -34,10 +36,22 @@ export function transcriptForInput(text: string, sentence: boolean) {
 
 const microphoneIcon = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>`;
 
+export function canRecordVoice() {
+  return typeof window !== "undefined" && Boolean(
+    window.isSecureContext && typeof navigator.mediaDevices?.getUserMedia === "function" &&
+    window.AudioWorkletNode && window.AudioContext && window.OfflineAudioContext,
+  );
+}
+
 export function bindVoice(
   root: HTMLElement,
   direction: Direction,
   onAuthError: (error: unknown) => void,
+  options: {
+    context?: AudioContext;
+    listen?: boolean;
+    onTranscript?: (text: string) => void;
+  } = {},
 ) {
   const field = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(
     "#answer, #phraseAnswer, #sentenceAnswer, #grammarAnswer",
@@ -46,11 +60,7 @@ export function bindVoice(
     !field ||
     field.readOnly ||
     field.disabled ||
-    !window.isSecureContext ||
-    !navigator.mediaDevices?.getUserMedia ||
-    !window.AudioWorkletNode ||
-    !window.AudioContext ||
-    !window.OfflineAudioContext
+    !canRecordVoice()
   )
     return;
   const sentence = field instanceof HTMLTextAreaElement;
@@ -72,6 +82,7 @@ export function bindVoice(
   wrapper.after(status);
 
   let active: AbortController | undefined;
+  let pendingStart: number | undefined;
   let finish: (() => void) | undefined;
   function display(action: string, message: string, recording = false) {
     mic.title = action;
@@ -80,6 +91,8 @@ export function bindVoice(
     status.textContent = message;
   }
   const reset = (notice = "") => {
+    window.clearTimeout(pendingStart);
+    pendingStart = undefined;
     finish = undefined;
     active?.abort();
     active = undefined;
@@ -90,7 +103,7 @@ export function bindVoice(
   };
   reset();
   const cancel = () => {
-    if (active) reset();
+    if (active || pendingStart !== undefined) reset();
   };
   const hide = () => {
     if (document.hidden) cancel();
@@ -99,8 +112,21 @@ export function bindVoice(
   window.addEventListener("pagehide", cancel);
   window.addEventListener("vocab-playback", cancel);
   field.addEventListener("input", cancel);
-  field.form?.addEventListener("submit", cancel, true);
-  mic.addEventListener("click", async () => {
+  const beforeSubmit = (event: SubmitEvent) => {
+    // Enter during a retry must never submit the previous transcription.
+    if (active && options.onTranscript) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      finish?.();
+      return;
+    }
+    cancel();
+  };
+  field.form?.addEventListener("submit", beforeSubmit, true);
+  async function listen() {
+    if (document.hidden || !field?.isConnected || mic.disabled) return;
+    window.clearTimeout(pendingStart);
+    pendingStart = undefined;
     if (finish) {
       finish();
       return;
@@ -126,9 +152,10 @@ export function bindVoice(
           ),
           true,
         );
-      });
+      }, options.context);
       if (
         signal.aborted ||
+        document.hidden ||
         !field.isConnected ||
         initialUser !== api.currentUser()?.id
       )
@@ -139,6 +166,7 @@ export function bindVoice(
       const result = await api.transcribe(audio, language, signal);
       if (
         signal.aborted ||
+        document.hidden ||
         !field.isConnected ||
         initialUser !== api.currentUser()?.id
       )
@@ -151,6 +179,9 @@ export function bindVoice(
       reset();
       field.value = text;
       field.dispatchEvent(new Event("input", { bubbles: true }));
+      if (!window.matchMedia("(pointer: coarse)").matches)
+        field.focus({ preventScroll: true });
+      options.onTranscript?.(text);
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof api.AuthExpiredError) {
@@ -180,10 +211,31 @@ export function bindVoice(
     } finally {
       if (active === session) reset();
     }
-  });
+  }
+  mic.addEventListener("click", listen);
+  if (options.listen && !field.value && !document.hidden) {
+    const deadline = Date.now() + 15000;
+    const afterPlayback = () => {
+      if (document.hidden || !field.isConnected || field.value || mic.disabled) return;
+      if (window.speechSynthesis?.speaking || window.speechSynthesis?.pending) {
+        if (Date.now() >= deadline) {
+          reset(translate("Devam etmek için mikrofona dokun."));
+          return;
+        }
+        display(label, translate("Seslendirme bitince dinleyeceğim."));
+        pendingStart = window.setTimeout(afterPlayback, 100);
+        return;
+      }
+      void listen();
+    };
+    pendingStart = window.setTimeout(afterPlayback, 150);
+  }
   return () => {
     mic.disabled = true;
     cancel();
+    field.removeEventListener("input", cancel);
+    field.form?.removeEventListener("submit", beforeSubmit, true);
+    mic.removeEventListener("click", listen);
     document.removeEventListener("visibilitychange", hide);
     window.removeEventListener("pagehide", cancel);
     window.removeEventListener("vocab-playback", cancel);

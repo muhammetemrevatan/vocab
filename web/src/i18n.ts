@@ -114,6 +114,7 @@ registerTranslations({
   "Sonraki kelime": "Next word",
   "Kontrol ediliyor…": "Checking…",
   "Kontrol et": "Check answer",
+  "Cevabı onayla": "Confirm answer",
   "İpucu açık": "Hint shown",
   "İpucu göster": "Show hint",
   "Enter ile kontrol et": "Press Enter to check",
@@ -264,8 +265,22 @@ registerTranslations({
   "5. İsteğe bağlı cümle desteği": "5. Optional sentence support",
   "6. Anlamlar ve cevap kontrolü": "6. Meanings and answer checking",
   "7. Sesli okuma ve sesli cevap": "7. Audio and voice answers",
-  "Mikrofonla cevap vermek için düğmeye dokun ve cevabını söyle. Dinleme dili sorunun yönüne göre seçilir. Konuşman bitince kayıt otomatik durur. Düğmeye tekrar dokunarak da bitirebilirsin. En fazla 15 saniyelik ses Cloudflare’a gönderilir ve Vocab’da saklanmaz. Metni kontrol edip düzeltebilir veya yeniden söyleyebilirsin. Sesli giriş ipucu sayılmaz. Cevabını sen gönderirsin.":
-    "Tap the microphone and speak your answer. The question determines the listening language. Recording stops when you finish speaking or tap again. Up to 15 seconds of audio is sent to Cloudflare for transcription. Vocab does not store your audio. Review the text, edit it or record again before submitting. Voice input does not count as a hint.",
+  "Mikrofon düğmesi tek cevap içindir. Dinleme dili sorunun yönüne göre değişir. Konuşman bitince kayıt durur. Düğmeyle de durdurabilirsin. En fazla 15 saniyelik ses Cloudflare’a gönderilir ve Vocab’da saklanmaz. Sesli giriş ipucu sayılmaz.":
+    "Tap the microphone for one answer. The listening language follows the question direction. Recording stops when you finish speaking or tap again. Up to 15 seconds of audio is sent to Cloudflare for transcription. Vocab does not store your audio. Voice input does not count as a hint.",
+  "Günlük, ek ve zor kelime çalışmalarında Konuşma modu her yeni soruda seslendirmeden sonra dinlemeye başlar. Enter ile onayla seçeneğinde ilk Enter cevabını kontrol eder, ikincisi yeni soruyu açar. Ekrandaki düğmeleri de kullanabilirsin. Otomatik geçişte yalnızca eşleşen sesli cevap kaydedilir ve sonraki soru açılır. Eşleşmezse metni düzelt, tekrar söyle veya onayla. Onay verene kadar yanlış sayılmaz. Klavyeyle yazdığın cevapları kendin gönderirsin. Sekmeyi gizlediğinde veya çalışmadan çıktığında mod kapanır.":
+    "In daily, extra and hard word practice, speaking mode listens after each new prompt finishes playing. With Enter confirmation, press Enter to check and again to move on, or use the on-screen buttons. Auto-advance submits matching spoken answers and opens the next question. If the transcript does not match, edit it, speak again or confirm. It will not count as a miss until you confirm. Submit typed answers manually. Hiding the tab or leaving practice turns speaking mode off.",
+  "Konuşma modu":
+    "Speaking mode",
+  "Enter ile onayla":
+    "Confirm with Enter",
+  "Otomatik geçiş":
+    "Auto-advance",
+  "Kapalı":
+    "Off",
+  "Eşleşmedi. Henüz kaydedilmedi. Metni düzelt, tekrar söyle veya onayla.":
+    "No match. Nothing saved yet. Edit the text, speak again or confirm.",
+  "Sonraki kelime için Enter":
+    "Press Enter for the next word",
   "8. Ek çalışma": "8. Extra practice",
   "9. İstatistikler, özet ve Öğrenildi yıldızı":
     "9. Statistics, summary and the Learned star",

@@ -115,6 +115,29 @@ test("practice retains answer, hint, context, direction, and extra-work controls
   assert.match(extra, /etkilemez/);
 });
 
+test("speaking controls and feedback also work during extra and hard word practice", () => {
+  setLanguage("en");
+  try {
+    assert.doesNotMatch(views.practice(practiceView()), /id="speakingMode"/);
+    for (const mode of [{}, {extra:true}, {extra:true,hard:true}]) {
+      const session = practiceView({...mode, data:{...data,speechEnabled:true},speakingMode:"auto"});
+      const waiting = views.practice({...session,voiceReview:true});
+      assert.match(waiting,/value="auto" selected/);
+      assert.match(waiting,/Confirm with Enter/);
+      assert.match(waiting,/Nothing saved yet/);
+      assert.doesNotMatch(waiting,/answer-incorrect|answer-correct/);
+      for (const correct of [true,false]) {
+        const result = views.practice({...session,result:{correct,expected:word.tr}});
+        assert.ok(result.includes("practice-card answer-"+(correct?"correct":"incorrect")));
+        assert.match(result,/Press Enter for the next word/);
+      }
+    }
+    assert.match(views.guide(), /Auto-advance submits matching spoken answers/);
+  } finally {
+    setLanguage("tr");
+  }
+});
+
 test("a wrong answer offers hint editing when no media is saved", () => {
   const markup = views.practice(
     practiceView({

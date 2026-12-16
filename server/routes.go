@@ -337,14 +337,15 @@ func wordUpdateError(event *core.RequestEvent, err error, fallback string) error
 func answerRoute(event *core.RequestEvent) error {
 	started := time.Now()
 	var input struct {
-		RequestID    string `json:"requestId"`
-		WordID       string `json:"wordId"`
-		Direction    string `json:"direction"`
-		Given        string `json:"given"`
-		Hint         bool   `json:"hint"`
-		Context      bool   `json:"context"`
-		ContextIndex int    `json:"contextIndex"`
-		MissingHint  bool   `json:"missingHint"`
+		RequestID     string `json:"requestId"`
+		WordID        string `json:"wordId"`
+		Direction     string `json:"direction"`
+		Given         string `json:"given"`
+		Hint          bool   `json:"hint"`
+		Context       bool   `json:"context"`
+		ContextIndex  int    `json:"contextIndex"`
+		MissingHint   bool   `json:"missingHint"`
+		OnlyIfCorrect bool   `json:"onlyIfCorrect"`
 	}
 	if err := decodeBody(event.Request, &input); err != nil {
 		return bad(event, "Geçersiz cevap.")
@@ -354,6 +355,7 @@ func answerRoute(event *core.RequestEvent) error {
 	}
 	owner := currentUser(event)
 	var outcome AnswerOutcome
+	needsConfirmation := false
 	err := event.App.RunInTransaction(func(tx core.App) error {
 		receipts, err := tx.FindRecordsByFilter("answer_receipts", "owner = {:owner} && request_id = {:id}", "", 1, 0, dbx.Params{"owner": owner, "id": input.RequestID})
 		if err != nil {
@@ -378,8 +380,14 @@ func answerRoute(event *core.RequestEvent) error {
 			return err
 		}
 		day := today()
-		if input.MissingHint && (progress.ActiveWordID != word.ID || progress.ActiveDirection != input.Direction || progress.ActiveDay != day) {
+		if (input.MissingHint || input.OnlyIfCorrect) && (progress.ActiveWordID != word.ID || progress.ActiveDirection != input.Direction || progress.ActiveDay != day) {
 			return errors.New("aktif soru değişti")
+		}
+		// Recheck the authoritative word inside the transaction. A mismatched
+		// transcript must not consume an attempt, even after a concurrent edit.
+		if input.OnlyIfCorrect && !correctWordAnswer(word, input.Direction, input.Given, input.Context, input.ContextIndex) {
+			needsConfirmation = true
+			return nil
 		}
 		dailyRecords, err := tx.FindRecordsByFilter("daily_stats", "owner = {:owner} && day = {:day}", "", 1, 0, dbx.Params{"owner": owner, "day": day})
 		if err != nil {
@@ -441,6 +449,9 @@ func answerRoute(event *core.RequestEvent) error {
 	})
 	if err != nil {
 		return wordUpdateError(event, err, "Cevap kaydedilemedi. Tekrar deneyebilirsin.")
+	}
+	if needsConfirmation {
+		return timedStudyJSON(event, started, http.StatusOK, map[string]bool{"needsConfirmation": true})
 	}
 	return timedStudyJSON(event, started, http.StatusOK, outcome)
 }

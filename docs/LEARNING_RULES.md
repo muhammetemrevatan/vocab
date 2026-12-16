@@ -158,6 +158,8 @@ Context support is offered in EN→TR after at least two failures and weighted a
 
 Speech uses the device's `SpeechSynthesis` engine with `en-US` and an English voice when available. Starting another utterance cancels the previous one. Normal word TR→EN must not reveal the English answer through speech before answering. Sentence practice's requested automatic English audio is a separate rule.
 
+Speaking mode is opt-in for daily, extra and hard word practice. Listening starts after prompt audio on each fresh question. In confirmation mode, Enter checks the transcript and a second Enter advances. In automatic mode, only matching spoken answers advance automatically. A mismatch waits for a retry, an edit or explicit confirmation and costs no attempt until submitted. Typed answers still require submission. Leaving practice or hiding the page turns speaking mode off.
+
 ## 11. Phrase practice
 
 First state/next access initializes 255 records transactionally when the user's catalog is absent. Reopening must not duplicate it. Editing the versioned catalog later does not automatically update existing user records; upgrades need an explicit design.
