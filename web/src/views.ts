@@ -88,47 +88,10 @@ export function tabs(tab: Tab, editingLocked = false) {
   ];
   return html`<nav class="main-nav" aria-label="Sayfalar">${items.map(([id, title]) => html`<button data-tab="${id}" class="nav-button" ${id === "add" && editingLocked ? translate('disabled title="Önce günlük alıştırmayı iki yönde tamamla"') : ""} ${tab === id ? 'aria-current="page"' : ""}>${title}</button>`).join("")}</nav>`;
 }
-function localDay() {
-  return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Europe/Istanbul",
-  }).format(new Date());
-}
 function shiftDay(value: string, amount: number) {
   const [year, month, day] = value.split("-").map(Number);
   const dateValue = new Date(Date.UTC(year!, month! - 1, day! + amount));
   return dateValue.toISOString().slice(0, 10);
-}
-function reviewCount(view: ViewState) {
-  return view.data.words.filter((word) => {
-    if (word.asked === 0) return false;
-    const reviews = word.directionReview;
-    return reviews
-      ? [reviews.en2tr, reviews.tr2en].some(
-          (review) => {
-            if (review.nextReviewDate && review.nextReviewDate <= view.data.study.day) return true;
-            if (review.repeatDate !== view.data.study.day) return false;
-            if ((review.smartStep ?? 0) < 2) return true;
-            const { sequence, pairedMisses = 0 } = view.data.progress;
-            return sequence >= (review.repeatAtSeq ?? 0) + pairedMisses - (review.pairedAtRepeat ?? 0);
-          },
-        )
-      : !word.nextReviewDate || word.nextReviewDate <= view.data.study.day;
-  }).length;
-}
-function learningStreak(view: ViewState) {
-  const studiedDays = new Set(
-    view.data.dailyStats
-      .filter((day) => day.correct + day.incorrect > 0)
-      .map((day) => day.date),
-  );
-  let day = localDay();
-  if (!studiedDays.has(day)) day = shiftDay(day, -1);
-  let streak = 0;
-  while (studiedDays.has(day)) {
-    streak++;
-    day = shiftDay(day, -1);
-  }
-  return streak;
 }
 function memoryCard(view: ViewState, word: Word) {
   if (!view.result || view.result.correct || (view.extra && !word.mnemonic)) return "";
@@ -180,7 +143,7 @@ export function practice(view: ViewState) {
     const forecast = tomorrow
       ? html`<p>Yarın (${date(tomorrow.day)}): ${tomorrow.reviewCount} farklı kelime tekrarı · Tahmini ${tomorrow.newLimit} yeni kelime.<br><small>Önce tekrarlar tamamlanacak. Tahmin mevcut kayıtlara dayanır; cevaplarınla değişebilir.</small></p>`
       : "";
-    return html`${intro}<section class="completion-card"><p class="eyebrow">${extra ? translate("SERBEST PRATİK") : translate("BUGÜNÜN ÖZETİ")}</p><h2 class="page-heading">${extra ? translate(view.hard ? "Zor kelime alıştırması tamamlandı." : "Ek çalışma tamamlandı.") : translate("Bugünkü çalışma tamamlandı.")}</h2>${extra ? html`<p>${view.extraCount} cevap verdin. Serbest pratik, günlük istatistikleri ve tekrar planını değiştirmez.</p>` : html`<p>Bugün ${count} farklı kelime çalıştın (${answers} cevap).</p><div class="completion-stats"><span>Doğru<strong>${today?.correct ?? 0}</strong></span><span>Yanlış<strong>${today?.incorrect ?? 0}</strong></span><span>Başarı<strong>${percent(today?.correct ?? 0, answers)}</strong></span><span>Yeni kelime<strong>${(today?.newWords ?? []).length}</strong></span></div><p>Yeni kelime sınırı: ${view.data.study.newLimit}/gün · Üç günlük öğrenme puanı: ${Math.round(view.data.study.rate * 100)}%</p>${forecast}`}${button("start-extra", translate("Ek çalışmaya başla"), "primary")}${!extra && !view.data.wordEditingLocked ? button("start-hard", translate("Zor kelime alıştırması")) : ""}${button("stats", translate("İstatistik"))}</section>`;
+    return html`${intro}<section class="completion-card"><p class="eyebrow">${extra ? translate("SERBEST PRATİK") : translate("BUGÜNÜN ÖZETİ")}</p><h2 class="page-heading">${extra ? translate(view.hard ? "Zor kelime alıştırması tamamlandı." : "Ek çalışma tamamlandı.") : translate("Bugünkü çalışma tamamlandı.")}</h2>${extra ? html`<p>${view.extraCount} cevap verdin. Serbest pratik, günlük istatistikleri ve tekrar planını değiştirmez.</p>` : html`<p>Bugün ${count} farklı kelime çalıştın (${answers} cevap).</p><div class="completion-stats"><span>Doğru<strong>${today?.correct ?? 0}</strong></span><span>Yanlış<strong>${today?.incorrect ?? 0}</strong></span><span>Başarı<strong>${percent(today?.correct ?? 0, answers)}</strong></span><span>Yeni kelime<strong>${(today?.newWords ?? []).length}</strong></span></div><p>Yeni kelime sınırı: ${view.data.study.newLimit}/gün · Üç günlük öğrenme puanı: ${Math.round(view.data.study.rate * 100)}%</p>${forecast}`}${button("start-extra", translate("Ek çalışmaya başla"), "primary", view.data.practice?.canStartExtra ? "" : "disabled")}${!extra && !view.data.wordEditingLocked ? button("start-hard", translate("Zor kelime alıştırması"), "secondary", view.data.practice?.canStartHard ? "" : "disabled") : ""}${button("stats", translate("İstatistik"))}</section>`;
   }
   const word = question.word;
   const englishPrompt = question.direction === "en2tr";
@@ -203,15 +166,8 @@ export function practice(view: ViewState) {
   const feedback = answerFeedback + retryNote + memoryCard(view, word);
   const sentenceVisible = Boolean(example || hint || result);
   const remaining = extra
-    ? (view.extraRemaining ??
-      Math.max(
-        0,
-        (view.extraPoolSize ??
-          view.data.words.filter((item) => item.asked > 0).length) -
-          view.extraCount,
-      ))
-    : reviewCount(view) +
-      Math.max(0, view.data.study.newLimit - view.data.study.introduced);
+    ? (view.extraRemaining ?? Math.max(0, (view.extraPoolSize ?? 0) - view.extraCount))
+    : (view.data.practice?.remaining ?? "—");
   const goal = view.data.study.newLimit
     ? Math.min(
         100,
@@ -226,13 +182,13 @@ export function practice(view: ViewState) {
   return html`${intro}<section class="practice-layout"><aside class="sidebar" aria-label="Çalışma özeti"><article class="remaining-card"><p class="eyebrow">KALAN</p><strong class="remaining-number">${remaining}</strong><p class="remaining-caption">kelime · ${extra ? translate(view.hard ? "Zor kelime alıştırması" : "Ek çalışma") : translate("Bugünkü çalışma")}</p></article><article class="stat-card"><div class="stat-row"><span>Toplam kelime</span><strong>${view.data.words.length.toLocaleString(locale())}</strong></div><div class="stat-row"><span>Başarı</span><strong>${percent(
     view.data.words.reduce((sum, item) => sum + item.correct, 0),
     view.data.words.reduce((sum, item) => sum + item.asked, 0),
-  )}</strong></div><div class="stat-row"><span>Öğrenildi</span><strong>${view.data.words.filter((item) => item.learned).length}</strong></div></article><article class="streak-card"><div class="streak-head"><p class="streak-title">Öğrenme serisi</p><strong class="streak-count">${learningStreak(view)} gün</strong></div><div class="streak-days" aria-label="Son yedi gün">${Array.from({ length: 7 }, (_, index) => html`<span class="${view.data.dailyStats.some((day) => day.date === shiftDay(localDay(), index - 6) && day.correct + day.incorrect > 0) ? "active" : ""}"></span>`).join("")}</div><p class="streak-note">Günlük hedefin <strong>${goal}%</strong> tamamlandı</p></article></aside><div class="study-column"><div class="work-toolbar"><span class="direction-toggle"><span>EN</span><span class="swap">⇄</span><span>TR</span></span><select id="direction" class="filter-button" aria-label="Soru yönü"><option value="mixed" ${view.direction === "mixed" ? "selected" : ""}>Karışık</option><option value="en2tr" ${view.direction === "en2tr" ? "selected" : ""}>İngilizce → Türkçe</option><option value="tr2en" ${view.direction === "tr2en" ? "selected" : ""}>Türkçe → İngilizce</option></select>${speakingControls(view)}</div><article class="practice-card${result ? result.correct ? " answer-correct" : " answer-incorrect" : ""}"><p class="practice-direction">${englishPrompt ? translate("İngilizce → Türkçe") : translate("Türkçe → İngilizce")}</p>${extra ? html`<p class="extra-status">${translate(view.hard ? "Zor kelime alıştırması" : "Ek çalışma")} · ${view.extraCount} cevap · puan ve tekrar planı etkilenmez</p>` : ""}<div class="word-display ${example ? "context-prompt" : ""}">${example ? markedSentence(example.sentence, word.en, false) : escape(englishPrompt ? word.en : word.tr)}</div>${englishPrompt || result ? button("speak-word", "🔊", "speaker", translate('aria-label="İngilizce kelimeyi dinle"')) : ""}${example ? translate('<p class="context-label">Koyu kelimenin Türkçe karşılığını yaz.</p>') : ""}<div class="answer-area"><label class="answer-label" for="answer">${answerLabel}</label><form id="answerForm"><input class="answer-input" id="answer" name="given" autocomplete="off" placeholder="Karşılığını yaz..." aria-label="Cevabın" value="${escape(view.given)}" ${spellingWarning ? 'aria-invalid="spelling" aria-describedby="spelling-warning"' : ""} ${result || busy ? "readonly" : ""}><div class="answer-actions"><button class="primary-button" ${busy ? "disabled" : ""}>${result ? translate("Sonraki kelime") : busy ? translate("Kontrol ediliyor…") : translate(view.voiceReview ? "Cevabı onayla" : "Kontrol et")}</button>${!result ? button("hint", hint ? translate("İpucu açık") : translate("İpucu göster")) : ""}<p class="keyboard-hint">${translate(result ? "Sonraki kelime için Enter" : "Enter ile kontrol et")}</p></div></form>${voiceNotice}${spellingWarning}${feedback}</div>${!result && englishPrompt && question.contextEligible && !context && !extra ? html`<div class="context-offer"><p>Bu kelimede zorlandın. Cümle desteği ekleyelim mi?</p>${button("context", view.contextError ? translate("↻ Tekrar dene") : translate("Cümle desteği ekle"), "neutral-button")}${view.contextError ? html`<p class="error">${escape(view.contextError)}</p>` : ""}<small>Cümle desteğiyle doğru cevap öğrenme puanında yarım sayılır.</small></div>` : ""}${sentenceVisible && (sentence || word.image || (result && !result.correct)) ? html`<div class="sentence">${word.image ? html`<img class="word-image" data-word-image="${escape(word.id)}" alt="${escape(word.en)} görseli">` : ""}${sentence && !example ? html`<p>${markedSentence(sentence, word.en, hide)}</p>` : ""}${sentence && !hide ? button("speak-sentence", translate("🔊 Cümleyi dinle")) : ""}${hide && sentence ? translate("<small>Cevabı açıklamamak için seslendirme, cevap verdikten sonra açılır.</small>") : ""}${!sentence && !word.image ? translate("<p>Bu kelime için henüz resim veya cümle eklenmedi.</p>") : ""}${button("edit-current", sentence || word.image ? translate("Resmi veya cümleyi düzenle") : translate("Resim veya cümle ekle"), "text-button")}</div>` : ""}</article><div class="practice-footer"><p class="practice-note">${extra ? translate("Serbest pratik: cevaplar istatistiklerini ve tekrar planını etkilemez.") : translate("Yanlış kelimeler daha kısa aralıklarla tekrar gelir.")}</p>${extra ? button("stop-extra", translate(view.hard ? "Zor kelime alıştırmasını bitir" : "Ek çalışmayı bitir"), "outline-button") : ""}</div></div></section>`;
+  )}</strong></div><div class="stat-row"><span>Öğrenildi</span><strong>${view.data.words.filter((item) => item.learned).length}</strong></div></article><article class="streak-card"><div class="streak-head"><p class="streak-title">Öğrenme serisi</p><strong class="streak-count">${view.data.learningStreak ?? "—"} gün</strong></div><div class="streak-days" aria-label="Son yedi gün">${Array.from({ length: 7 }, (_, index) => html`<span class="${view.data.dailyStats.some((day) => day.date === shiftDay(view.data.study.day, index - 6) && day.correct + day.incorrect > 0) ? "active" : ""}"></span>`).join("")}</div><p class="streak-note">Günlük hedefin <strong>${goal}%</strong> tamamlandı</p></article></aside><div class="study-column"><div class="work-toolbar"><span class="direction-toggle"><span>EN</span><span class="swap">⇄</span><span>TR</span></span><select id="direction" class="filter-button" aria-label="Soru yönü"><option value="mixed" ${view.direction === "mixed" ? "selected" : ""}>Karışık</option><option value="en2tr" ${view.direction === "en2tr" ? "selected" : ""}>İngilizce → Türkçe</option><option value="tr2en" ${view.direction === "tr2en" ? "selected" : ""}>Türkçe → İngilizce</option></select>${speakingControls(view)}</div><article class="practice-card${result ? result.correct ? " answer-correct" : " answer-incorrect" : ""}"><p class="practice-direction">${englishPrompt ? translate("İngilizce → Türkçe") : translate("Türkçe → İngilizce")}</p>${extra ? html`<p class="extra-status">${translate(view.hard ? "Zor kelime alıştırması" : "Ek çalışma")} · ${view.extraCount} cevap · puan ve tekrar planı etkilenmez</p>` : ""}<div class="word-display ${example ? "context-prompt" : ""}">${example ? markedSentence(example.sentence, word.en, false) : escape(englishPrompt ? word.en : word.tr)}</div>${englishPrompt || result ? button("speak-word", "🔊", "speaker", translate('aria-label="İngilizce kelimeyi dinle"')) : ""}${example ? translate('<p class="context-label">Koyu kelimenin Türkçe karşılığını yaz.</p>') : ""}<div class="answer-area"><label class="answer-label" for="answer">${answerLabel}</label><form id="answerForm"><input class="answer-input" id="answer" name="given" autocomplete="off" placeholder="Karşılığını yaz..." aria-label="Cevabın" value="${escape(view.given)}" ${spellingWarning ? 'aria-invalid="spelling" aria-describedby="spelling-warning"' : ""} ${result || busy ? "readonly" : ""}><div class="answer-actions"><button class="primary-button" ${busy ? "disabled" : ""}>${result ? translate("Sonraki kelime") : busy ? translate("Kontrol ediliyor…") : translate(view.voiceReview ? "Cevabı onayla" : "Kontrol et")}</button>${!result ? button("hint", hint ? translate("İpucu açık") : translate("İpucu göster")) : ""}<p class="keyboard-hint">${translate(result ? "Sonraki kelime için Enter" : "Enter ile kontrol et")}</p></div></form>${voiceNotice}${spellingWarning}${feedback}</div>${!result && englishPrompt && question.contextEligible && !context && !extra ? html`<div class="context-offer"><p>Bu kelimede zorlandın. Cümle desteği ekleyelim mi?</p>${button("context", view.contextError ? translate("↻ Tekrar dene") : translate("Cümle desteği ekle"), "neutral-button")}${view.contextError ? html`<p class="error">${escape(view.contextError)}</p>` : ""}<small>Cümle desteğiyle doğru cevap öğrenme puanında yarım sayılır.</small></div>` : ""}${sentenceVisible && (sentence || word.image || (result && !result.correct)) ? html`<div class="sentence">${word.image ? html`<img class="word-image" data-word-image="${escape(word.id)}" alt="${escape(word.en)} görseli">` : ""}${sentence && !example ? html`<p>${markedSentence(sentence, word.en, hide)}</p>` : ""}${sentence && !hide ? button("speak-sentence", translate("🔊 Cümleyi dinle")) : ""}${hide && sentence ? translate("<small>Cevabı açıklamamak için seslendirme, cevap verdikten sonra açılır.</small>") : ""}${!sentence && !word.image ? translate("<p>Bu kelime için henüz resim veya cümle eklenmedi.</p>") : ""}${button("edit-current", sentence || word.image ? translate("Resmi veya cümleyi düzenle") : translate("Resim veya cümle ekle"), "text-button")}</div>` : ""}</article><div class="practice-footer"><p class="practice-note">${extra ? translate("Serbest pratik: cevaplar istatistiklerini ve tekrar planını etkilemez.") : translate("Yanlış kelimeler daha kısa aralıklarla tekrar gelir.")}</p>${extra ? button("stop-extra", translate(view.hard ? "Zor kelime alıştırmasını bitir" : "Ek çalışmayı bitir"), "outline-button") : ""}</div></div></section>`;
 }
 export function wordForm(editing: Word | null, addingHint = false) {
   return html`<header class="page-intro"><h1 class="page-heading">${addingHint ? translate("İpucu ekle") : editing ? translate("Kelimeyi düzenle") : translate("Kelime ekle")}</h1><p class="page-subtitle">${addingHint ? translate("Bu kelime için resim veya İngilizce cümle ekle. Kaydettikten sonra soruya döneceksin.") : translate("Kelime anlamını, cümlesini ve görselini hesabına kaydet.")}</p></header><form id="wordForm" class="content-card content-grid"><div class="form-grid"><label class="field">İngilizce kelime<input name="en" maxlength="100" required value="${escape(editing?.en ?? "")}" placeholder="Örn. curious"></label><label class="field">Türkçe karşılığı<input name="tr" maxlength="800" required value="${escape(editing?.tr ?? "")}" placeholder="meraklı"><span class="field-hint">Birden fazla anlamı virgül veya / ile ayırabilirsin.</span></label><label class="field">İngilizce örnek cümle<textarea name="sentence" maxlength="800" placeholder="She is curious about the world.">${escape(editing?.sentence ?? "")}</textarea><span class="field-hint">İsteğe bağlı · Kelimeyi cümle içinde hatırlamana yardımcı olur.</span></label><label class="field" for="sentenceTr">Türkçe cümle<textarea id="sentenceTr" name="sentenceTr" maxlength="2000" rows="3" placeholder="${translate("İngilizce cümlenin Türkçe çevirisini yaz…")}">${escape(editing?.sentenceTr ?? "")}</textarea><span class="field-hint">Cümle alıştırması için İngilizce örneğin tam Türkçe çevirisi.</span></label><p id="formNotice" role="status" class="form-notice"></p><div class="form-actions">${button("cancel-edit", translate("Vazgeç"))}<button type="submit" class="primary-button">${editing ? translate("Kaydet") : translate("Kelimeyi ekle")}</button></div></div><aside class="form-grid"><label class="upload-box"><input name="image" type="file" accept="image/jpeg,image/png,image/webp"><span class="upload-placeholder"><span class="upload-icon">＋</span><p>Kelime için görsel ekle</p><small>JPG, PNG veya WebP · En fazla 5 MB</small></span><img class="upload-preview" alt="Seçilen görselin önizlemesi"></label><p id="imageNotice" class="upload-hint" role="status">Dosya seç, sürükle veya kopyaladığın görseli yapıştır.</p><div class="image-search-row">${button("image-search", translate("Google görsel ara ↗"), "secondary image-search-button")}<small>Bulduğun görseli kopyalayıp buraya yapıştır veya indirip yükle.</small></div>${editing?.image ? html`<img class="image-preview" data-word-image="${escape(editing.id)}" alt="Mevcut görsel">` : ""}<article class="ai-card"><h3>AI ile destekle</h3><p>Kelime için Türkçe anlam ve basit bir İngilizce cümle önerisi al.</p>${button("ai-word", translate("✦ AI ile öner"))}</article></aside></form>`;
 }
 // Matches intervals in server/review.go. Actual review dates may be capped.
-const reviewIntervals = [1, 2, 3, 7, 14, 30];
+
 
 function reviewButton(word: Word) {
   const label = translate("Tekrar aşamaları");
@@ -245,6 +201,7 @@ function reviewButton(word: Word) {
 }
 
 function reviewTrack(
+  reviewIntervals: number[],
   label: string,
   track: Pick<Word, "asked" | "reviewStage" | "nextReviewDate">,
 ) {
@@ -268,13 +225,13 @@ function reviewTrack(
   </section>`;
 }
 
-export function reviewProgress(word: Word) {
+export function reviewProgress(word: Word, intervals: number[]) {
   const tracks = word.directionReview;
   const rows = tracks
-    ? reviewTrack(translate("İngilizce → Türkçe"), tracks.en2tr) +
-      reviewTrack(translate("Türkçe → İngilizce"), tracks.tr2en)
+    ? reviewTrack(intervals, translate("İngilizce → Türkçe"), tracks.en2tr) +
+      reviewTrack(intervals, translate("Türkçe → İngilizce"), tracks.tr2en)
     : word.asked
-      ? reviewTrack(translate("Genel ilerleme"), word)
+      ? reviewTrack(intervals, translate("Genel ilerleme"), word)
       : html`<p class="review-empty">Bu kelimeyi henüz çalışmadın.</p>`;
   return html`<div class="dialog-head">
     <div><span class="review-caption">Tekrar aşamaları</span>
@@ -469,6 +426,11 @@ export function statsTable(
   return html`<h2 id="dailyStats">Günlük çalışma</h2><p>Yeni: bugün ilk kez çalışılan kelimeler. Öğrenilen: yeni kelimelerden en az bir kez ipucusuz doğru bilinenler. Kalıcı öğrenme için tekrarlar devam eder.</p><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Yeni</th><th>Öğrenilen</th><th>Eski tekrar</th><th>Doğru / Yanlış</th><th>Başarı</th><th>İpucu</th><th></th></tr></thead><tbody>${page.items.map((day) => html`<tr><td>${date(day.date)}</td><td>${(day.newWords ?? []).length}</td><td>${(day.newWords ?? []).filter((word) => word.learned).length}</td><td>${day.oldReviews}<small class="detail">${(day.oldIds ?? []).length} farklı kelime</small></td><td>${day.correct} / ${day.incorrect}</td><td>${percent(day.correct, day.correct + day.incorrect)}</td><td>${day.hints}</td><td>${button("day-words", translate(kind === "sentences" ? "Cümleler" : kind === "phrases" ? "Kalıplar" : "Kelimeler"), "secondary compact", html`data-date="${escape(day.date)}"`)}</td></tr>`).join("") || translate('<tr><td colspan="8">Henüz çalışma kaydı yok.</td></tr>')}</tbody></table></div>${pageNavigation(page.total, page.page, "stats")}<p>Genel başarı tüm cevapları içerir. Üç günlük öğrenme puanı, her yönün günlük ilk denemesini esas alır. Ek çalışma kayıtları değiştirmez.</p>${selectedDay ? dayDialog(selectedDay, kind, library) : ""}`;
 }
 export function guide(data?: AppState) {
+  const intervals = data?.rules?.reviewIntervals ?? [];
+  const separator = getLanguage() === "tr" ? " ve " : " and up to ";
+  const reviewDays = intervals.length < 2 ? String(intervals[0] ?? "—")
+    : intervals.slice(0, -1).join(", ") + separator + intervals.at(-1);
+  const threshold = data?.rules?.hardThreshold.toLocaleString(locale()) ?? "—";
   const score = data
     ? html`<section class="guide-score" aria-label="Güncel öğrenme puanın"><span>SON 3 TAKVİM GÜNÜ</span><strong>${Math.round(data.study.rate * 100)}% öğrenme puanı</strong><p>${data.study.total} ölçülebilir ilk deneme · Bugün ${data.study.introduced} / ${data.study.newLimit} yeni kelime</p><p>Bu puan bugün, dün ve önceki gün ilk denemede ne kadarını hatırladığını gösterir. Günlük yeni kelime limitini veya tekrar tarihlerini değiştirmez. Genel başarı ise normal çalışmadaki tüm cevaplarını kapsar.</p></section>`
     : "";
@@ -479,7 +441,7 @@ export function guide(data?: AppState) {
     },
     {
       title: translate("2. Doğru, yanlış ve tekrar aralıkları"),
-      body: html`<p>Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla 1, 2, 3, 7, 14 ve 30 güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.</p><p>Yanlış veya destekli doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime yarına planlanır ve genellikle araya 3 cevap girdikten sonra bugün tekrar gelir. Başka soru yoksa bu ilk tekrar öne çekilebilir.</p><p>Akıllı tekrar, ilk çalışma günündeki kelimelerde ve zorluk puanı en az 2,3 olan kelimelerde devreye girer. Yanlış veya destekli cevaptan sonra aynı yönde desteksiz doğru bilirsen araya 10, bir daha bilirsen 25 cevap girdiğinde yeniden sorulur. Yanlış veya destekli cevap aralığı 3’e döndürür. İki yöne kaydedilen ilk yanlış, aralık sayacında tek cevap sayılır. Yeterli soru kalmazsa 10 ve 25 adımları atlanır. Aynı gün tekrarları ilk denemeyi, zorluk puanını veya günlük tekrar aşamasını ilerletmez.</p><p>Kelimelerim sayfasında İşlemler altındaki Tekrar aşamaları düğmesi her yönü ayrı gösterir. Yeşil kutular ulaştığın aşamaları, dolu kutu güncel aşamanı gösterir. Örneğin 7 günlük aşamada 1, 2, 3 ve 7 yeşildir. Sayılar ilk çalışmadan beri geçen günleri değil, tekrar aralıklarını gösterir. Planlanan tarihi her sıranın altında görebilirsin.</p><p>Yeni bir kelimeye verdiğin ilk cevap yanlışsa iki çeviri yönüne de birer yanlış kaydedilir. Her iki yön aynı gün yeniden sorulur ve yarına planlanır. Bu otomatik kayıt yalnızca ilk cevapta uygulanır; eski kelimelerde veya aynı gün sonraki yanlışlarda diğer yön etkilenmez. Aynı gün daha sonra doğru bilmek ilk yanlış kaydını değiştirmez. Günlük ve yön bazındaki toplamlarda iki yanlış görünür; yeni kelime kotasında tek kelime sayılır.</p>`,
+      body: html`<p>Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla {reviewDays} güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.</p><p>Yanlış veya destekli doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime yarına planlanır ve genellikle araya 3 cevap girdikten sonra bugün tekrar gelir. Başka soru yoksa bu ilk tekrar öne çekilebilir.</p><p>Akıllı tekrar, ilk çalışma günündeki kelimelerde ve zorluk puanı en az {threshold} olan kelimelerde devreye girer. Yanlış veya destekli cevaptan sonra aynı yönde desteksiz doğru bilirsen araya 10, bir daha bilirsen 25 cevap girdiğinde yeniden sorulur. Yanlış veya destekli cevap aralığı 3’e döndürür. İki yöne kaydedilen ilk yanlış, aralık sayacında tek cevap sayılır. Yeterli soru kalmazsa 10 ve 25 adımları atlanır. Aynı gün tekrarları ilk denemeyi, zorluk puanını veya günlük tekrar aşamasını ilerletmez.</p><p>Kelimelerim sayfasında İşlemler altındaki Tekrar aşamaları düğmesi her yönü ayrı gösterir. Yeşil kutular ulaştığın aşamaları, dolu kutu güncel aşamanı gösterir. Örneğin 7 günlük aşamada 1, 2, 3 ve 7 yeşildir. Sayılar ilk çalışmadan beri geçen günleri değil, tekrar aralıklarını gösterir. Planlanan tarihi her sıranın altında görebilirsin.</p><p>Yeni bir kelimeye verdiğin ilk cevap yanlışsa iki çeviri yönüne de birer yanlış kaydedilir. Her iki yön aynı gün yeniden sorulur ve yarına planlanır. Bu otomatik kayıt yalnızca ilk cevapta uygulanır; eski kelimelerde veya aynı gün sonraki yanlışlarda diğer yön etkilenmez. Aynı gün daha sonra doğru bilmek ilk yanlış kaydını değiştirmez. Günlük ve yön bazındaki toplamlarda iki yanlış görünür; yeni kelime kotasında tek kelime sayılır.</p>`,
     },
     {
       title: translate("3. Öğrenme puanı ve yeni kelime limiti"),
@@ -517,7 +479,7 @@ export function guide(data?: AppState) {
   sections.push(
     {
       title: translate("11. Zor kelime alıştırması"),
-      body: html`<p>Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru 2,3 veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.</p><p>Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru için ilk öğrenme günü dahil her gün her yöndeki ilk cevabın sayılır. İki yönden toplam son 20 ilk deneme kullanılır. Yakın tarihli denemeler daha fazla ağırlık taşır. Desteksiz doğru 1, ipucu veya cümle desteğiyle doğru 0,5, yanlış 0 puan kazandırır. Başarı arttıkça zorluk azalır. Aynı gün aynı yöndeki tekrarlar genel başarıya katılır ama zorluk skorunu değiştirmez.</p>`,
+      body: html`<p>Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru {threshold} veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.</p><p>Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru için ilk öğrenme günü dahil her gün her yöndeki ilk cevabın sayılır. İki yönden toplam son 20 ilk deneme kullanılır. Yakın tarihli denemeler daha fazla ağırlık taşır. Desteksiz doğru 1, ipucu veya cümle desteğiyle doğru 0,5, yanlış 0 puan kazandırır. Başarı arttıkça zorluk azalır. Aynı gün aynı yöndeki tekrarlar genel başarıya katılır ama zorluk skorunu değiştirmez.</p>`,
     },
     {
       title: translate("12. Kalıp alıştırması"),
@@ -544,5 +506,5 @@ export function guide(data?: AppState) {
     title: translate("17. Profil ve kayıt onayı"),
     body: html`<p>Sağ üstteki Profil menüsünden Kelime Ekle, Kelimelerim, İstatistik ve Nasıl çalışır sayfalarına ulaşabilirsin. Avatarını 10 hazır çizgi karakter arasından seçersin; kişisel fotoğraf yüklenmez. Yeni hesap için kullanıcı adı ve şifreyle kayıt isteği gönderilir; e-posta istenmez. Kullanıcı adı 3–32 karakterdir; İngilizce harfle başlar, İngilizce harf, rakam ve alt çizgi içerebilir. Admin hesabı e-postayla girişe devam edebilir. Normal hesaplarda e-posta saklanmaz. Yönetici onayına kadar giriş ve çalışma verilerine erişim kapalıdır. Onay beklediği bilgisi yalnızca doğru şifreyle giriş denenince gösterilir. Yönetici isteği reddederse hesap ve ilişkili uygulama kayıtları silinir. İstersen kayıt sırasında sunulan başlangıç kelimelerini seçebilirsin; yalnızca kelime ve anlamları kopyalanır, skorlar ve çalışma geçmişi sıfırdan başlar. Her hesabın kelimeleri, görselleri, planları ve istatistikleri kendine özeldir. Yalnızca yöneticiler Profil menüsündeki Yönetim panelinden kayıt isteklerini onaylayabilir veya reddedebilir.</p><p>Hesap ayarlarından mevcut şifreni kullanarak şifreni değiştirebilirsin. Şifre değiştiğinde tüm oturumların kapanır. Kullanıcı adı sabittir. Giriş ekranındaki Şifremi unuttum formu kullanıcı adını ve hatırladığın çalışma bilgilerini yöneticiye iletir. Yönetici, hesap sahibini ayrıca doğrular.</p><p>Yönetim panelinde kayıt istekleri, onaylı kullanıcılar ve adminler ayrı bölümlerde gösterilir. Kullanıcı adıyla arayabilir, sayfa başına en fazla 20 hesap görebilirsin. Yalnızca adminler onaylı hesapların avatarını ve rolünü düzenleyebilir. Değişiklikler önce inceleme ekranında gösterilir; ayrıca onaylayınca kaydedilir. Son adminin yetkisi kaldırılamaz. Aynı hesap bu sırada değişmişse eski ekranın üzerine kaydedilmez; listeyi yenilemen gerekir. Şifreler görüntülenmez veya bu panelden değiştirilmez. Admin rolü kaldırılırsa kayıtlı e-posta temizlenir ve hesap kullanıcı adıyla giriş yapar. E-posta silindiğinde mevcut oturumlar geçersiz olur; kendi hesabını düzenliyorsan yeniden giriş istenir. Uygulama adminliği PocketBase superuser yetkisi vermez.</p>`,
   });
-  return html`<header class="page-intro"><h1 class="page-heading">Vocab nasıl çalışır?</h1><p class="page-subtitle">Günlük planın, tekrar kuralları ve çalışma araçları.</p></header>${score}<section class="guide-list">${sections.map((section, index) => html`<details class="guide-item" ${index === 0 ? "open" : ""}><summary>${section.title}</summary><div class="guide-copy">${section.body}</div></details>`).join("")}</section>`;
+  return html`<header class="page-intro"><h1 class="page-heading">Vocab nasıl çalışır?</h1><p class="page-subtitle">Günlük planın, tekrar kuralları ve çalışma araçları.</p></header>${score}<section class="guide-list">${sections.map((section, index) => html`<details class="guide-item" ${index === 0 ? "open" : ""}><summary>${section.title}</summary><div class="guide-copy">${section.body.replaceAll("{reviewDays}", escape(reviewDays)).replaceAll("{threshold}", escape(threshold))}</div></details>`).join("")}</section>`;
 }

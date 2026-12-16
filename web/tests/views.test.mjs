@@ -62,6 +62,7 @@ const data = {
     rate: 0.75,
     introduced: 1,
   },
+  rules: { reviewIntervals: [1,2,3,7,14,30], hardThreshold:2.3 },
   progress: { sequence: 8 },
   tomorrow: { day: "2026-10-14", reviewCount: 1, newLimit: 1, rate: 0.75 },
 };
@@ -173,16 +174,11 @@ test("memory hooks only appear after a miss, with no automatic generation or uns
   assert.doesNotMatch(extra, /mnemonic-edit|mnemonic-ai|smart-gap/);
 });
 
-test("smart review counts mandatory cards and only mature follow-ups", () => {
-  const track = { repeatDate: data.study.day, repeatAtSeq: 8, smartStep: 2 };
-  const current = { ...word, directionReview: { en2tr: track, tr2en: {} } };
-  const view = practiceView({data: { ...data, words: [current], progress: {sequence:8,pairedMisses:1} }});
-  assert.match(views.practice(view), /remaining-number">0</);
-  view.data.progress.sequence++;
-  assert.match(views.practice(view), /remaining-number">1</);
-  track.smartStep = 1;
-  track.repeatAtSeq = 12;
-  assert.match(views.practice(view), /remaining-number">1</);
+test("server owns remaining, streak and stage intervals", () => {
+  const view = practiceView({ data: { ...data, practice: {remaining: 42}, learningStreak: 17 } });
+  assert.match(views.practice(view), /remaining-number">42</);
+  assert.match(views.practice(view), /streak-count">17 /);
+  assert.match(views.reviewProgress({...word, directionReview:undefined, asked:1,reviewStage:2}, [1,9]), /aria-current="step">9</);
 });
 
 test("English memory hooks, smart gaps and guide stay localized", () => {
@@ -196,7 +192,7 @@ test("English memory hooks, smart gaps and guide stay localized", () => {
       const correct = views.practice(practiceView({result:{correct:true,smartGap}}));
       assert.ok(correct.includes(`try again after ${smartGap} more answers`));
     }
-    const help = views.guide();
+    const help = views.guide(data);
     assert.match(help, /Smart review/);
     assert.match(help, /memory hook/);
     assert.match(help, /1, 2, 3, 7, 14 and up to 30/);
@@ -257,7 +253,7 @@ test("review action stays available while editing is locked and shows each direc
       tr2en: { ...word.directionReview.tr2en, reviewStage: 2 },
     },
   };
-  const markup = views.reviewProgress(item);
+  const markup = views.reviewProgress(item, data.rules.reviewIntervals);
   assert.match(markup, /&lt;miss&gt;/);
   assert.match(markup, /method="dialog"/);
   const [en, tr] = markup.split("</section>");
@@ -281,7 +277,7 @@ test("review stages follow the saved stage even if the scheduled date is capped"
           en2tr: { ...word.directionReview.en2tr, reviewStage: index + 1 },
           tr2en: { ...word.directionReview.tr2en, reviewStage: 0 },
         },
-      });
+      }, data.rules.reviewIntervals);
       assert.ok(markup.includes(days + "-day stage"));
       assert.ok(markup.includes('aria-current="step">' + days + "</li>"));
       assert.equal((markup.match(/review-step reached/g) ?? []).length, index + 1);
@@ -297,14 +293,14 @@ test("review stages follow the saved stage even if the scheduled date is capped"
 
 test("review stages handle new, manually marked and legacy words without inventing progress", () => {
   const legacy = { ...word, directionReview: undefined };
-  const fresh = views.reviewProgress({ ...legacy, asked: 0, learned: true });
+  const fresh = views.reviewProgress({ ...legacy, asked: 0, learned: true }, data.rules.reviewIntervals);
   assert.match(fresh, /henüz çalışmadın/);
   assert.doesNotMatch(fresh, /reached/);
-  const imported = views.reviewProgress({ ...legacy, reviewStage: 5 });
+  const imported = views.reviewProgress({ ...legacy, reviewStage: 5 }, data.rules.reviewIntervals);
   assert.match(imported, /Genel ilerleme/);
   assert.match(imported, /aria-current="step">14<\/li>/);
   assert.equal((imported.match(/review-track-head/g) ?? []).length, 1);
-  assert.doesNotMatch(views.reviewProgress(word), /reached|aria-current/);
+  assert.doesNotMatch(views.reviewProgress(word, data.rules.reviewIntervals), /reached|aria-current/);
 });
 
 test("unfinished daily work disables adding and editing words", () => {
@@ -422,6 +418,10 @@ test("statistics aggregate both directions from recorded direction histories", (
 test("guide keeps the repeat schedule, learning score, and extra-work rules", () => {
   const markup = views.guide(data);
   assert.match(markup, /14 ve 30 güne/);
+  const custom = views.guide({...data, rules:{reviewIntervals:[2,9], hardThreshold:3.7}});
+  assert.match(custom, /2 ve 9 güne/);
+  assert.match(custom, /zorluk skoru 3,7/);
+  assert.doesNotMatch(custom, /\{threshold\}|\{reviewDays\}/);
   assert.match(markup, /%70/);
   assert.match(markup, /75% öğrenme puanı/);
   assert.match(markup, /zorluk skoru 2,3 veya daha yüksek/);

@@ -172,9 +172,10 @@ export async function transcribe(
   audio: Blob,
   language: "en" | "tr",
   signal: AbortSignal,
+  mode: "word" | "sentence" = "word",
 ): Promise<{ text: string }> {
   const result = await response(
-    `/transcribe?language=${language}`,
+    `/transcribe?language=${language}&mode=${mode}`,
     "POST",
     audio,
     15000,
@@ -189,14 +190,20 @@ export const nextQuestion = (direction: string) =>
   request<{
     question: Question | null;
     study: AppState["study"];
+    practice: AppState["practice"];
     wordEditingLocked: boolean;
   }>("/next", "POST", { direction });
 export const answer = (input: AnswerInput) =>
   request<AnswerResult>("/answer", "POST", input, fastAnswer);
-export const trySpokenAnswer = (input: AnswerInput) =>
-  request<AnswerResult | { needsConfirmation: true }>(
-    "/answer", "POST", { ...input, onlyIfCorrect: true }, fastAnswer,
+export const extraWords = () => request<{ ids: string[] }>("/extra/words");
+export function checkWord(input: AnswerInput, mode: "daily" | "extra" | "hard", intent: "typed" | "automatic" | "confirmed") {
+  const path = mode === "daily" ? "/answer" : "/" + mode + "/answer";
+  const options = intent === "typed" ? { checkSpelling: true }
+    : intent === "automatic" && mode === "daily" ? { onlyIfCorrect: true } : {};
+  return request<AnswerResult | { needsConfirmation: true } | { spellingWarning: true }>(
+    path, "POST", { ...input, ...options }, mode === "daily" ? fastAnswer : {},
   );
+}
 export const extraAnswer = (input: AnswerInput) =>
   request<AnswerResult>("/extra/answer", "POST", input);
 export const hardWords = () =>

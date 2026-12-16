@@ -150,7 +150,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | `web/src/phrase-views.ts` | Phrase screen and statistics source selector |
 | `web/src/practice-intro.ts` | Shared responsive heading for word, phrase, sentence and grammar practice |
 | `web/src/api.ts` | Auth storage, shared HTTP layer, timeouts/network retries, and image object-URL cache |
-| `web/src/spelling.ts` | Conservative one-edit English word detection for an unscored client-side review warning |
+| `server/word_practice.go` | Shared word summary, eligibility, streak, server spelling previews and transcript normalization |
 | `web/src/image-cache.ts`, `web/src/image-loader.ts` | Owner-scoped promise/URL cache, bounded concurrency/LRU, cancellation and stale-render guards |
 | `web/src/answer-state.ts` | Merge compact answer updates into in-memory state |
 | `web/src/types.ts` | TypeScript DTOs: the subset of backend types needed by the client |
@@ -276,7 +276,8 @@ The frontend build runs strict TypeScript checks and Vite. `noUncheckedIndexedAc
 | `server/desktop_import_test.go` | Atomic migration, repeat file handling, compatibility |
 | `server/hard_practice_test.go`, `server/http_flow_test.go` | Hard-practice conditions, real HTTP login, strict JSON |
 | `web/tests/answer-state.test.mjs` | Compact updates, image/date preservation, repeated merges |
-| `web/tests/spelling.test.mjs` | Single-edit examples, adjacent swaps, short-word and multiword exclusions |
+| `web/tests/spelling.test.mjs` | Typed and confirmed API requests in each word mode |
+| `server/word_practice_test.go` | Single edits, multiword answers, keyboard variants, summaries and parity across clients |
 | `web/tests/grammar.test.mjs` | Round loading and EN/TR guidance, bounded start retries, stable IDs, reset handling, and no automatic AI grading retry |
 | `server/grammar_start_gate_test.go` | Duplicate serialization, owner/application isolation, cancellation and gate cleanup |
 | `web/tests/network-retry.test.mjs` | Lost response/body, stable requestId, attempt limit, no automatic sentence assessment retry |

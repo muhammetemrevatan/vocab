@@ -9,7 +9,6 @@ import { loadWordImages } from "./image-loader";
 import { GrammarPractice, grammarPractice } from "./grammar";
 import { SentencePractice, sentencePractice } from "./sentences";
 import { applyAnswerUpdate } from "./answer-state";
-import { isLikelyTurkishTypo, isLikelyWordTypo, matchesSpokenWord } from "./spelling";
 import { bindVoice, canRecordVoice } from "./voice";
 import "./style.css";
 import * as api from "./api";
@@ -59,7 +58,7 @@ let phraseRequest: {
   input: Parameters<typeof api.phraseAnswer>[0];
   key: string;
 } | null = null;
-let hardPool: Word[] = [];
+let practicePool: Word[] = [];
 let view: views.ViewState | null = null;
 const accounts = new AccountPanel(() => {
   if (view?.tab === "admin" && api.currentUser()?.role !== "admin")
@@ -123,7 +122,7 @@ function handleError(error: unknown) {
     statisticsKind = "words";
     wordPage = 1;
     statisticsPages = { words: 1, phrases: 1, sentences: 1 };
-    hardPool = [];
+    practicePool = [];
     loading = false;
     render();
   } else if (!view && api.currentUser()) {
@@ -311,12 +310,7 @@ window.addEventListener("pagehide", pauseSpeaking);
 function spokenWord(text: string) {
   if (!view?.question || view.tab !== "practice" || view.result || view.busy ||
       loading || view.speakingMode !== "auto" || document.hidden) return;
-  const { word, direction } = view.question;
-  if (!matchesSpokenWord(word, direction, text, view.context ?? word.contextPack)) {
-    view.voiceReview = true;
-    render();
-    return;
-  }
+  if (text !== view.given) return;
   void checkAnswer(false, true);
 }
 
@@ -699,11 +693,7 @@ async function next() {
     resetQuestion();
     if (view.extra) {
       if (!extraQueue.length)
-        extraQueue = shuffle(
-          view.hard
-            ? hardPool
-            : view.data.words.filter((word) => word.asked > 0),
-        );
+        extraQueue = shuffle(practicePool);
       const queued = extraQueue.shift();
       view.extraRemaining = queued ? extraQueue.length + 1 : 0;
       const word = queued
@@ -724,6 +714,7 @@ async function next() {
     } else {
       const result = await api.nextQuestion(view.direction);
       view.data.study = result.study;
+      view.data.practice = result.practice;
       view.data.wordEditingLocked = result.wordEditingLocked;
       view.question = result.question;
       if (view.question) {
@@ -764,23 +755,7 @@ async function checkAnswer(confirmSpelling = false, automatic = false) {
   }
   const given = view.given.trim();
   if (!given) return;
-  if (
-    !automatic && !view.voiceReview && !(confirmSpelling && view.spellingWarning === given) &&
-    (view.question.direction === "tr2en"
-      ? isLikelyWordTypo(view.question.word.en, given)
-      : isLikelyTurkishTypo(
-          view.question.word,
-          given,
-          view.context ?? view.question.word.contextPack,
-        ))
-  ) {
-    view.spellingWarning = given;
-    message = "";
-    render();
-    return;
-  }
-  view.spellingWarning = undefined;
-  view.voiceReview = false;
+  const confirmed = view.voiceReview || (confirmSpelling && view.spellingWarning === given);
   const key = html`${view.question.word.id}|${view.question.direction}|${given}|${view.hint}|${Boolean(view.context)}`;
   if (!answerRequest || answerRequest.key !== key)
     answerRequest = {
@@ -798,14 +773,19 @@ async function checkAnswer(confirmSpelling = false, automatic = false) {
   view.busy = true;
   render();
   try {
-    const result = await (view.extra
-      ? view.hard
-        ? api.hardAnswer(answerRequest.input)
-        : api.extraAnswer(answerRequest.input)
-      : automatic
-        ? api.trySpokenAnswer(answerRequest.input)
-        : api.answer(answerRequest.input));
-    if (!view) return;
+    const submitted = answerRequest;
+    const result = await api.checkWord(
+      submitted.input,
+      view.extra ? (view.hard ? "hard" : "extra") : "daily",
+      automatic ? "automatic" : confirmed ? "confirmed" : "typed",
+    );
+    if (!view || answerRequest !== submitted || view.given.trim() !== given) return;
+    view.spellingWarning = undefined;
+    view.voiceReview = false;
+    if ("spellingWarning" in result) {
+      view.spellingWarning = given;
+      return;
+    }
     if ("needsConfirmation" in result || (automatic && !result.correct)) {
       view.voiceReview = true;
       return;
@@ -1020,7 +1000,7 @@ async function action(button: HTMLButtonElement) {
       statisticsKind = "words";
       wordPage = 1;
       statisticsPages = { words: 1, phrases: 1, sentences: 1 };
-      hardPool = [];
+      practicePool = [];
       message = "";
       speechSynthesis.cancel();
       render();
@@ -1075,10 +1055,12 @@ async function action(button: HTMLButtonElement) {
       view.busy = true;
       render();
       try {
-        studied =
-          name === "start-hard"
-            ? (await api.hardWords()).words
-            : view.data.words.filter((word) => word.asked > 0);
+        if (name === "start-hard") {
+          studied = (await api.hardWords()).words;
+        } else {
+          const ids = new Set((await api.extraWords()).ids);
+          studied = view.data.words.filter((word) => ids.has(word.id));
+        }
       } finally {
         view.busy = false;
       }
@@ -1086,7 +1068,7 @@ async function action(button: HTMLButtonElement) {
         message =
           name === "start-hard"
             ? translate(
-                "Çalıştığın kelimeler arasında zorluk skoru 2,3 veya üzeri olan yok.",
+                "Bu çalışma için uygun zor kelime yok.",
               )
             : translate("Ek çalışma için önce kelime çalışmalısın.");
         render();
@@ -1094,7 +1076,7 @@ async function action(button: HTMLButtonElement) {
       }
       view.extra = true;
       view.hard = name === "start-hard";
-      if (view.hard) hardPool = studied;
+      practicePool = studied;
       view.extraPoolSize = studied.length;
       view.extraCount = 0;
       extraQueue = shuffle(studied);
@@ -1105,6 +1087,7 @@ async function action(button: HTMLButtonElement) {
       stopSpeaking();
       view.extra = false;
       view.hard = false;
+      practicePool = [];
       view.extraPoolSize = undefined;
       view.extraRemaining = undefined;
       extraQueue = [];
@@ -1307,7 +1290,7 @@ async function action(button: HTMLButtonElement) {
       const word = view.data.words.find((item) => item.id === id);
       const dialog = root.querySelector<HTMLDialogElement>("#reviewDialog");
       if (word && dialog) {
-        dialog.innerHTML = views.reviewProgress(word);
+        dialog.innerHTML = views.reviewProgress(word, view.data.rules?.reviewIntervals ?? []);
         dialog.showModal();
       }
       return;

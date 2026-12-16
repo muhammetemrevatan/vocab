@@ -1,21 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SpeechDetector, recordAnswer } from "../src/record-answer.ts";
-import { transcriptForInput } from "../src/voice.ts";
-import { matchesSpokenWord } from "../src/spelling.ts";
+import { checkWord, transcribe } from "../src/api.ts";
 
-test("only complete, matching spoken answers are eligible for auto-advance", () => {
-  const word = { en: "bridge", tr: "köprü / bağlantı" };
-  for (const given of ["köprü", "KOPRU", "bağlantı", "Köprü, baglanti"])
-    assert.equal(matchesSpokenWord(word, "en2tr", given), true);
-  for (const given of ["köprücük", "köpruğ", "köprü, yanlış", "", "  ", "bridge"])
-    assert.equal(matchesSpokenWord(word, "en2tr", given), false);
-  assert.equal(matchesSpokenWord(word, "tr2en", "BRIDGE"), true);
-  assert.equal(matchesSpokenWord(word, "tr2en", "brigde"), false);
-  const context = {word:"bridge",examples:[{meanings:["geçiş"]}]};
-  assert.equal(matchesSpokenWord(word, "en2tr", "gecis", context), true);
-  assert.equal(matchesSpokenWord(word, "en2tr", "gecis", {...context,word:"door"}), false);
-  assert.equal(matchesSpokenWord({en:"study", tr:"çalışma odası"}, "en2tr", "calisma odasi"), true);
+test("automatic daily answers ask the server to commit matches only", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ needsConfirmation: true }));
+  for (const text of ["KOPRU", "köprücük", "BRIDGE", "brigde", "calisma odasi"]) {
+    const reply = await checkWord({ given: text }, "daily", "automatic");
+    assert.equal(reply.needsConfirmation, true);
+    const [, init] = mock.mock.calls.at(-1).arguments;
+    assert.deepEqual(JSON.parse(init.body), { given: text, onlyIfCorrect: true });
+  }
 });
 
 test("short speech stops after 800 ms of silence, ignoring initial silence", () => {
@@ -60,9 +55,10 @@ test("a speaking session reuses its capture module but releases each recording",
   assert.deepEqual([loads, stops, disconnects, processors], [1, 2, 2, 2]);
 });
 
-test("dictation keeps Turkish letters and contractions, and preserves sentence punctuation", () => {
-  assert.equal(transcriptForInput(" Yatak odası. ", false), "Yatak odası");
-  assert.equal(transcriptForInput("Don’t!", false), "Don't");
-  assert.equal(transcriptForInput("Did you escape?", true), "Did you escape?");
-  assert.equal(transcriptForInput("...", false), "");
+test("word and sentence dictation request different server normalization", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ text: "ok" }));
+  for (const mode of ["word", "sentence"]) {
+    await transcribe(new Blob(["sample"]), "en", new AbortController().signal, mode);
+    assert.equal(mock.mock.calls.at(-1).arguments[0], "/api/wordbox/transcribe?language=en&mode=" + mode);
+  }
 });

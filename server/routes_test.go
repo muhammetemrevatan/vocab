@@ -283,6 +283,7 @@ func TestRoutesExtraPracticeIsReadOnly(t *testing.T) {
 	word := f.add(t, f.ownerToken, "miss", "özlemek / kaçırmak")
 	fresh := f.add(t, f.ownerToken, "visit", "ziyaret etmek")
 	requireStatus(t, f.request(t, "POST", "/api/wordbox/answer", f.ownerToken, answerPayload(word.ID, "establish-extra-word-001", "özlemek")), http.StatusOK)
+	f.completeStudy(t)
 	before := routeSnapshot(t, f.app, f.owner.Id)
 	for _, given := range []string{"özlemek", "kaçırmak", "yanlış"} {
 		input := answerPayload(word.ID, "extra-practice-repeat-001", given)

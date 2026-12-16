@@ -73,6 +73,12 @@ func transcribeRoute(event *core.RequestEvent) error {
 		return event.JSON(http.StatusBadGateway, map[string]string{"error": "Ses yazıya çevrilemedi. Tekrar dene veya cevabını yaz."})
 	}
 	text := strings.Join(strings.Fields(reply.Result.Text), " ")
+	switch event.Request.URL.Query().Get("mode") {
+	case "word":
+		text = wordTranscript(text)
+	case "sentence":
+		text = normalizeQuotes(text)
+	}
 	if text == "" || len(text) > 2000 {
 		return event.JSON(http.StatusUnprocessableEntity, map[string]string{"error": "Sesini anlayamadım. Tekrar dene."})
 	}

@@ -17,6 +17,8 @@ const answer = () => ({
   word: { id: "a", asked: 1, correct: 1 },
   daily: { date: "2026-10-21", correct: 1 },
   update: {
+    practice: { remaining: 7, canStartExtra: false, canStartHard: false },
+    learningStreak: 3,
     progress: { sequence: 1, hintEditWordId: "a" },
     study: { introduced: 1 },
     tomorrow: { newLimit: 5 },
@@ -38,6 +40,8 @@ test("compact updates preserve other words, images and historical statistics", (
   assert.equal(state.progress.hintEditWordId, "a");
   assert.equal(state.wordEditingLocked, false);
   assert.equal(state.study.introduced, 1);
+  assert.equal(state.practice.remaining, 7);
+  assert.equal(state.learningStreak, 3);
 });
 test("retrying the same saved answer never increments counters twice", () => {
   const state = fixture();

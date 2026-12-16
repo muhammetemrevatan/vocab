@@ -68,6 +68,15 @@ func TestSpeechTranscription(t *testing.T) {
 			t.Fatal("Unexpected transcript")
 		}
 	}
+	expectedLanguage = "en"
+	upstream = `{"success":true,"result":{"text":"Butter,"}}`
+	for mode, want := range map[string]string{"word": "Butter", "sentence": "Butter,"} {
+		response := send(f.ownerToken, "en&mode="+mode, audio)
+		requireStatus(t, response, 200)
+		if decodeRoute[map[string]string](t, response)["text"] != want {
+			t.Fatal(mode)
+		}
+	}
 	upstream = `{"success":true,"result":{"text":" "}}`
 	requireStatus(t, send(f.ownerToken, "en", audio), 422)
 	upstream = `{"success":false,"errors":[{"message":"test-secret"}]}`

@@ -23,6 +23,9 @@ type wordView struct {
 }
 
 type stateResponse struct {
+	Practice          *WordPractice   `json:"practice,omitempty"`
+	Rules             *PracticeRules  `json:"rules,omitempty"`
+	LearningStreak    int             `json:"learningStreak"`
 	SpeechEnabled     bool            `json:"speechEnabled,omitempty"`
 	WordEditingLocked bool            `json:"wordEditingLocked"`
 	Words             []wordView      `json:"words"`
@@ -90,6 +93,7 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.POST("/next", nextRoute)
 	group.POST("/desktop-import", desktopImportRoute).Bind(apis.BodyLimit(34 << 20))
 	group.POST("/answer", answerRoute)
+	group.GET("/extra/words", extraWordsRoute)
 	group.POST("/extra/answer", extraAnswerRoute)
 	group.GET("/hard/words", hardWordsRoute)
 	group.POST("/hard/answer", hardAnswerRoute)
@@ -220,7 +224,13 @@ func stateRoute(event *core.RequestEvent) error {
 	}
 	day := today()
 	study := studyFor(words, days, day)
-	return event.JSON(http.StatusOK, stateResponse{SpeechEnabled: speechConfigured(), Words: wordViews(records, words), DailyStats: days, Study: study, Progress: progress, Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: studyIncompleteWithStudy(words, study, progress, day)})
+	locked := studyIncompleteWithStudy(words, study, progress, day)
+	return event.JSON(http.StatusOK, stateResponse{
+		Practice: practiceSummary(words, study, progress, locked), Rules: practiceRules(),
+		LearningStreak: learningStreak(days, day), SpeechEnabled: speechConfigured(),
+		Words: wordViews(records, words), DailyStats: days, Study: study, Progress: progress,
+		Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: locked,
+	})
 }
 
 func nextRoute(event *core.RequestEvent) error {
@@ -239,6 +249,7 @@ func nextRoute(event *core.RequestEvent) error {
 	var question *Question
 	var study Study
 	var editingLocked bool
+	var practice *WordPractice
 	err := event.App.RunInTransaction(func(tx core.App) error {
 		words, err := answerWordStates(tx, "words", owner)
 		if err != nil {
@@ -267,6 +278,7 @@ func nextRoute(event *core.RequestEvent) error {
 			return err
 		}
 		if question == nil || question.Word.Asked != 0 || question.Word.FirstStudyDate != "" {
+			practice = practiceSummary(words, study, progress, editingLocked)
 			return nil
 		}
 		record, err := ownedWord(tx, owner, question.Word.ID)
@@ -276,12 +288,13 @@ func nextRoute(event *core.RequestEvent) error {
 		question.Word.FirstStudyDate = day
 		record.Set("state", question.Word)
 		study.Introduced++
+		practice = practiceSummary(words, study, progress, editingLocked)
 		return tx.Save(record)
 	})
 	if err != nil {
 		return bad(event, "Sıradaki kelime hazırlanamadı. Tekrar deneyebilirsin.")
 	}
-	return timedStudyJSON(event, started, http.StatusOK, map[string]any{"question": question, "study": study, "wordEditingLocked": editingLocked})
+	return timedStudyJSON(event, started, http.StatusOK, map[string]any{"practice": practice, "question": question, "study": study, "wordEditingLocked": editingLocked})
 }
 
 func ownedWord(app core.App, owner, id string) (*core.Record, error) {
@@ -346,6 +359,7 @@ func answerRoute(event *core.RequestEvent) error {
 		ContextIndex  int    `json:"contextIndex"`
 		MissingHint   bool   `json:"missingHint"`
 		OnlyIfCorrect bool   `json:"onlyIfCorrect"`
+		CheckSpelling bool   `json:"checkSpelling"`
 	}
 	if err := decodeBody(event.Request, &input); err != nil {
 		return bad(event, "Geçersiz cevap.")
@@ -356,6 +370,7 @@ func answerRoute(event *core.RequestEvent) error {
 	owner := currentUser(event)
 	var outcome AnswerOutcome
 	needsConfirmation := false
+	spellingWarning := false
 	err := event.App.RunInTransaction(func(tx core.App) error {
 		receipts, err := tx.FindRecordsByFilter("answer_receipts", "owner = {:owner} && request_id = {:id}", "", 1, 0, dbx.Params{"owner": owner, "id": input.RequestID})
 		if err != nil {
@@ -389,6 +404,10 @@ func answerRoute(event *core.RequestEvent) error {
 			needsConfirmation = true
 			return nil
 		}
+		if input.CheckSpelling && !input.OnlyIfCorrect && !input.MissingHint && likelyTypo(word, input.Direction, input.Given) {
+			spellingWarning = true
+			return nil
+		}
 		dailyRecords, err := tx.FindRecordsByFilter("daily_stats", "owner = {:owner} && day = {:day}", "", 1, 0, dbx.Params{"owner": owner, "day": day})
 		if err != nil {
 			return err
@@ -410,6 +429,7 @@ func answerRoute(event *core.RequestEvent) error {
 			dailyRecord.Set("owner", owner)
 			dailyRecord.Set("day", day)
 		}
+		firstToday := daily.Correct+daily.Incorrect == 0
 		outcome = applyWordAnswer(&word, &daily, &progress, input.Direction, input.Given, input.Hint, input.Context, input.ContextIndex, day)
 		progress.HintEditWordID, progress.HintEditDay = "", ""
 		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
@@ -437,6 +457,14 @@ func answerRoute(event *core.RequestEvent) error {
 			return err
 		}
 		outcome.Update = answerUpdateWithStudy(allWords, study, progress, day, locked)
+		outcome.Update.Practice = practiceSummary(allWords, study, progress, locked)
+		if firstToday {
+			streak, err := streakAfterFirstAnswer(tx, owner, day)
+			if err != nil {
+				return err
+			}
+			outcome.Update.LearningStreak = &streak
+		}
 		collection, err := tx.FindCollectionByNameOrId("answer_receipts")
 		if err != nil {
 			return err
@@ -449,6 +477,9 @@ func answerRoute(event *core.RequestEvent) error {
 	})
 	if err != nil {
 		return wordUpdateError(event, err, "Cevap kaydedilemedi. Tekrar deneyebilirsin.")
+	}
+	if spellingWarning {
+		return timedStudyJSON(event, started, http.StatusOK, map[string]bool{"spellingWarning": true})
 	}
 	if needsConfirmation {
 		return timedStudyJSON(event, started, http.StatusOK, map[string]bool{"needsConfirmation": true})
@@ -671,20 +702,16 @@ func hardAnswerRoute(event *core.RequestEvent) error {
 }
 
 func practiceAnswerRoute(event *core.RequestEvent, hard bool) error {
-	if hard {
-		if err := requireFinishedStudy(event.App, currentUser(event)); err != nil {
-			return wordUpdateError(event, err, "Günlük çalışma kontrol edilemedi.")
-		}
-	}
 	var input struct {
-		MissingHint  bool   `json:"missingHint"`
-		RequestID    string `json:"requestId"`
-		WordID       string `json:"wordId"`
-		Direction    string `json:"direction"`
-		Given        string `json:"given"`
-		Hint         bool   `json:"hint"`
-		Context      bool   `json:"context"`
-		ContextIndex int    `json:"contextIndex"`
+		CheckSpelling bool   `json:"checkSpelling"`
+		MissingHint   bool   `json:"missingHint"`
+		RequestID     string `json:"requestId"`
+		WordID        string `json:"wordId"`
+		Direction     string `json:"direction"`
+		Given         string `json:"given"`
+		Hint          bool   `json:"hint"`
+		Context       bool   `json:"context"`
+		ContextIndex  int    `json:"contextIndex"`
 	}
 	if err := decodeBody(event.Request, &input); err != nil {
 		return bad(event, "Geçersiz cevap.")
@@ -700,11 +727,17 @@ func practiceAnswerRoute(event *core.RequestEvent, hard bool) error {
 	if err != nil {
 		return err
 	}
-	if word.Asked == 0 {
+	if err := requireFinishedStudy(event.App, currentUser(event)); err != nil {
+		return wordUpdateError(event, err, "Günlük çalışma kontrol edilemedi.")
+	}
+	if !eligibleForPractice(&word, false) {
 		return bad(event, "Ek çalışma yalnızca önceden çalışılan kelimeler içindir.")
 	}
-	if hard && word.Difficulty < hardPracticeThreshold {
-		return bad(event, "Zor kelime alıştırması için zorluk skoru en az 2,3 olmalı.")
+	if !eligibleForPractice(&word, hard) {
+		return bad(event, "Kelime şu anda zor kelime alıştırmasına uygun değil.")
+	}
+	if input.CheckSpelling && likelyTypo(word, input.Direction, input.Given) {
+		return event.JSON(http.StatusOK, map[string]bool{"spellingWarning": true})
 	}
 	expected := word.Tr
 	if input.Direction == "tr2en" {

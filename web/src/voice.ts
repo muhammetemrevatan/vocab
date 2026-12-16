@@ -29,10 +29,6 @@ registerTranslations({
     "Couldn’t transcribe audio. Try again or type your answer.",
 });
 
-export function transcriptForInput(text: string, sentence: boolean) {
-  const value = text.trim().replace(/[’‘]/g, "'");
-  return sentence ? value : value.replace(/[.!?…]+$/u, "").trim();
-}
 
 const microphoneIcon = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>`;
 
@@ -163,7 +159,7 @@ export function bindVoice(
       finish = undefined;
       sending = true;
       display(translate("İptal et"), translate("Yazıya çevriliyor…"));
-      const result = await api.transcribe(audio, language, signal);
+      const result = await api.transcribe(audio, language, signal, sentence ? "sentence" : "word");
       if (
         signal.aborted ||
         document.hidden ||
@@ -171,7 +167,7 @@ export function bindVoice(
         initialUser !== api.currentUser()?.id
       )
         return;
-      const text = transcriptForInput(result.text, sentence);
+      const text = result.text;
       if (!text) {
         reset(translate("Sesini anlayamadım. Tekrar dene."));
         return;

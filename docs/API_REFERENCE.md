@@ -36,9 +36,10 @@ Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word ret
 | POST | `/grammar/answer` | `{requestId, sessionId, questionId, given, language}` | `GrammarSession` with assessed result |
 | POST | `/grammar/next` | `{sessionId, questionId}` | `GrammarSession` |
 | GET | `/state` | Full word-domain state | `State` |
-| POST | `/next` | `{direction}` | `{question, study, wordEditingLocked}` |
+| POST | `/next` | `{direction}` | `{question, study, wordEditingLocked, practice}` |
 | POST | `/answer` | Word answer; contract below | `AnswerOutcome` or `{needsConfirmation: true}` in automatic speaking mode |
-| POST | `/extra/answer` | Answer for a studied word | `{correct, expected, word}`; no writes |
+| GET | `/extra/words` | Requires completed daily word practice | `{ids: string[]}` for the current owner |
+| POST | `/extra/answer` | Answer for a studied word after daily completion | `{correct, expected, word}`; no writes |
 | GET | `/hard/words` | Requires completed daily word practice | `{words, threshold: 2.3}` |
 | POST | `/hard/answer` | Answer for studied word with difficulty ≥ 2.3 | `{correct, expected, word}`; no writes |
 | GET | `/phrases/state` | Initialize user catalog if needed | `State` |
@@ -64,6 +65,8 @@ Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word ret
 Next accepts `direction: mixed | en2tr | tr2en`; answers accept `en2tr | tr2en`. Sentence practice supports only `tr2en` and does not accept a direction field in its answer payload.
 
 ## 3. State and question responses
+
+The word state includes `rules: {reviewIntervals, hardThreshold}`, `learningStreak` and `practice: {remaining, reviewCount, canStartExtra, canStartHard}`. Word next and daily answer updates also return practice. Merge the optional learningStreak when present on the first answer of a day. The remaining count combines distinct review words and unused new-word allowance. It is not a prediction of the number of attempts.
 
 `State` contains:
 
@@ -103,6 +106,8 @@ Next request:
 Sentence next supplies the English reference in `audio`. It clears `question.word.en`, `sentence`, and `contextPack` to avoid rendering the written reference. `hint` is populated only if the written answer was previously revealed. `audio` is explicitly available for playback, not a secret, and does not itself trigger supported-answer scoring.
 
 ## 4. Daily word and phrase answers
+
+Daily, extra and hard clients send `checkSpelling: true` for typed submissions. A response of `{spellingWarning:true}` is a preview only. Omit the flag on explicit confirmation. Older clients that omit the flag receive ordinary grading. Automatic daily answers use `onlyIfCorrect: true` instead. For speech, POST PCM to `/transcribe?language=en&mode=word` (or tr). Word mode removes terminal punctuation, sentence mode preserves it, and requests without a mode retain the legacy format.
 
 Word practice can pause submission for a likely single-edit typo in either direction. The warning writes nothing. EN→TR accepts English-keyboard equivalents of Turkish letters in each supplied meaning. Submitting a remaining typo as written uses ordinary answer scoring.
 
@@ -159,7 +164,7 @@ Outcome shape:
 
 The frontend merges this compact response with `applyAnswerUpdate()`. Missing required fields trigger a full-state refresh fallback. Do not unconditionally reintroduce a large state download after every answer.
 
-Extra/hard endpoints accept the same word-answer fields but only check correctness; they write no receipt/daily/review data. Hard practice enforces completion and the difficulty threshold on the server. Normal extra does not enforce the same completion guard; the UI offers it after daily completion.
+Extra/hard endpoints accept the same word-answer fields but only check correctness; they write no receipt/daily/review data. The server checks daily completion for both pools and their answer endpoints. Hard practice additionally checks the difficulty threshold. Clients shuffle the eligible pool and choose the direction of free practice.
 
 ## 5. Sentence preparation and assessment
 

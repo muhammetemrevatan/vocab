@@ -1,0 +1,102 @@
+package com.muhammetemrevatan.vocab
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+enum class Mode(val route: String) { Daily("answer"), Extra("extra/answer"), Hard("hard/answer") }
+enum class Voice { Off, Confirm, Auto }
+enum class Direction(val key: String) { Mixed("mixed"), Turkish("en2tr"), English("tr2en") }
+
+fun JSONArray?.objects() = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+
+class Word(val raw: JSONObject) {
+    val id = raw.getString("id")
+    val en = raw.getString("en")
+    val tr = raw.getString("tr")
+    val asked = raw.optInt("asked")
+    val correct = raw.optInt("correct")
+    val sentence = raw.optString("sentence")
+    val image = raw.optString("image").isNotBlank()
+    val mnemonic = raw.optString("mnemonic")
+
+}
+
+class Day(row: JSONObject) {
+    val date = row.optString("date")
+    val correct = row.optInt("correct")
+    val wrong = row.optInt("incorrect")
+    val total = correct + wrong
+    val introduced = row.optJSONArray("newWords")?.length() ?: 0
+    val percent = if (total == 0) 0 else (correct * 100 + total / 2) / total
+}
+
+class Dashboard(data: JSONObject) {
+    private val study = data.getJSONObject("study")
+    private val progress = data.getJSONObject("progress")
+    val date = study.getString("day")
+    val sequence = progress.getInt("sequence")
+    val words = data.optJSONArray("words").objects().map(::Word)
+    val days = data.optJSONArray("dailyStats").objects().map(::Day).sortedByDescending { it.date }
+    val today = days.find { it.date == date } ?: Day(JSONObject().put("date",date))
+    val speech = data.optBoolean("speechEnabled")
+    val locked = data.optBoolean("wordEditingLocked",true)
+    val studied = words.count { it.asked > 0 }
+    val learned = words.count { it.raw.optBoolean("learned") }
+    private val practice = data.optJSONObject("practice")
+    val remaining = practice?.getInt("remaining")
+    val supportsReview = practice != null
+    fun canStart(mode: Mode) = when (mode) {
+        Mode.Daily -> true
+        Mode.Extra -> practice?.optBoolean("canStartExtra") == true
+        Mode.Hard -> practice?.optBoolean("canStartHard") == true
+    }
+    fun active(card: CardData) = progress.optString("activeWordId") == card.word.id &&
+        progress.optString("activeDirection") == card.direction.key &&
+        date == card.day && sequence == card.sequence && progress.optString("activeDay") == date
+}
+
+data class CardData(val word: Word, val direction: Direction, val day: String, val sequence: Int) {
+    val englishAnswer get() = direction == Direction.English
+    val prompt get() = if (englishAnswer) word.tr else word.en
+    val answer get() = if (englishAnswer) word.en else word.tr
+    val language get() = if (englishAnswer) "en" else "tr"
+    val example get() = if (englishAnswer) Regex(Regex.escape(word.en), RegexOption.IGNORE_CASE)
+        .replace(word.sentence, "____") else word.sentence
+}
+
+data class Attempt(val card: CardData, val text: String, val hint: Boolean, val automatic: Boolean,
+                   val checkSpelling: Boolean = !automatic,
+                   val id: String = UUID.randomUUID().toString()) {
+    fun body(mode: Mode) = JSONObject().apply {
+        put("requestId", id)
+        put("wordId", card.word.id)
+        put("direction", card.direction.key)
+        put("given", text)
+        put("hint", hint)
+        put("context", false)
+        put("contextIndex", 0)
+        if (mode == Mode.Daily && automatic) put("onlyIfCorrect", true)
+        if (!automatic && checkSpelling) put("checkSpelling", true)
+    }
+
+    fun reviewReason(result: JSONObject): ReviewReason? = when {
+        result.optBoolean("spellingWarning") -> ReviewReason.Spelling
+        result.optBoolean("needsConfirmation") || (automatic && !result.getBoolean("correct")) -> ReviewReason.Speech
+        else -> null
+    }
+}
+
+enum class ReviewReason { Speech, Spelling }
+
+class SilenceDetector {
+    private var speech = 0
+    private var quiet = 0
+    val heard get() = speech >= 3
+    // 20 ms of 16 kHz mono audio per frame.
+    fun push(samples: ShortArray): Boolean {
+        val energy = samples.sumOf { it.toLong() * it }
+        if (energy >= 68719L * samples.size) { speech++; quiet = 0 } else quiet++
+        return heard && quiet >= 40
+    }
+}

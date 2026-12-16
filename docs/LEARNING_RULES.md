@@ -9,7 +9,7 @@ Source references: `server/review.go`, `server/routes.go`, `server/phrases.go`, 
 | Mode | Pool | Completion prerequisite | Persistent effect |
 | --- | --- | --- | --- |
 | Normal words | User's words; both directions or a direction filter | Complete the mixed daily plan to add/edit words | Word state, daily results, progress, schedule, scores |
-| Extra practice | Previously studied words (`asked > 0`) | UI offers it after daily word completion | None; answer checking only |
+| Extra practice | Previously studied words (`asked > 0`) | UI and server require daily word completion | None; answer checking only |
 | Hard words | Studied words with `difficulty >= 2.3` | UI and server require daily word completion | None; answer checking only |
 | Phrases | Catalog of 255 initialized on first access | Independent of word completion | Phrase records only |
 | Sentences | Approved sentence pair linked to a studied word | Optional; independent of word/phrase completion | Sentence records only |

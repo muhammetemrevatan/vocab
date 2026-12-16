@@ -1,0 +1,14 @@
+.gradle/
+.idea/
+**/build/
+.kotlin/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+keystore.properties
+captures/
+
+*.p12
+*.dpapi

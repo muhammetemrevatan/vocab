@@ -1,0 +1,437 @@
+package com.muhammetemrevatan.vocab
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.*
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.*
+
+private val Ink = Color(0xff172039)
+private val Indigo = Color(0xff495cde)
+private val Round = RoundedCornerShape(22.dp)
+private val Small = RoundedCornerShape(14.dp)
+private val colors @Composable get() = MaterialTheme.colorScheme
+
+class MainActivity : ComponentActivity() {
+    private val vm by viewModels<Practice>()
+    private lateinit var player: Pronunciation
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        player = Pronunciation(this)
+        setContent {
+            val scheme = if (vm.dark) darkColorScheme(
+                primary = Color(0xffaebaff), onPrimary = Color(0xff172277),
+                background = Color(0xff0d1018), surface = Color(0xff191e2b),
+                surfaceVariant = Color(0xff252c3e), primaryContainer = Color(0xff293363),
+                onPrimaryContainer = Color(0xffdce1ff), outlineVariant = Color(0xff333c51)
+            ) else lightColorScheme(primary = Indigo, onPrimary = Color.White,
+                background = Color(0xfff3f5fc), surface = Color.White, onSurface = Ink,
+                onBackground = Ink, surfaceVariant = Color(0xffe9edf7),
+                primaryContainer = Color(0xffe2e6ff), onPrimaryContainer = Color(0xff243caa))
+            MaterialTheme(colorScheme = scheme) { App(vm, player) }
+        }
+    }
+    override fun onPause() { vm.stopAudio(); player.stop(); super.onPause() }
+    override fun onStop() { vm.pause(); super.onStop() }
+    override fun onStart() { super.onStart(); vm.resume() }
+    override fun onDestroy() { player.close(); super.onDestroy() }
+}
+
+@Composable private fun Title(text: String, size: Int = 30) {
+    Text(text, fontSize = size.sp, lineHeight = (size+6).sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+}
+@Composable private fun Note(text: String) {
+    Text(text, fontSize = 14.sp, color = colors.onSurfaceVariant, lineHeight = 21.sp)
+}
+@Composable private fun Eyebrow(text: String) {
+    Text(text.uppercase(), color = colors.primary, fontSize = 12.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+}
+@Composable private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = Round, modifier = Modifier.fillMaxWidth(), color = colors.surface) {
+        Column(Modifier.padding(19.dp),verticalArrangement = Arrangement.spacedBy(12.dp),content=content)
+    }
+}
+@Composable private fun Primary(text: String, enabled: Boolean = true, click: () -> Unit) {
+    Button(onClick=click, enabled=enabled, shape=Small, modifier=Modifier.fillMaxWidth().heightIn(min=54.dp),
+        colors=ButtonDefaults.buttonColors(containerColor=Indigo,contentColor=Color.White)) {
+        Text(text,fontWeight=FontWeight.Bold,fontSize=16.sp)
+    }
+}
+@Composable private fun Page(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp,10.dp,20.dp,24.dp),
+        verticalArrangement=Arrangement.spacedBy(16.dp), content=content)
+}
+
+@Composable private fun App(vm: Practice, player: Pronunciation) = with(vm) {
+    val practicing = card != null || done
+    val labels = listOf(t("Bugün","Today"),t("Kelimeler","Words"),t("İstatistik","Stats"),t("Ayarlar","Settings"))
+    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Star, Icons.Default.Settings)
+    BackHandler(enabled=practicing || tab != 0) {
+        if (practicing) { if (!loading) home() } else tab = 0
+    }
+    Scaffold(containerColor=colors.background,modifier=Modifier.imePadding(),
+        topBar = {
+            Column(Modifier.statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.ic_vocab),null,Modifier.size(34.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Title("Vocab",25)
+                    Spacer(Modifier.weight(1f))
+                    when {
+                        practicing -> TextButton(onClick={ home() }, enabled=!loading) { Text(t("Bitir","Finish")) }
+                        !signedIn -> TextButton(onClick={ language() }) { Text(if(tr) "English" else "Türkçe") }
+                        else -> IconButton(onClick={ refresh() }, enabled=!loading) { Icon(Icons.Default.Refresh,t("Yenile","Refresh")) }
+                    }
+                }
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp)) else Spacer(Modifier.height(3.dp))
+                if (error.isNotBlank()) Surface(color=colors.errorContainer,shape=Small,modifier=Modifier.fillMaxWidth().padding(14.dp,4.dp)) {
+                    Text(error,Modifier.padding(12.dp),color=colors.onErrorContainer,fontSize=14.sp)
+                }
+            }
+        }, bottomBar={
+            if (signedIn && !practicing && dashboard != null) NavigationBar(containerColor=colors.surface) {
+                labels.forEachIndexed { i, label ->
+                    NavigationBarItem(selected=tab==i,onClick={ tab=i },icon={ Icon(icons[i],null) },
+                        label={ Text(label,maxLines=1,fontSize=12.sp) })
+                }
+            }
+        }) { pad ->
+        Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize(), contentAlignment=Alignment.Center) {
+            val d = dashboard
+            when {
+                !initialized -> CircularProgressIndicator()
+                !signedIn -> Login(vm)
+                d == null -> if (!loading) Page { Primary(t("Yeniden dene","Try again")) { refresh() }
+                    TextButton(onClick={logout()}) { Text(t("Çıkış yap","Log out")) } }
+                done -> Page {
+                    Title(t("Çalışma tamamlandı","Practice complete"))
+                    Panel {
+                        Eyebrow(t("Bu oturum","This session"))
+                        Title(t("$score doğru · " + (count-score) + " yanlış","$score correct · " + (count-score) + " incorrect"),23)
+                        if (mode == Mode.Daily) Note(t("Bugün toplam " + d.today.total + " cevap","Today · " + d.today.total + " answers"))
+                    }
+                    Primary(t("Ana sayfa","Back to home"), !loading) { home() }
+                }
+                card != null -> Session(vm,player,card!!)
+                tab==0 -> Home(vm,d)
+                tab==1 -> Words(vm,d)
+                tab==2 -> Stats(vm,d)
+                else -> Page {
+                    Title(labels[3])
+                    Panel {
+                        Choice(t("Dil","Language"),if(tr) "Türkçe" else "English",listOf("Türkçe","English")) { if ((it==0)!=tr) language() }
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(t("Koyu tema","Dark theme"),Modifier.weight(1f)); Switch(checked=dark,onCheckedChange={ theme() })
+                        }
+                    }
+                    Panel {
+                        Text(t("Sesli çalışma","Voice practice"),fontWeight=FontWeight.Bold)
+                        Note(t("Konuşma modunu kartta açabilirsin. Kısa ses kaydını Vocab üzerinden Cloudflare yazıya çevirir. Uygulamadan ayrıldığında dinleme durur.",
+                            "Turn on speaking mode on the card. Cloudflare transcribes short recordings via Vocab. Listening stops when you leave the app."))
+                    }
+                    OutlinedButton(onClick={logout()}, enabled=!loading, modifier=Modifier.fillMaxWidth()) { Text(t("Çıkış yap","Log out")) }
+                    Note("Vocab Android  ·  0.2.0")
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun Login(vm: Practice) = with(vm) {
+    var name by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    val valid = name.isNotBlank() && pass.isNotEmpty() && !loading
+    val keyboard = LocalSoftwareKeyboardController.current
+    val send = { if (valid) { keyboard?.hide(); login(name,pass) } }
+    Column(Modifier.fillMaxWidth().widthIn(max=520.dp).verticalScroll(rememberScrollState()).padding(22.dp),
+        verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        Image(painterResource(R.drawable.ic_vocab),null,Modifier.size(60.dp))
+        Title(t("Kaldığın yerden devam et","Pick up where you left off"),32)
+        Note(t("Kelimelerin ve tekrar planın mevcut Vocab hesabında.","Your words and review schedule are in your Vocab account."))
+        Panel {
+            OutlinedTextField(value=name,onValueChange={name=it},label={ Text(t("Kullanıcı adı","Username")) },
+                singleLine=true, modifier=Modifier.fillMaxWidth(),shape=Small,
+                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next,autoCorrectEnabled=false))
+            OutlinedTextField(value=pass,onValueChange={pass=it},label={ Text(t("Şifre","Password")) },
+                singleLine=true,modifier=Modifier.fillMaxWidth(),shape=Small,visualTransformation=PasswordVisualTransformation(),
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),
+                keyboardActions=KeyboardActions(onDone={ send() }))
+            Primary(t("Giriş yap","Sign in"),valid) { send() }
+        }
+    }
+}
+
+@Composable private fun Choice(title: String, selected: String, items: List<String>, choose: (Int)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable { expanded=true }.heightIn(min=46.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(title,Modifier.weight(1f),fontWeight=FontWeight.Medium)
+        Box {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(selected,color=colors.primary,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                Icon(Icons.Default.ArrowDropDown,null,tint=colors.primary)
+            }
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                items.forEachIndexed { index, label ->
+                    DropdownMenuItem(text={Text(label)},onClick={expanded=false;choose(index)})
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun Home(vm: Practice,d: Dashboard) = with(vm) {
+    Page {
+        Eyebrow(t("Bugün","Today")+"  ·  "+d.date)
+        Title(t("Kelime çalışması","Word practice"))
+        Box(Modifier.fillMaxWidth().clip(Round).background(Brush.linearGradient(
+            listOf(Color(0xff3846bd),Color(0xff6158e9))))) {
+            Canvas(Modifier.matchParentSize()) {
+                for (i in 0..3) drawCircle(Color.White.copy(alpha=.10f),radius=(42+i*21).dp.toPx(),
+                    center=androidx.compose.ui.geometry.Offset(size.width*.93f,size.height*.18f),style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            }
+            Column(Modifier.padding(21.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(t("KALAN KELİME","WORDS LEFT"),color=Color.White,letterSpacing=1.4.sp,fontSize=12.sp)
+                Text(d.remaining?.toString() ?: "—",color=Color.White,fontSize=54.sp,fontWeight=FontWeight.Bold)
+                Text(if(!d.locked) t("Günlük çalışman tamamlandı.","Daily practice complete.")
+                    else t("Bugün " + d.today.total + " cevap verdin.","You answered " + d.today.total + " times today."),color=Color.White)
+                Button(onClick={start(Mode.Daily)},enabled=!loading,shape=Small,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Indigo)) {
+                    Icon(Icons.Default.PlayArrow,null); Text(t("Günlük çalışmayı aç","Open daily practice"),fontWeight=FontWeight.Bold)
+                }
+            }
+        }
+        Panel {
+            val directions = listOf(t("Karışık","Mixed"),"EN → TR","TR → EN")
+            Choice(t("Soru yönü","Direction"),directions[direction.ordinal],directions) { if(!loading) direction = Direction.entries[it] }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                Metric(t("Doğru","Correct"),d.today.correct.toString())
+                Metric(t("Yanlış","Incorrect"),d.today.wrong.toString())
+                Metric(t("Başarı","Accuracy"),if (d.today.total>0) d.today.percent.toString()+"%" else "—")
+            }
+        }
+        Title(t("Serbest çalışma","Free practice"),23)
+        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            listOf(t("Ek çalışma","Extra practice"),t("Zor kelimeler","Hard words")).forEachIndexed { i,label ->
+                OutlinedButton(onClick={ start(if(i==0) Mode.Extra else Mode.Hard) },
+                    enabled=!loading && d.canStart(if (i == 0) Mode.Extra else Mode.Hard),modifier=Modifier.weight(1f).heightIn(min=52.dp),shape=Small) { Text(label) }
+            }
+        }
+        Note(if (!d.supportsReview) t("Serbest çalışma için sunucu güncellemesi gerekiyor.", "Free practice requires a server update.")
+            else if (d.locked) t("İki yöndeki günlük sorular bitince açılır.","Finish daily practice in both directions to unlock.")
+            else t("Serbest çalışma puanını ve tekrar tarihlerini etkilemez.","Free practice keeps your score and review dates unchanged."))
+    }
+}
+
+@Composable private fun Metric(label: String,value: String) {
+    Column { Text(value,fontSize=24.sp,fontWeight=FontWeight.Bold); Note(label) }
+}
+
+@Composable private fun Words(vm: Practice,d: Dashboard) = with(vm) {
+    var query by remember { mutableStateOf("") }
+    val list = remember(d,query) { d.words.filter { it.en.contains(query,true) || it.tr.contains(query,true) } }
+    Column(Modifier.fillMaxSize().padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Title(t("Kelimelerim","My words"))
+        OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=Small,
+            placeholder={Text(t("Kelime veya anlam ara","Search words or meanings"))},leadingIcon={Icon(Icons.Default.Search,null)})
+        Note(list.size.toString()+t(" kelime"," words"))
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            items(list,key={it.id}) { word ->
+                Panel {
+                    Text(word.en,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                    Text(word.tr)
+                    if (word.asked>0) Note(t("Doğru ","Correct ")+word.correct+" / "+word.asked)
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun Stats(vm: Practice,d: Dashboard) = with(vm) {
+    Page {
+        Title(t("İstatistikler","Statistics"))
+        Panel {
+            Eyebrow(t("Çalışılan kelime","Words studied"))
+            Title(d.studied.toString()+" / "+d.words.size)
+            LinearProgressIndicator(progress={ d.studied.toFloat()/d.words.size.coerceAtLeast(1) },modifier=Modifier.fillMaxWidth())
+            Note(t("Öğrenildi · ","Learned · ")+d.learned)
+        }
+        Title(t("Son çalışmalar","Recent activity"),22)
+        d.days.take(14).forEach { day ->
+            Panel {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    Text(day.date,fontWeight=FontWeight.Bold)
+                    Text(day.percent.toString()+"%",color=colors.primary)
+                }
+                Note(day.correct.toString()+t(" doğru · "," correct · ")+day.wrong+t(" yanlış · "," incorrect · ")+day.introduced+t(" yeni"," new"))
+            }
+        }
+    }
+}
+
+@Composable private fun Session(vm: Practice, player: Pronunciation, current: CardData) = with(vm) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val speech = dashboard?.speech == true
+    val canRespond = result == null && !stale && pending == null && !loading
+    var requested by remember { mutableStateOf<Voice?>(null) }
+    fun allow(choice: Voice?) {
+        keyboard?.hide()
+        focus.clearFocus()
+        player.stop()
+        if (choice == null) record() else setSpeaking(choice)
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) allow(requested) else error = t("Mikrofon izni kapalı. Yazarak devam edebilirsin.","Microphone permission denied. You can still type.")
+    }
+    fun speakMode(choice: Voice?) {
+        if (choice == Voice.Off || context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            allow(choice)
+        else { requested=choice; permission.launch(Manifest.permission.RECORD_AUDIO) }
+    }
+    DisposableEffect(Unit) { onDispose { player.stop(); stopAudio() } }
+    LaunchedEffect(audioTrigger) {
+        if (result != null || stale || pending != null || answer.isNotBlank()) return@LaunchedEffect
+        if (!current.englishAnswer) player.say(current.word.en)
+        delay(180)
+        if (voice != Voice.Off && answer.isBlank() && card === current && !speechBusy &&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) record()
+    }
+    LaunchedEffect(current,result) {
+        val correct = result ?: return@LaunchedEffect
+        keyboard?.hide()
+        focus.clearFocus()
+        haptic.performHapticFeedback(if (correct) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress)
+        if (current.englishAnswer && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) launch { player.say(current.word.en) }
+        if (advance) {
+            delay(1050)
+            if (advance && voice == Voice.Auto && card === current && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) next()
+        }
+    }
+    val tint = when(result) {
+        true -> Color(if(dark) 0xff14372f else 0xffdbf7e9)
+        false -> Color(if(dark) 0xff41242e else 0xffffe4e5)
+        else -> colors.surface
+    }
+    val background by animateColorAsState(tint,label="answer")
+    val label = when (mode) {
+        Mode.Daily -> t("Günlük","Daily")
+        Mode.Extra -> t("Ek çalışma","Extra practice")
+        Mode.Hard -> t("Zor kelimeler","Hard words")
+    }
+    val choices = listOf(t("Kapalı","Off"),t("Onayla","Confirm"),t("Otomatik geçiş","Auto-advance"))
+    val keyPress = {
+        when {
+            result != null || stale -> next()
+            else -> submit()
+        }
+    }
+    key(current) {
+        Page {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                Eyebrow(label)
+                Note(t("Bu tur · ","This round · ")+count+t(" cevap"," answers"))
+            }
+            if (speech) Surface(shape=Small,color=colors.surface) {
+                Box(Modifier.padding(horizontal=14.dp)) {
+                    Choice(t("Konuşma modu","Speaking mode"),choices[voice.ordinal],choices) {
+                        if (!loading || it == 0) speakMode(Voice.entries[it])
+                    }
+                }
+            }
+            Surface(shape=Round,color=background,modifier=Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Eyebrow(if(current.englishAnswer) t("Türkçe → İngilizce","Turkish → English") else t("İngilizce → Türkçe","English → Turkish"))
+                    Text(current.prompt,modifier=Modifier.padding(vertical=12.dp),fontSize=if(current.prompt.length>22) 27.sp else 39.sp,
+                        lineHeight=if(current.prompt.length>22) 34.sp else 46.sp,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
+                    if (hint) {
+                        picture?.let { Image(it.asImageBitmap(),t("İpucu","Hint"),Modifier.heightIn(max=160.dp).clip(Small)) }
+                        if (current.example.isNotBlank()) Text(current.example,fontSize=16.sp)
+                    }
+                    OutlinedTextField(value=answer,onValueChange={edit(it)},modifier=Modifier.fillMaxWidth(),
+                        singleLine=true, readOnly=!canRespond,shape=Small,keyboardOptions=KeyboardOptions(
+                            autoCorrectEnabled=false,imeAction=ImeAction.Done),
+                        keyboardActions=KeyboardActions(onDone={keyPress()}),
+                        label={ Text(if(current.englishAnswer) t("İngilizce cevap","English answer") else t("Türkçe cevap","Turkish answer")) })
+                    if (stale) Text(t("Soru değişti. Güncel soruyu yükle.","Question changed. Load the current question."))
+                    else if (result != null) {
+                        Text(if (result == true) t("✓ Doğru!","✓ Correct!") else t("✕ Yanlış","✕ Incorrect"),fontSize=21.sp,fontWeight=FontWeight.Bold)
+                        Text(feedback,textAlign=TextAlign.Center)
+                        if(result==false && current.word.mnemonic.isNotBlank()) Note(current.word.mnemonic)
+                    } else if (review == ReviewReason.Spelling) {
+                        Text(t("Yazım hatası olabilir. Henüz kaydedilmedi. Düzelt veya cevabını onayla.",
+                            "Possible typo. Nothing saved yet. Edit or confirm your answer."),color=colors.primary)
+                    } else if (review == ReviewReason.Speech) Text(t("Eşleşmedi. Kaydedilmedi. Düzeltebilir veya tekrar söyleyebilirsin.",
+                        "No match. Nothing saved. Edit or speak again."),color=colors.primary)
+                    if (speech && result==null && !stale && pending == null) {
+                        FilledTonalButton(onClick={ if(speechBusy) record() else speakMode(null) },
+                            enabled=!loading,shape=Small,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
+                            Canvas(Modifier.size(24.dp)) {
+                                val paint = if (speechBusy) Color(0xffeb6565) else if (dark) Color(0xffbbc5ff) else Indigo
+                                drawRoundRect(paint,androidx.compose.ui.geometry.Offset(8.dp.toPx(),1.dp.toPx()),
+                                    androidx.compose.ui.geometry.Size(8.dp.toPx(),13.dp.toPx()),androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+                                drawArc(paint,0f,180f,false,androidx.compose.ui.geometry.Offset(4.dp.toPx(),3.dp.toPx()),
+                                    androidx.compose.ui.geometry.Size(16.dp.toPx(),15.dp.toPx()),style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                                drawLine(paint,androidx.compose.ui.geometry.Offset(center.x,18.dp.toPx()),androidx.compose.ui.geometry.Offset(center.x,22.dp.toPx()),2.dp.toPx())
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(if(speechBusy) audioStatus else if(current.englishAnswer) t("İngilizce söyle","Speak English") else t("Türkçe söyle","Speak Turkish"))
+                        }
+                        Note(t("Sesini Cloudflare yazıya çevirir.","Cloudflare transcribes your audio."))
+                    }
+                    val action = when {
+                        stale -> t("Soruyu yenile","Reload question")
+                        pending != null && !loading -> t("Tekrar dene","Retry")
+                        result != null -> t("Sonraki kelime","Next word")
+                        review != null -> t("Cevabı onayla","Confirm answer")
+                        else -> t("Kontrol et","Check answer")
+                    }
+                    Primary(action,!loading && !speechBusy && (stale || result != null || answer.isNotBlank())) { keyPress() }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                        if(!current.englishAnswer || result != null) TextButton(onClick={
+                            stopRecording()
+                            scope.launch { player.say(current.word.en) }
+                        },enabled=!loading) { Text(t("Dinle","Listen")) }
+                        if(canRespond && !hint && (current.word.sentence.isNotBlank() || current.word.image))
+                            TextButton(onClick={showHint()}) { Text(t("İpucu göster","Show hint")) }
+                    }
+                }
+            }
+        }
+    }
+}

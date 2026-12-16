@@ -203,6 +203,8 @@ type Question struct {
 }
 
 type AnswerUpdate struct {
+	Practice          *WordPractice   `json:"practice,omitempty"`
+	LearningStreak    *int            `json:"learningStreak,omitempty"`
 	Study             Study           `json:"study"`
 	Progress          Progress        `json:"progress"`
 	Tomorrow          TomorrowSummary `json:"tomorrow"`
@@ -267,10 +269,7 @@ func keyboardMeaning(meaning string) string {
 	return turkishKeyboardLetters.Replace(norm.NFC.String(meaning))
 }
 
-func matchesAnswer(w WordState, direction, given string) bool {
-	if direction == "tr2en" {
-		return normalEnglish(given) != "" && normalEnglish(given) == normalEnglish(w.En)
-	}
+func acceptedMeanings(w WordState) map[string]bool {
 	accepted := meanings(w.Tr)
 	if w.ContextPack != nil && normalEnglish(w.ContextPack.Word) == normalEnglish(w.En) {
 		for _, example := range w.ContextPack.Examples {
@@ -283,6 +282,14 @@ func matchesAnswer(w WordState, direction, given string) bool {
 	for _, meaning := range accepted {
 		allowed[keyboardMeaning(meaning)] = true
 	}
+	return allowed
+}
+
+func matchesAnswer(w WordState, direction, given string) bool {
+	if direction == "tr2en" {
+		return normalEnglish(given) != "" && normalEnglish(given) == normalEnglish(w.En)
+	}
+	allowed := acceptedMeanings(w)
 	provided := meanings(given)
 	if len(provided) == 0 {
 		return false
@@ -348,7 +355,7 @@ func ensureDirections(w *WordState, day string, sequence int) {
 		if !validDate(date) {
 			date = day
 		}
-		stage := max(0, min(6, w.ReviewStage))
+		stage := max(0, min(len(intervals), w.ReviewStage))
 		track := DirectionState{NextReviewDate: date, ReviewStage: stage, Established: w.Asked > 0, StartedDate: w.FirstStudyDate}
 		if w.RepeatDate == day && w.RepeatIn != nil {
 			track.RepeatAtSeq = sequence + max(0, *w.RepeatIn) + 1
@@ -609,7 +616,7 @@ func applyAnswer(w *WordState, d *DailyStats, progress *Progress, name, given st
 				track.NextReviewDate = addDays(day, 1)
 			} else {
 				track.Streak++
-				track.ReviewStage = min(6, track.ReviewStage+1)
+				track.ReviewStage = min(len(intervals), track.ReviewStage+1)
 				track.LastPassedDate = day
 				w.LastPassedDate = day
 				interval := intervals[max(0, track.ReviewStage-1)]
@@ -757,9 +764,8 @@ func selectQuestion(words []WordState, study Study, progress Progress, filter, d
 			repeatToday := track.RepeatDate == day
 			repeatDelay := 0
 			if repeatToday {
-				remaining := track.RepeatAtSeq - progress.Sequence
+				remaining := retryDelay(track, progress)
 				if track.SmartStep > 0 {
-					remaining += progress.PairedMisses - track.PairedAtRepeat
 					if remaining > 0 {
 						if track.SmartStep > 1 {
 							continue
