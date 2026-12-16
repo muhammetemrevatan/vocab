@@ -44,6 +44,7 @@ private val colors @Composable get() = MaterialTheme.colorScheme
 
 class MainActivity : ComponentActivity() {
     private val vm by viewModels<Practice>()
+    private val updates by viewModels<Updates>()
     private lateinit var player: Pronunciation
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,7 +60,7 @@ class MainActivity : ComponentActivity() {
                 background = Color(0xfff3f5fc), surface = Color.White, onSurface = Ink,
                 onBackground = Ink, surfaceVariant = Color(0xffe9edf7),
                 primaryContainer = Color(0xffe2e6ff), onPrimaryContainer = Color(0xff243caa))
-            MaterialTheme(colorScheme = scheme) { App(vm, player) }
+            MaterialTheme(colorScheme = scheme) { App(vm, player, updates) }
         }
     }
     override fun onPause() { vm.stopAudio(); player.stop(); super.onPause() }
@@ -93,7 +94,8 @@ class MainActivity : ComponentActivity() {
         verticalArrangement=Arrangement.spacedBy(16.dp), content=content)
 }
 
-@Composable private fun App(vm: Practice, player: Pronunciation) = with(vm) {
+@Composable private fun App(vm: Practice, player: Pronunciation, updates: Updates) = with(vm) {
+    UpdatePrompt(vm, updates)
     val practicing = card != null || done
     val labels = listOf(t("Bugün","Today"),t("Kelimeler","Words"),t("İstatistik","Stats"),t("Ayarlar","Settings"))
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Star, Icons.Default.Settings)
@@ -161,7 +163,7 @@ class MainActivity : ComponentActivity() {
                             "Turn on speaking mode on the card. Cloudflare transcribes short recordings via Vocab. Listening stops when you leave the app."))
                     }
                     OutlinedButton(onClick={logout()}, enabled=!loading, modifier=Modifier.fillMaxWidth()) { Text(t("Çıkış yap","Log out")) }
-                    Note("Vocab Android  ·  0.2.0")
+                    Panel { UpdateSettings(vm, updates) }
                 }
             }
         }

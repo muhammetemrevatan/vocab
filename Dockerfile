@@ -17,6 +17,7 @@ RUN apk add --no-cache ca-certificates tzdata && addgroup -S vocab && adduser -S
 WORKDIR /app
 COPY --from=backend /out/vocab /app/vocab
 COPY --from=frontend /web/dist/ /app/pb_public/
+COPY android-release/latest.json android-release/Vocab.apk /android-release/
 RUN mkdir /app/pb_data && chown -R vocab:vocab /app
 USER vocab
 EXPOSE 8080

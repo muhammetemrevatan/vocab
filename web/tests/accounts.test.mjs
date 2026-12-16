@@ -10,6 +10,25 @@ import * as api from "../src/api.ts";
 import { passwordSettings, passwordRecoveryForm } from "../src/passwords.ts";
 import { tabs } from "../src/views.ts";
 import { setLanguage } from "../src/i18n.ts";
+test("Android download is localized and rejects non-package responses", async () => {
+  storage();
+  assert.match(passwordSettings("tester"), /Download for Android/);
+  setLanguage("tr");
+  assert.match(passwordSettings("tester"), /Android için indir/);
+  saved.set("vocab_auth", JSON.stringify({ token: "example" }));
+  globalThis.fetch = async () => new Response("<html>login</html>");
+  await assert.rejects(api.androidPackage(), /Unexpected package/);
+  globalThis.fetch = async (url, opts) => {
+    assert.equal(url, "/api/wordbox/android/apk");
+    assert.equal(opts.headers.Authorization, "example");
+    return new Response("sample", { headers: {
+      "Content-Disposition": 'attachment; filename="Vocab-0.3.0.apk"',
+      "Content-Type": "application/vnd.android.package-archive",
+    } });
+  };
+  assert.equal((await api.androidPackage()).name, "Vocab-0.3.0.apk");
+});
+
 const originalFetch = globalThis.fetch,
   originalStorage = globalThis.localStorage;
 const saved = new Map();

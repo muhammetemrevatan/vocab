@@ -185,6 +185,13 @@ export async function transcribe(
 }
 const fastAnswer: RequestOptions = { timeoutMs: 8000, retryNetwork: true };
 const wordPath = (id: string) => `/words/${encodeURIComponent(id)}`;
+export async function androidPackage() {
+  const result = await response("/android/apk");
+  const name = result.headers.get("content-disposition")?.match(/filename="(Vocab-\d+\.\d+\.\d+\.apk)"/)?.[1];
+  if (!name || result.headers.get("content-type") !== "application/vnd.android.package-archive")
+    throw new Error("Unexpected package response");
+  return { name, blob: await result.blob() };
+}
 export const loadState = () => request<AppState>("/state");
 export const nextQuestion = (direction: string) =>
   request<{

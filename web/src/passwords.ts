@@ -4,6 +4,10 @@ import { escape } from "./ui.ts";
 
 registerTranslations({
   Ayarlar: "Settings",
+  "Android için indir": "Download for Android",
+  "İmzalı APK · Android 8 ve üzeri": "Signed APK · Android 8 or later",
+  "İndiriliyor…": "Downloading…",
+  "Paket indirilemedi. Tekrar dene.": "Download failed. Try again.",
   "Kullanıcı adı": "Username",
   "Şifre değiştir": "Change password",
   "Mevcut şifre": "Current password",
@@ -74,7 +78,14 @@ export function passwordSettings(username: string) {
       <p class="field-hint">Şifreni değiştirdiğinde tüm cihazlardaki oturumların kapanır.</p>
       <p class="login-alert" data-form-error role="alert" hidden></p>
       <div><button class="primary-button">Şifre değiştir</button></div>
-    </form>`;
+    </form>
+    <section class="content-card profile-card android-download">
+      <div><strong>Vocab Android</strong>
+        <p class="field-hint">İmzalı APK · Android 8 ve üzeri</p>
+        <span role="status" id="androidStatus"></span>
+      </div>
+      <button class="secondary" type="button" id="downloadAndroid">Android için indir</button>
+    </section>`;
 }
 
 export function passwordRecoveryForm() {
@@ -131,6 +142,27 @@ export function bindPasswordSettings(
 ) {
   const form = root.querySelector<HTMLFormElement>("#passwordSettingsForm");
   if (!form) return;
+  const download = root.querySelector<HTMLButtonElement>("#downloadAndroid");
+  const status = root.querySelector<HTMLElement>("#androidStatus");
+  if (download && status) download.onclick = async () => {
+    download.disabled = true;
+    status.textContent = translate("İndiriliyor…");
+    try {
+      const file = await api.androidPackage();
+      if (!download.isConnected) return;
+      const link = document.createElement("a");
+      link.download = file.name;
+      link.href = URL.createObjectURL(file.blob);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      status.textContent = file.name;
+    } catch (error) {
+      if (error instanceof api.AuthExpiredError) onError(error);
+      else status.textContent = translate("Paket indirilemedi. Tekrar dene.");
+    } finally {
+      download.disabled = false;
+    }
+  };
   bindForm(
     form,
     async (data) => {

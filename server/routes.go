@@ -72,6 +72,8 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	})
 	group.Bind(apis.RequireAuth("users"))
 	group.BindFunc(requireApproved)
+	group.GET("/android/latest", serveAndroid(false))
+	group.GET("/android/apk", serveAndroid(true))
 	group.GET("/account", accountRoute)
 	group.POST("/account/password", changePasswordRoute).Bind(apis.BodyLimit(2 << 10))
 	group.PATCH("/account/avatar", avatarRoute).Bind(apis.BodyLimit(2 << 10))

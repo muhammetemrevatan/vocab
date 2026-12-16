@@ -3234,6 +3234,17 @@ button:disabled {
 .profile-menu-items button:disabled { opacity: .45; cursor: not-allowed; }
 .profile-menu-items hr { border: 0; border-top: 1px solid var(--line); }
 .profile-card { max-width: 760px; }
+.android-download {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 18px;
+}
+.android-download .secondary { margin-top: 0; color: var(--text); }
+.android-download .field-hint { margin: 5px 0 0; }
+.android-download [role="status"] { color: var(--muted); font-size: 13px; }
 .fixed-username {
   min-width: 0;
   padding-bottom: 18px;
