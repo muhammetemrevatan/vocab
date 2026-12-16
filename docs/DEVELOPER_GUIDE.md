@@ -161,7 +161,7 @@ This override is for local access. Deterministic word, phrase, and prepared sent
 | `web/src/style.css` | Theme variables, responsive rules, desktop scaling, and components |
 | `web/src/overrides.css` | Older helper CSS; not imported by the main entry point |
 | `web/index.html`, `web/public/` | Vite entry, favicon, and static assets |
-| `.github/workflows/build.yml` | Frontend/backend CI jobs |
+| `.github/workflows/build.yml` | Web and backend checks and the production deployment request |
 | `Dockerfile`, `compose.yaml`, `.env.example` | Build, runtime configuration, and environment examples |
 
 `style.css` contains historical layers and later overrides for repeated selectors. Check the winning rule and media queries before editing; changing the first match may have no effect.
@@ -291,13 +291,13 @@ Manual acceptance should cover desktop/mobile, both themes/languages, two-user i
 
 ## 9. CI and deployment
 
-`.github/workflows/build.yml` runs two independent jobs for `main` pushes and pull requests. Frontend: npm ci/test/build. Backend: go build/test/vet. Previous runs on the same ref are canceled; permissions are limited to `contents: read`. The workflow does not publish a Docker image or deploy production.
+`.github/workflows/build.yml` runs independent frontend (npm ci/test/build) and backend (Go build/test/vet) checks for pushes to `main` and pull requests. A separate production job runs only after both checks pass for a push to `main`. Each job has read-only repository permissions.
 
 The Dockerfile builds the frontend with Node 22 Alpine and backend with Go 1.25 Alpine. The final image uses Alpine 3.22 with `tzdata` and certificates, running as the non-root `vocab` user. Compose uses `build: .`, so Dokploy may build on the VPS during deployment. Consuming CI-built registry images is a possible improvement, not an implemented feature.
 
 Persistent data lives in `vocab_data:/app/pb_data`. Preserve the existing volume during deployment. Do not attach the same SQLite directory to multiple application instances. PocketBase applies migrations at startup; do not rename applied migration files or silently modify historical schemas. Add a new migration for schema changes. Reverting an image does not automatically revert the database schema; compatibility must be assessed separately.
 
-The project workflow is to push code to GitHub and deploy separately through Dokploy. A successful `git push` or CI run does not establish that production is updated. See [deployment.md](deployment.md). Documented domains describe the intended setup; repository source cannot establish whether production Cloudflare Access, backups, or firewall rules are active.
+GitHub Actions requests a Dokploy deployment using a dedicated Cloudflare Access service token and the Vocab Compose webhook. Verify the resulting build in Dokploy and check the live health endpoint. See [deployment.md](deployment.md#automated-production-deployment).
 
 ## 10. Performance and troubleshooting
 

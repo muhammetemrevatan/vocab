@@ -21,6 +21,15 @@ With both keys empty, existing examples remain usable but new AI content cannot 
 
 The service is `vocab`, internal port `8080`, and persistent volume `vocab_data:/app/pb_data`. Preserve the same volume on redeployment; **Fresh Volumes** can erase user data.
 
+## Automated production deployment
+
+GitHub Actions runs web and Go checks for pull requests and pushes to `main`. Only a successful push build for `muhammetemrevatan/vocab` on `main` can run the deployment job. It checks the branch head again before sending one request. Dokploy builds the branch tip when it clones the repository. Avoid concurrent manual deployments or changing the branch during a build. Compare the resulting commit under Deployments with the Actions SHA.
+
+- Keep the GitHub `production` environment restricted to the exact branch `main`, with no tag rules. Store `VOCAB_CF_CLIENT_ID`, `VOCAB_CF_CLIENT_SECRET` and `VOCAB_DOKPLOY_HOOK_KEY` (only the last segment of the Vocab Compose webhook) there. Limit write access to trusted maintainers and review changes to workflows.
+- Cloudflare Access must require the dedicated service token for the specific Vocab Compose webhook path. Keep the general Dokploy login and shared GitHub App endpoint protected. Do not create a wildcard or public bypass. Rotate the token before expiry and update the environment secrets. If the Compose key changes, update the Access path as well.
+- Keep Dokploy Auto Deploy enabled with branch `main`, trigger `On Push` and no watch path filters. The job has no checkout and sends no application data. A redirect, login page, non-200 or unexpected JSON fails the job.
+- A successful request means Dokploy accepted the job. Verify its build status, commit and the application's `/api/health` after deployment. Check Dokploy before retrying a timed-out request to avoid duplicate releases. To pause automatic deployments, turn off Auto Deploy on this Compose service.
+
 ## 2. DNS and HTTPS
 
 In Cloudflare, point the `vocab` A record to the VPS. Verify the address using **Server IP** in Dokploy's Web Server screen. A configured Dokploy DNS Provider can also create the record.

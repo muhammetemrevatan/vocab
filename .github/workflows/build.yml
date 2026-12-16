@@ -43,3 +43,58 @@ jobs:
       - run: go build ./...
       - run: go test ./...
       - run: go vet ./...
+
+  deploy:
+    name: Request Vocab deployment
+    needs: [frontend, backend]
+    if: >-
+      github.repository == 'muhammetemrevatan/vocab' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      !github.event.deleted
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    steps:
+      # No checkout or third-party actions in the job with production secrets.
+      - name: Send the tested main revision to Dokploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_ID: ${{ secrets.VOCAB_CF_CLIENT_ID }}
+          CF_SECRET: ${{ secrets.VOCAB_CF_CLIENT_SECRET }}
+          HOOK_KEY: ${{ secrets.VOCAB_DOKPLOY_HOOK_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          const { GH_TOKEN, CF_ID, CF_SECRET, HOOK_KEY, GITHUB_SHA } = process.env;
+          if (!GH_TOKEN || !CF_ID || !CF_SECRET || !/^[\w-]{15,100}$/.test(HOOK_KEY ?? '')) {
+            throw new Error('Check Vocab production credentials.');
+          }
+          const options = () => ({ redirect: 'error', signal: AbortSignal.timeout(20000) });
+          const head = await fetch('https://api.github.com/repos/muhammetemrevatan/vocab/git/ref/heads/main', {
+            ...options(), headers: { Authorization: 'Bearer ' + GH_TOKEN }
+          });
+          if (!head.ok || (await head.json()).object?.sha !== GITHUB_SHA) {
+            throw new Error('Could not confirm this run is still at the tip of main.');
+          }
+          const result = await fetch('https://dokploy.muhammetemrevatan.com/api/deploy/compose/' + HOOK_KEY, {
+            ...options(),
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-GitHub-Event': 'push',
+              'CF-Access-Client-Id': CF_ID,
+              'CF-Access-Client-Secret': CF_SECRET
+            },
+            body: JSON.stringify({
+              ref: 'refs/heads/main',
+              head_commit: { id: GITHUB_SHA, message: 'Vocab main ' + GITHUB_SHA.slice(0, 12) }
+            })
+          }).catch(() => { throw new Error('Dokploy connection failed or redirected.'); });
+          if (result.status !== 200 || !result.headers.get('content-type')?.includes('application/json') ||
+              (await result.json().catch(() => null))?.message !== 'Compose deployed successfully') {
+            throw new Error('Dokploy did not confirm the request (HTTP ' + result.status + ').');
+          }
+          console.log('Dokploy accepted the deployment request for ' + GITHUB_SHA);
+          NODE
