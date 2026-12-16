@@ -282,8 +282,40 @@ registerTranslations({
     "Same-day retries and due reviews come first. For the same due date, difficult directions take priority; the same word is not repeated immediately when another question is available. New words then open up to your daily limit. Submit with Check answer or Enter, then use the same button to continue after seeing the result.",
   "Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla 1, 2, 3, 7, 14 ve 30 güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.":
     "On a word's first learning day, that direction is scheduled for tomorrow. On later days, an unaided correct first attempt advances its interval through 1, 2, 3, 7, 14 and up to 30 days. Low recent first-attempt performance may cap the interval at 1 or 3 days.",
-  "Yanlış veya ipucu/cümle desteğiyle doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime genellikle araya üç cevap girdikten sonra aynı gün yeniden gelir ve yarına da planlanır. Başka soru kalmadıysa daha erken gelebilir. Aynı gün sonraki desteksiz doğru, yakın tekrarı bitirir; o günün ilk denemesini değiştirmez veya aşamayı ilerletmez. Diğer çeviri yönünün aşaması etkilenmez.":
-    "An incorrect answer or a correct answer with hint/sentence support resets that direction's streak and stage. The word usually returns after three intervening answers and is also scheduled for tomorrow. It may return sooner if no other questions remain. A later unaided correct answer that day clears the retry without changing the day's first attempt or advancing the stage. The other direction is unaffected.",
+  "Yanlış veya destekli doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime yarına planlanır ve genellikle araya 3 cevap girdikten sonra bugün tekrar gelir. Başka soru yoksa bu ilk tekrar öne çekilebilir.":
+    "A wrong or assisted answer resets that direction’s streak and stage. The word is scheduled for tomorrow and usually returns today after 3 intervening answers. This first retry can come sooner if no other questions remain.",
+  "Akıllı tekrar, ilk çalışma günündeki kelimelerde ve zorluk puanı en az 2,3 olan kelimelerde devreye girer. Yanlış veya destekli cevaptan sonra aynı yönde desteksiz doğru bilirsen araya 10, bir daha bilirsen 25 cevap girdiğinde yeniden sorulur. Yanlış veya destekli cevap aralığı 3’e döndürür. İki yöne kaydedilen ilk yanlış, aralık sayacında tek cevap sayılır. Yeterli soru kalmazsa 10 ve 25 adımları atlanır. Aynı gün tekrarları ilk denemeyi, zorluk puanını veya günlük tekrar aşamasını ilerletmez.":
+    "Smart review applies on a word’s first study day and for words with a difficulty of 2.3 or higher. After a miss or an assisted answer, a correct unaided retry in that direction schedules another check after 10 more answers. Another unaided success extends the gap to 25. A miss or assisted answer resets the gap to 3. A first miss recorded in both directions counts as one answer for spacing. If you run out of questions, the 10 and 25 checks are skipped. Same-day retries never replace the first attempt, change difficulty or advance your review stage.",
+  "Yanlış cevaptan sonra hafıza çağrışımını kendin yazabilir veya AI ile oluşturabilirsin. AI yalnızca sen istediğinde kelime ve Türkçe anlamlarıyla bir sahne oluşturur. Çağrışım kelimeye kaydedilir ve sonraki yanlışlarında görünür. Düzenleyebilirsin. Kelimeyi veya anlamını değiştirirsen eski çağrışım silinir. Çağrışımı açmak puanını etkilemez.":
+    "After a wrong answer, write your own memory hook or ask AI to create one. Only when requested, AI uses the word and its Turkish meanings to suggest a scene. Your saved hook appears after future mistakes. You can edit it. Changing the word or its meaning clears the old hook. Viewing it has no effect on your score.",
+  "Hafıza çağrışımı":
+    "Memory hook",
+  "Kendim yazacağım":
+    "Write my own",
+  "AI ile çağrışım oluştur":
+    "Create with AI",
+  "Çağrışım hazırlanıyor…":
+    "Creating your memory hook…",
+  "Kaydediliyor…":
+    "Saving…",
+  "Önce bir çağrışım yaz.":
+    "Write a memory hook first.",
+  "Yaklaşık 3 cevap sonra yeniden deneyeceksin.":
+    "Try again after about 3 more answers.",
+  "Yeterli soru kalırsa":
+    "If there are enough questions left, try again after",
+  "cevap sonra yeniden deneyeceksin.":
+    "more answers.",
+  "Kelime değişti. Sayfayı yenile.":
+    "This word changed. Refresh the page.",
+  "Çağrışım yanlış cevaptan sonra açılır.":
+    "Memory hooks are available after a wrong answer.",
+  "1–240 karakterlik bir çağrışım yaz. < ve > kullanma.":
+    "Write a memory hook of 1–240 characters without < or >.",
+  "Çağrışım oluşturulamadı. Tekrar dene veya kendin yaz.":
+    "Could not create a memory hook. Try again or write your own.",
+  "Çağrışım kaydedilemedi.":
+    "Could not save your memory hook.",
   "Son üç takvim gününde her kelimenin her yöndeki günlük ilk kalıcılık denemesi sayılır. İlk öğrenme günündeki cevaplar bu ölçüme girmez. Desteksiz doğru 1 puan, ipucu veya cümle desteğiyle doğru 0,5 puan, yanlış 0 puandır. Aynı cevapta iki desteği kullanmak puanı ikinci kez düşürmez.":
     "The score uses each word's first daily retention attempt in each direction over the last three calendar days. Answers on the initial learning day are excluded. An unaided correct answer earns 1 point, a supported correct answer earns 0.5 and an incorrect answer earns 0. Using both kinds of support does not reduce the score twice.",
   "Öğrenme puanı = ilk denemelerden kazanılan puan ÷ ölçülen ilk deneme sayısı × 100.":

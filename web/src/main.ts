@@ -365,10 +365,19 @@ function render() {
       if (file) void importDesktopFile(file);
     });
   bindLanguage();
+  // Voice setup moves the input into a wrapper. Do it before any practice
+  // view focuses the input, since reparenting a focused field blurs it.
+  if (view.data.speechEnabled) {
+    const question = view.tab === "phrases" ? phrases.question : view.question;
+    releaseVoice = bindVoice(root, question?.direction ?? "tr2en", handleError);
+  }
   sentences.bind(root);
   grammar.bind(root);
   accounts.bind(root);
   bindPasswordSettings(root, handleError);
+  root.querySelector<HTMLTextAreaElement>("#mnemonicDraft")?.addEventListener("input", (event) => {
+    if (view) view.mnemonicDraft = (event.target as HTMLTextAreaElement).value;
+  });
   root
     .querySelector<HTMLFormElement>("#phraseAnswerForm")
     ?.addEventListener("submit", (event) => {
@@ -497,13 +506,9 @@ function render() {
   });
   dayDialog?.showModal();
   if (view.tab === "practice")
-    root.querySelector<HTMLInputElement>("#answer")?.focus();
+    root.querySelector<HTMLElement>(view.mnemonicDraft === undefined ? "#answer" : "#mnemonicDraft")?.focus();
   if (view.tab === "phrases" && !phrases.busy)
     root.querySelector<HTMLInputElement>("#phraseAnswer")?.focus();
-  if (view.data.speechEnabled) {
-    const question = view.tab === "phrases" ? phrases.question : view.question;
-    releaseVoice = bindVoice(root, question?.direction ?? "tr2en", handleError);
-  }
   void renderImages(renderGeneration);
 }
 function bindImagePicker(form: HTMLFormElement) {
@@ -604,6 +609,9 @@ async function renderImages(generation: number) {
 
 function resetQuestion() {
   if (!view) return;
+  view.mnemonicDraft = undefined;
+  view.mnemonicPending = false;
+  view.mnemonicError = "";
   view.result = null;
   view.spellingWarning = undefined;
   view.given = "";
@@ -855,11 +863,51 @@ async function aiSuggestion(button: HTMLButtonElement) {
     button.textContent = original;
   }
 }
+async function mnemonicAction(name: string) {
+  if (!view?.question || !view.result || view.result.correct || view.extra || view.mnemonicPending) return;
+  const session = view;
+  const question = view.question;
+  const result = view.result;
+  const word = question.word;
+  session.mnemonicError = "";
+  if (name === "mnemonic-edit" || name === "mnemonic-cancel") {
+    session.mnemonicDraft = name === "mnemonic-edit" ? word.mnemonic ?? "" : undefined;
+    render();
+    return;
+  }
+  const text = name === "mnemonic-save" ? session.mnemonicDraft?.trim() : undefined;
+  if (name === "mnemonic-save" && !text) {
+    session.mnemonicError = translate("Önce bir çağrışım yaz.");
+    render();
+    return;
+  }
+  session.mnemonicPending = true;
+  render();
+  try {
+    const response = await api.saveMnemonic(word, text);
+    if (view !== session) return;
+    const saved = session.data.words.find((item) => item.id === word.id);
+    if (saved && saved.en === word.en && saved.tr === word.tr) saved.mnemonic = response.mnemonic;
+    if (session.result === result && question.word === word) {
+      word.mnemonic = response.mnemonic;
+      session.mnemonicDraft = undefined;
+    }
+  } catch (error) {
+    if (view === session && error instanceof api.AuthExpiredError) handleError(error);
+    else if (session.result === result) session.mnemonicError = errorText(error);
+  } finally {
+    if (view === session && session.result === result) {
+      session.mnemonicPending = false;
+      if (session.tab === "practice") render();
+    }
+  }
+}
 async function action(button: HTMLButtonElement) {
   if (!view || view.busy || loading) return;
   const name = button.dataset.action;
   const id = button.dataset.id;
   try {
+    if (name?.startsWith("mnemonic-")) return await mnemonicAction(name);
     if (name?.startsWith("grammar-")) {
       await grammar.action(name);
       return;

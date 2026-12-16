@@ -57,8 +57,8 @@ These are two directional assessments; analytics must not assume the user manual
 
 1. Same-day retries whose sequence delay has elapsed.
 2. Direction reviews whose date is due.
-3. Same-day retries still cooling down, if no ready/due questions exist. They may return early to avoid leaving the user waiting.
-4. New items within the allowance, only when no review candidates remain.
+3. Mandatory same-day retries still cooling down may come early when no other cards remain. While waiting for a smart retry, an available new word within the allowance can fill the gap.
+4. New items within the allowance. The longer smart checks are only eligible once their full gap has elapsed.
 
 Review candidates sort by oldest review date, then priority. The priority component is `(1 - accuracy) * 10 + min(5, wrongStreak)`. Item ID and direction provide deterministic tie-breaks. The selector avoids repeating the same word when possible; this is unavoidable when only one remains.
 
@@ -72,11 +72,13 @@ New items prioritize already-reserved slots, then `AddedAt`. Mixed includes both
 | First unaided correct answer on a later day | Advance one stage; use the 1, 2, 3, 7, 14, 30-day interval sequence |
 | Incorrect | Reset that direction's streak and stage to 0; same-day retry and next-day review |
 | Correct with hint/context | Reset that direction's streak and stage to 0; same-day retry and next-day review |
-| Later unaided correct answer on the same day | Clear the short retry; do not rewrite the first attempt or advance the stage |
+| Later unaided correct answer on the same day | Clear the mandatory retry and advance any active smart sequence without changing the first attempt or calendar stage |
 
 Intervals also depend on the direction's `trackAccuracy()`: below 0.6, cap the interval at one day; below 0.8, cap it at three days. This protection does not change the daily allowance of five new items.
 
-`RepeatAtSeq` is an answer sequence, not a clock-based delay. The default target is sequence + 3 after an answer. Yesterday's retry flag is not blindly carried into today; dates matter. Retries may be selected early when no other questions remain.
+The default retry target is the answer sequence plus 3. Normal word practice enables smart review on the first study day or when difficulty reaches 2.3 before or after scoring. A wrong or assisted answer starts the affected direction at 3. Each unaided success moves to the next gap of 10 and then 25 intervening answers. A final unaided success ends the chain. Another miss or assisted answer restarts at 3. Paired misses count as a single intervening answer. The 10 and 25 checks never force an immediate retry at session end. All steps expire at the Istanbul date boundary. Phrase and sentence practice keep their original retry rules.
+
+After a miss, the daily word card offers a personal or AI-generated Turkish memory hook. The learner can edit the saved text. Later misses display it automatically, including in read-only extra practice. Hooks stay hidden before grading and never affect scoring. Editing the English word or Turkish meanings clears the hook.
 
 ## 7. Accuracy, retention score, and difficulty differ
 

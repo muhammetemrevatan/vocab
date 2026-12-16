@@ -130,6 +130,59 @@ test("a wrong answer offers hint editing when no media is saved", () => {
   assert.match(markup, /data-action="edit-current"[^>]*>Resim veya cümle ekle/);
 });
 
+test("memory hooks only appear after a miss, with no automatic generation or unsafe markup", () => {
+  const question = { word: { ...word, mnemonic: "Kendi <notum>" }, direction: "tr2en" };
+  const result = { correct: false, expected: word.en, smartGap: 3 };
+  assert.doesNotMatch(views.practice(practiceView({ question })), /Kendi|memory-card/);
+  assert.doesNotMatch(views.practice(practiceView({ question, result: { ...result, correct: true } })), /Kendi|memory-card/);
+  const saved = views.practice(practiceView({ question, result }));
+  assert.match(saved, /Kendi &lt;notum&gt;/);
+  assert.match(saved, /Yaklaşık 3 cevap/);
+  assert.doesNotMatch(saved, /mnemonic-ai/);
+  const missing = views.practice(practiceView({ result }));
+  assert.match(missing, /mnemonic-ai/);
+  assert.match(missing, /mnemonic-edit/);
+  const draft = views.practice(practiceView({ result, mnemonicDraft: "</textarea><script>" }));
+  assert.match(draft, /mnemonic-save/);
+  assert.doesNotMatch(draft, /<script>/);
+  const extra = views.practice(practiceView({ question, result, extra: true }));
+  assert.match(extra, /Kendi &lt;notum&gt;/);
+  assert.doesNotMatch(extra, /mnemonic-edit|mnemonic-ai|smart-gap/);
+});
+
+test("smart review counts mandatory cards and only mature follow-ups", () => {
+  const track = { repeatDate: data.study.day, repeatAtSeq: 8, smartStep: 2 };
+  const current = { ...word, directionReview: { en2tr: track, tr2en: {} } };
+  const view = practiceView({data: { ...data, words: [current], progress: {sequence:8,pairedMisses:1} }});
+  assert.match(views.practice(view), /remaining-number">0</);
+  view.data.progress.sequence++;
+  assert.match(views.practice(view), /remaining-number">1</);
+  track.smartStep = 1;
+  track.repeatAtSeq = 12;
+  assert.match(views.practice(view), /remaining-number">1</);
+});
+
+test("English memory hooks, smart gaps and guide stay localized", () => {
+  setLanguage("en");
+  try {
+    const wrong = views.practice(practiceView({result: {correct:false, expected:word.tr}}));
+    assert.match(wrong, /Memory hook/);
+    assert.match(wrong, /Create with AI/);
+    assert.match(wrong, /Write my own/);
+    for (const smartGap of [10,25]) {
+      const correct = views.practice(practiceView({result:{correct:true,smartGap}}));
+      assert.ok(correct.includes(`try again after ${smartGap} more answers`));
+    }
+    const help = views.guide();
+    assert.match(help, /Smart review/);
+    assert.match(help, /memory hook/);
+    assert.match(help, /1, 2, 3, 7, 14 and up to 30/);
+    assert.doesNotMatch(help, /çağrışım|Akıllı tekrar|clears the retry/);
+  } finally {
+    setLanguage("tr");
+  }
+});
+
 test("Turkish to English practice keeps the answer and its audio hidden", () => {
   const markup = views.practice(
     practiceView({

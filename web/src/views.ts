@@ -23,6 +23,9 @@ export type ViewState = {
   context: ContextPack | null;
   contextIndex: number;
   contextError: string;
+  mnemonicDraft?: string;
+  mnemonicPending?: boolean;
+  mnemonicError?: string;
   extra: boolean;
   hard?: boolean;
   extraPoolSize?: number;
@@ -99,9 +102,13 @@ function reviewCount(view: ViewState) {
     const reviews = word.directionReview;
     return reviews
       ? [reviews.en2tr, reviews.tr2en].some(
-          (review) =>
-            review.nextReviewDate &&
-            review.nextReviewDate <= view.data.study.day,
+          (review) => {
+            if (review.nextReviewDate && review.nextReviewDate <= view.data.study.day) return true;
+            if (review.repeatDate !== view.data.study.day) return false;
+            if ((review.smartStep ?? 0) < 2) return true;
+            const { sequence, pairedMisses = 0 } = view.data.progress;
+            return sequence >= (review.repeatAtSeq ?? 0) + pairedMisses - (review.pairedAtRepeat ?? 0);
+          },
         )
       : !word.nextReviewDate || word.nextReviewDate <= view.data.study.day;
   }).length;
@@ -121,6 +128,23 @@ function learningStreak(view: ViewState) {
   }
   return streak;
 }
+function memoryCard(view: ViewState, word: Word) {
+  if (!view.result || view.result.correct || (view.extra && !word.mnemonic)) return "";
+  const editing = view.mnemonicDraft !== undefined;
+  let content = "";
+  if (view.mnemonicPending) {
+    content = html`<p role="status">${translate(editing ? "Kaydediliyor…" : "Çağrışım hazırlanıyor…")}</p>`;
+  } else if (editing) {
+    content = html`<textarea id="mnemonicDraft" rows="3" maxlength="240" aria-labelledby="memoryTitle">${escape(view.mnemonicDraft ?? "")}</textarea>
+      <div class="memory-actions">${button("mnemonic-save", translate("Kaydet"), "secondary compact")}${button("mnemonic-cancel", translate("Vazgeç"), "text-button")}</div>`;
+  } else if (word.mnemonic) {
+    content = html`<p>${escape(word.mnemonic)}</p>${view.extra ? "" : button("mnemonic-edit", translate("Düzenle"), "text-button")}`;
+  } else {
+    content = html`<div class="memory-actions">${button("mnemonic-ai", translate("AI ile çağrışım oluştur"), "secondary compact")}${button("mnemonic-edit", translate("Kendim yazacağım"), "text-button")}</div>`;
+  }
+  return html`<aside class="memory-card" aria-labelledby="memoryTitle"><strong id="memoryTitle">Hafıza çağrışımı</strong>${content}${view.mnemonicError ? html`<p role="alert" class="error">${escape(view.mnemonicError)}</p>` : ""}</aside>`;
+}
+
 export function practice(view: ViewState) {
   const { question, result, hint, context, contextIndex, extra, busy } = view;
   const intro = practiceIntro(
@@ -152,9 +176,13 @@ export function practice(view: ViewState) {
     !result && view.spellingWarning === view.given.trim()
       ? html`<aside id="spelling-warning" class="spelling-warning" role="status" aria-live="polite"><p>Küçük bir yazım hatası olabilir. Cevabını kontrol et. Henüz doğru veya yanlış kaydedilmedi.</p>${button("confirm-spelling", translate("Yazdığım cevabı değerlendir"))}</aside>`
       : "";
-  const feedback = result
+  const answerFeedback = result
     ? html`<div class="feedback ${result.correct ? "good" : "bad"}">${result.correct ? translate("✓ Doğru!") : html`✕ Yanlış. Doğrusu: ${escape(result.expected)}`}${!extra && result.word?.knownOnFirstAnswer && result.word.asked === 1 ? html`<p>${translate("İlk denemede desteksiz bildin. Bugün bir yeni kelime hakkı daha kazandın.")}</p>` : ""}${result.pairedWrong ? html`<p class="paired-wrong-note">Yeni kelimenin ilk cevabı yanlış olduğu için iki yön de yanlış kaydedildi.</p>` : ""}<div class="feedback-meanings">Anlamlar: ${escape(word.tr)}</div>${example ? html`<small>Bu cümlede: ${escape(example.meanings.join(" / "))}</small>` : ""}</div>`
     : "";
+  const retryNote = result?.smartGap && !extra
+    ? html`<small class="smart-gap">${result.smartGap === 3 ? translate("Yaklaşık 3 cevap sonra yeniden deneyeceksin.") : html`Yeterli soru kalırsa ${result.smartGap} cevap sonra yeniden deneyeceksin.`}</small>`
+    : "";
+  const feedback = answerFeedback + retryNote + memoryCard(view, word);
   const sentenceVisible = Boolean(example || hint || result);
   const remaining = extra
     ? (view.extraRemaining ??
@@ -433,7 +461,7 @@ export function guide(data?: AppState) {
     },
     {
       title: translate("2. Doğru, yanlış ve tekrar aralıkları"),
-      body: html`<p>Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla 1, 2, 3, 7, 14 ve 30 güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.</p><p>Yanlış veya ipucu/cümle desteğiyle doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime genellikle araya üç cevap girdikten sonra aynı gün yeniden gelir ve yarına da planlanır. Başka soru kalmadıysa daha erken gelebilir. Aynı gün sonraki desteksiz doğru, yakın tekrarı bitirir; o günün ilk denemesini değiştirmez veya aşamayı ilerletmez. Diğer çeviri yönünün aşaması etkilenmez.</p><p>Kelimelerim sayfasında İşlemler altındaki Tekrar aşamaları düğmesi her yönü ayrı gösterir. Yeşil kutular ulaştığın aşamaları, dolu kutu güncel aşamanı gösterir. Örneğin 7 günlük aşamada 1, 2, 3 ve 7 yeşildir. Sayılar ilk çalışmadan beri geçen günleri değil, tekrar aralıklarını gösterir. Planlanan tarihi her sıranın altında görebilirsin.</p><p>Yeni bir kelimeye verdiğin ilk cevap yanlışsa iki çeviri yönüne de birer yanlış kaydedilir. Her iki yön aynı gün yeniden sorulur ve yarına planlanır. Bu otomatik kayıt yalnızca ilk cevapta uygulanır; eski kelimelerde veya aynı gün sonraki yanlışlarda diğer yön etkilenmez. Aynı gün daha sonra doğru bilmek ilk yanlış kaydını değiştirmez. Günlük ve yön bazındaki toplamlarda iki yanlış görünür; yeni kelime kotasında tek kelime sayılır.</p>`,
+      body: html`<p>Bir kelimeyi ilk öğrendiğin gün, ilgili yön yarına planlanır. Sonraki günlerde o yönün ilk denemesinde desteksiz doğru bildiğinde aralık sırasıyla 1, 2, 3, 7, 14 ve 30 güne kadar uzar. Son ilk denemelerdeki başarı düşükse bu aralık 1 veya 3 günle sınırlanabilir.</p><p>Yanlış veya destekli doğru cevap o yönün serisini ve aşamasını sıfırlar. Kelime yarına planlanır ve genellikle araya 3 cevap girdikten sonra bugün tekrar gelir. Başka soru yoksa bu ilk tekrar öne çekilebilir.</p><p>Akıllı tekrar, ilk çalışma günündeki kelimelerde ve zorluk puanı en az 2,3 olan kelimelerde devreye girer. Yanlış veya destekli cevaptan sonra aynı yönde desteksiz doğru bilirsen araya 10, bir daha bilirsen 25 cevap girdiğinde yeniden sorulur. Yanlış veya destekli cevap aralığı 3’e döndürür. İki yöne kaydedilen ilk yanlış, aralık sayacında tek cevap sayılır. Yeterli soru kalmazsa 10 ve 25 adımları atlanır. Aynı gün tekrarları ilk denemeyi, zorluk puanını veya günlük tekrar aşamasını ilerletmez.</p><p>Kelimelerim sayfasında İşlemler altındaki Tekrar aşamaları düğmesi her yönü ayrı gösterir. Yeşil kutular ulaştığın aşamaları, dolu kutu güncel aşamanı gösterir. Örneğin 7 günlük aşamada 1, 2, 3 ve 7 yeşildir. Sayılar ilk çalışmadan beri geçen günleri değil, tekrar aralıklarını gösterir. Planlanan tarihi her sıranın altında görebilirsin.</p><p>Yeni bir kelimeye verdiğin ilk cevap yanlışsa iki çeviri yönüne de birer yanlış kaydedilir. Her iki yön aynı gün yeniden sorulur ve yarına planlanır. Bu otomatik kayıt yalnızca ilk cevapta uygulanır; eski kelimelerde veya aynı gün sonraki yanlışlarda diğer yön etkilenmez. Aynı gün daha sonra doğru bilmek ilk yanlış kaydını değiştirmez. Günlük ve yön bazındaki toplamlarda iki yanlış görünür; yeni kelime kotasında tek kelime sayılır.</p>`,
     },
     {
       title: translate("3. Öğrenme puanı ve yeni kelime limiti"),
@@ -441,7 +469,7 @@ export function guide(data?: AppState) {
     },
     {
       title: translate("4. İpucu ve ipucu ekleme"),
-      body: html`<p>İpucu göster, kelimeye kaydedilmiş resmi ve İngilizce örnek cümleyi açar. İkisi de yoksa önce mevcut cevap yanlış olarak kaydedilir, ardından yalnızca o kelimenin düzenleme ekranı açılır. Kaydetmek veya vazgeçmek kaydedilen yanlışı geri almaz; soruya döndüğünde sonraki kelimeye geçebilirsin. Yanlış cevap sonrasında Resim veya cümle ekle bağlantısıyla da yalnızca o kelimeyi düzenleyebilirsin. Düzenleme ekranını açmak aynı cevap için ikinci bir yanlış oluşturmaz. Ek çalışmada yanlış sonucu gösterilir ama kayıtlı istatistikler değişmez.</p><p>Görseli dosyadan seçebilir, sürükleyebilir veya panodan yapıştırabilirsin. İngilizce cümle doğrudan yazılabilir. İpucu ile doğru bilmek günlük doğru sayılır ama kalıcılık ilk denemesinde yarım puan getirir ve o yön kısa aralıkla yeniden sorulur.</p>`,
+      body: html`<p>İpucu göster, kelimeye kaydedilmiş resmi ve İngilizce örnek cümleyi açar. İkisi de yoksa önce mevcut cevap yanlış olarak kaydedilir, ardından yalnızca o kelimenin düzenleme ekranı açılır. Kaydetmek veya vazgeçmek kaydedilen yanlışı geri almaz; soruya döndüğünde sonraki kelimeye geçebilirsin. Yanlış cevap sonrasında Resim veya cümle ekle bağlantısıyla da yalnızca o kelimeyi düzenleyebilirsin. Düzenleme ekranını açmak aynı cevap için ikinci bir yanlış oluşturmaz. Ek çalışmada yanlış sonucu gösterilir ama kayıtlı istatistikler değişmez.</p><p>Görseli dosyadan seçebilir, sürükleyebilir veya panodan yapıştırabilirsin. İngilizce cümle doğrudan yazılabilir. İpucu ile doğru bilmek günlük doğru sayılır ama kalıcılık ilk denemesinde yarım puan getirir ve o yön kısa aralıkla yeniden sorulur.</p><p>Yanlış cevaptan sonra hafıza çağrışımını kendin yazabilir veya AI ile oluşturabilirsin. AI yalnızca sen istediğinde kelime ve Türkçe anlamlarıyla bir sahne oluşturur. Çağrışım kelimeye kaydedilir ve sonraki yanlışlarında görünür. Düzenleyebilirsin. Kelimeyi veya anlamını değiştirirsen eski çağrışım silinir. Çağrışımı açmak puanını etkilemez.</p>`,
     },
     {
       title: translate("5. İsteğe bağlı cümle desteği"),

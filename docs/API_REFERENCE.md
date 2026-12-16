@@ -58,6 +58,7 @@ Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word ret
 | GET | `/words/{id}/image` | User-owned image | Binary file, not JSON |
 | POST | `/ai/word` | `{word, wordId?}` | `{meanings: string[], sentence, sentenceTr}` |
 | POST | `/words/{id}/context` | No body required; two context examples | `ContextPack` |
+| POST | `/words/{id}/mnemonic` | `{en, tr, text?}` for an owned word with a recorded miss | `{mnemonic: string}` |
 | POST | `/desktop-import` | Multipart `backup` JSON file | Import summary; see [desktop migration](DATA_MODEL.md#10-desktop-migration) |
 
 Next accepts `direction: mixed | en2tr | tr2en`; answers accept `en2tr | tr2en`. Sentence practice supports only `tr2en` and does not accept a direction field in its answer payload.
@@ -137,6 +138,7 @@ Outcome shape:
   first: boolean,
   learning: boolean,
   result: "correct" | "wrong" | "supported",
+  smartGap?: 3 | 10 | 25,
   nextReviewDate: "YYYY-MM-DD",
   reviewStage: number,
   word: WordState,
@@ -202,6 +204,8 @@ Image upload uses multipart `image`, supports JPG/PNG/WebP up to 5 MiB, and has 
 `/ai/word` suggests meanings and bilingual example sentences; it does not automatically save a word or image. Editing supplies `wordId` for the corresponding permission. `/words/{id}/context` returns two English context examples and appropriate meanings, not full Turkish translations. An existing valid ContextPack is reused.
 
 AI routes share a process-local allowance of six operations per user per minute. Gemini is followed by configured OpenRouter on failure; each provider has a 20-second timeout. Never expose keys, raw upstream bodies, or provider Authorization headers in client responses/logs. See [AI integration](DEVELOPER_GUIDE.md#7-ai-integration).
+
+For memory hooks, omit `text` to reuse a saved hook or request generation. Passing `text` saves a personal hook without contacting a provider. The route accepts up to 8 KiB and requires 1–240 characters of plain text after whitespace normalization. Changing either side of the word pair during generation returns 409. A personal hook saved while generation is in progress wins.
 
 ## 7. Initial desktop migration
 

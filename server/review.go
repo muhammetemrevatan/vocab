@@ -49,6 +49,8 @@ type DirectionState struct {
 	NextReviewDate  string          `json:"nextReviewDate"`
 	ReviewStage     int             `json:"reviewStage"`
 	RepeatAtSeq     int             `json:"repeatAtSeq,omitempty"`
+	SmartStep       int             `json:"smartStep,omitempty"`
+	PairedAtRepeat  int             `json:"pairedAtRepeat,omitempty"`
 	RepeatDate      string          `json:"repeatDate,omitempty"`
 	RecallAsked     int             `json:"recallAsked"`
 	RecallCorrect   int             `json:"recallCorrect"`
@@ -97,6 +99,7 @@ type WordState struct {
 	Difficulty      float64                 `json:"difficulty"`
 	MeaningStats    map[string]MeaningCount `json:"meaningStats"`
 	ContextPack     *ContextPack            `json:"contextPack"`
+	Mnemonic        string                  `json:"mnemonic,omitempty"`
 	ContextRun      int                     `json:"contextRun"`
 	ContextAsked    int                     `json:"contextAsked"`
 	ContextCorrect  int                     `json:"contextCorrect"`
@@ -188,6 +191,7 @@ type Progress struct {
 	HintEditSequence  int    `json:"hintEditSequence,omitempty"`
 	DesktopImportHash string `json:"desktopImportHash,omitempty"`
 	Sequence          int    `json:"sequence"`
+	PairedMisses      int    `json:"pairedMisses,omitempty"`
 	LastWordID        string `json:"lastWordId"`
 	LastDirection     string `json:"lastDirection"`
 }
@@ -206,6 +210,7 @@ type AnswerUpdate struct {
 }
 
 type AnswerOutcome struct {
+	SmartGap       int           `json:"smartGap,omitempty"`
 	PairedWrong    bool          `json:"pairedWrong,omitempty"`
 	Update         *AnswerUpdate `json:"update,omitempty"`
 	Correct        bool          `json:"correct"`
@@ -472,6 +477,12 @@ func refreshWordDifficulty(w *WordState, day string) {
 func applyWordAnswer(w *WordState, daily *DailyStats, progress *Progress, name, given string, hint, context bool, contextIndex int, day string) AnswerOutcome {
 	newWord := w.Asked == 0
 	previousDifficulty := w.Difficulty
+	ensureDirections(w, day, progress.Sequence)
+	track := direction(w, name)
+	step := 0
+	if track.RepeatDate == day {
+		step = track.SmartStep
+	}
 	outcome := applyAnswer(w, daily, progress, name, given, hint, context, contextIndex, day)
 	if newWord && outcome.Result == "correct" {
 		w.KnownOnFirstAnswer = true
@@ -482,8 +493,9 @@ func applyWordAnswer(w *WordState, daily *DailyStats, progress *Progress, name, 
 			other = "tr2en"
 		}
 		applyAnswer(w, daily, progress, other, "", false, false, 0, day)
-		direction(w, name).RepeatAtSeq = progress.Sequence + 3
-		direction(w, other).RepeatAtSeq = progress.Sequence + 3
+		// Both directions count in statistics, but only one card was answered.
+		progress.PairedMisses++
+		scheduleSmartRetry(direction(w, other), *progress, day, 1)
 		outcome.PairedWrong = true
 		outcome.Daily = *daily
 	}
@@ -493,8 +505,30 @@ func applyWordAnswer(w *WordState, daily *DailyStats, progress *Progress, name, 
 	if outcome.First || outcome.PairedWrong {
 		refreshWordDifficulty(w, day)
 	}
+	track.SmartStep, track.PairedAtRepeat = 0, 0
+	if outcome.Result != "correct" {
+		if step > 0 || w.FirstStudyDate == day || previousDifficulty >= hardPracticeThreshold || w.Difficulty >= hardPracticeThreshold {
+			scheduleSmartRetry(track, *progress, day, 1)
+		}
+	} else if step > 0 && step < len(smartGaps) {
+		scheduleSmartRetry(track, *progress, day, step+1)
+	}
+	if track.SmartStep > 0 {
+		outcome.SmartGap = smartGaps[track.SmartStep-1]
+	}
 	outcome.Word = *w
 	return outcome
+}
+
+// Only the first retry is mandatory. Longer gaps use other available cards
+// and never change the calendar schedule or bypass the daily new-word limit.
+var smartGaps = [...]int{3, 10, 25}
+
+func scheduleSmartRetry(track *DirectionState, progress Progress, day string, step int) {
+	track.SmartStep = step
+	track.RepeatDate = day
+	track.RepeatAtSeq = progress.Sequence + smartGaps[step-1]
+	track.PairedAtRepeat = progress.PairedMisses
 }
 
 func applyAnswer(w *WordState, d *DailyStats, progress *Progress, name, given string, hint, context bool, contextIndex int, day string) AnswerOutcome {
@@ -692,6 +726,7 @@ func selectQuestion(words []WordState, study Study, progress Progress, filter, d
 	}
 	var ready, due, cooling []candidate
 	var fresh []int
+	waitingSmart := false
 	for i := range words {
 		w := &words[i]
 		if w.Asked == 0 {
@@ -718,7 +753,17 @@ func selectQuestion(words []WordState, study Study, progress Progress, filter, d
 			repeatToday := track.RepeatDate == day
 			repeatDelay := 0
 			if repeatToday {
-				repeatDelay = max(0, track.RepeatAtSeq-progress.Sequence)
+				remaining := track.RepeatAtSeq - progress.Sequence
+				if track.SmartStep > 0 {
+					remaining += progress.PairedMisses - track.PairedAtRepeat
+					if remaining > 0 {
+						if track.SmartStep > 1 {
+							continue
+						}
+						waitingSmart = true
+					}
+				}
+				repeatDelay = max(0, remaining)
 			}
 			entry := candidate{index: i, name: name, next: track.NextReviewDate, priority: (1-accuracy)*10 + float64(min(5, track.WrongStreak)), cooling: repeatDelay}
 			if entry.cooling > 0 {
@@ -749,7 +794,8 @@ func selectQuestion(words []WordState, study Study, progress Progress, filter, d
 	compare(due)
 	compare(cooling)
 	options := append(ready, due...)
-	if len(options) == 0 && len(cooling) > 0 {
+	canIntroduce := len(fresh) > 0 && study.Introduced < study.NewLimit
+	if len(options) == 0 && len(cooling) > 0 && !(waitingSmart && canIntroduce) {
 		sort.SliceStable(cooling, func(i, j int) bool { return cooling[i].cooling < cooling[j].cooling })
 		options = cooling
 	}

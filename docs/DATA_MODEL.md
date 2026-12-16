@@ -60,6 +60,7 @@ The full type is in `server/review.go`; the frontend subset is in `web/src/types
 | Directions | `DirectionReview.Version`, `EnToTr`, `TrToEn` |
 | Dates | `FirstStudyDate`, `LastAskedDate`, `LastPassedDate`, `NextReviewDate`, `ReviewStage` |
 | Legacy / general history | `RepeatIn`, `RepeatDate`, `RecentAnswers`, `AddedAt`, `Learned` |
+| Optional word memory hook | `Mnemonic` stores a personal or generated Turkish association |
 
 After decoding JSON, `loadWord()` takes ID from the actual record ID and `En`/`Tr` from top-level columns. Do not assume JSON duplicates are independently canonical. `wordAsView()` adds the image filename; image binary data is not embedded in normal state JSON.
 
@@ -75,6 +76,7 @@ Each direction stores:
 - `Established`, `StartedDate`, `LastAttemptDate`, `LastAskedDate`, `LastPassedDate`.
 - `ReviewStage`, `NextReviewDate`, `Streak`, `WrongStreak`.
 - `RepeatAtSeq`, `RepeatDate`: same-day retry target.
+- `SmartStep` selects the 3, 10 or 25 gap (1–3). Zero keeps legacy behavior. `PairedAtRepeat` is the count of paired misses when the gap started.
 - `RecallAsked`, `RecallCorrect`, `RecallSupported`, `RecallWrong`: retention aggregates.
 - `FirstAttempts`: `date`, `result` (`correct`, `supported`, `wrong`), `learning`.
 - `RecentAnswers`: `date`, `correct`, `hint`, `context`.
@@ -92,6 +94,7 @@ Although `Progress` is a shared Go type, each practice domain stores it in a sep
 | Field | Purpose |
 | --- | --- |
 | `Sequence` | Persistent answer sequence within the domain; retry timing and permission token |
+| `PairedMisses` | Count of synthetic opposite-direction failures. Smart retries add the increase since `PairedAtRepeat` to their target so each submitted answer advances spacing once. |
 | `LastWordID`, `LastDirection` | Selection history used to reduce immediate repetition |
 | `ActiveWordID`, `ActiveDirection`, `ActiveDay` | Active question; validated by phrase/sentence and missing-hint paths |
 | `CompletedDay` | Remembers daily word completion |

@@ -430,6 +430,39 @@ td {
   border-radius: 3px;
   padding: 0 3px;
 }
+.smart-gap {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+}
+.memory-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.memory-card p {
+  margin: 0;
+}
+.memory-card textarea {
+  width: 100%;
+  resize: vertical;
+}
+.memory-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.memory-card .text-button {
+  justify-self: start;
+  margin: 0;
+}
 .speaker {
   border: 1px solid var(--line);
   background: #fffdf7;

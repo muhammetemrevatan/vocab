@@ -9,6 +9,10 @@ export type DirectionState = {
   recallCorrect: number;
   recallSupported: number;
   lastAskedDate?: string;
+  repeatDate?: string;
+  repeatAtSeq?: number;
+  smartStep?: number;
+  pairedAtRepeat?: number;
   nextReviewDate?: string;
   reviewStage?: number;
 };
@@ -35,6 +39,7 @@ export type Word = {
   lastAskedDate?: string;
   nextReviewDate?: string;
   contextPack?: ContextPack;
+  mnemonic?: string;
   reviewStage?: number;
   directionReview?: { en2tr: DirectionState; tr2en: DirectionState };
 };
@@ -70,6 +75,7 @@ export type AppState = {
   study: Study;
   progress: {
     sequence: number;
+    pairedMisses?: number;
     hintEditWordId?: string;
     hintEditSequence?: number;
   };
@@ -91,6 +97,7 @@ export type AnswerInput = {
   contextIndex: number;
 };
 export type AnswerResult = {
+  smartGap?: number;
   pairedWrong?: boolean;
   correct: boolean;
   expected: string;

@@ -110,6 +110,7 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.GET("/words/{id}/image", readImageRoute)
 	group.POST("/ai/word", aiWordRoute).Bind(apis.BodyLimit(8 << 10))
 	group.POST("/words/{id}/context", contextRoute)
+	group.POST("/words/{id}/mnemonic", mnemonicRoute).Bind(apis.BodyLimit(8 << 10))
 }
 
 func decodeBody(request *http.Request, output any) error {
@@ -530,6 +531,9 @@ func editWordRoute(event *core.RequestEvent) error {
 			word.ContextPack = nil
 			word.ContextRun = 0
 		}
+		if word.En != input.En || word.Tr != input.Tr {
+			word.Mnemonic = ""
+		}
 		if input.SentenceTr != nil {
 			word.SentenceTr = strings.TrimSpace(*input.SentenceTr)
 		} else if word.Sentence != input.Sentence {
@@ -582,6 +586,7 @@ func learnedRoute(event *core.RequestEvent) error {
 			track.NextReviewDate = date
 			track.RepeatAtSeq = 0
 			track.RepeatDate = ""
+			track.SmartStep, track.PairedAtRepeat = 0, 0
 		}
 		syncDirections(word)
 		return nil

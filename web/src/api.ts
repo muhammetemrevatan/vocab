@@ -241,6 +241,12 @@ export const generateWord = (word: string, wordId?: string) =>
   );
 export const generateContext = (id: string) =>
   request<ContextPack>(`${wordPath(id)}/context`, "POST");
+export const saveMnemonic = (word: Word, text?: string) =>
+  request<{ mnemonic: string }>(`${wordPath(word.id)}/mnemonic`, "POST", {
+    en: word.en,
+    tr: word.tr,
+    text,
+  });
 export function uploadImage(id: string, file: File) {
   const form = new FormData();
   form.set("image", file);
