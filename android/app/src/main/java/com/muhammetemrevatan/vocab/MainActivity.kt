@@ -41,7 +41,7 @@ import kotlinx.coroutines.*
 private val Ink = Color(0xff172039)
 private val Indigo = Color(0xff495cde)
 private val Round = RoundedCornerShape(22.dp)
-private val Small = RoundedCornerShape(14.dp)
+internal val Small = RoundedCornerShape(14.dp)
 private val colors @Composable get() = MaterialTheme.colorScheme
 
 class MainActivity : ComponentActivity() {
@@ -71,38 +71,55 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { player.close(); super.onDestroy() }
 }
 
-@Composable private fun Title(text: String, size: Int = 30) {
+@Composable internal fun Title(text: String, size: Int = 30) {
     Text(text, fontSize = size.sp, lineHeight = (size+6).sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
 }
-@Composable private fun Note(text: String) {
+@Composable internal fun Note(text: String) {
     Text(text, fontSize = 14.sp, color = colors.onSurfaceVariant, lineHeight = 21.sp)
 }
-@Composable private fun Eyebrow(text: String) {
+@Composable internal fun Eyebrow(text: String) {
     Text(text.uppercase(), color = colors.primary, fontSize = 12.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
 }
-@Composable private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = Round, modifier = Modifier.fillMaxWidth(), color = colors.surface) {
         Column(Modifier.padding(19.dp),verticalArrangement = Arrangement.spacedBy(12.dp),content=content)
     }
 }
-@Composable private fun Primary(text: String, enabled: Boolean = true, click: () -> Unit) {
+@Composable internal fun Primary(text: String, enabled: Boolean = true, click: () -> Unit) {
     Button(onClick=click, enabled=enabled, shape=Small, modifier=Modifier.fillMaxWidth().heightIn(min=54.dp),
         colors=ButtonDefaults.buttonColors(containerColor=Indigo,contentColor=Color.White)) {
         Text(text,fontWeight=FontWeight.Bold,fontSize=16.sp)
     }
 }
-@Composable private fun Page(content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun Page(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp,10.dp,20.dp,24.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp), content=content)
 }
 
 @Composable private fun App(vm: Practice, player: Pronunciation, updates: Updates) = with(vm) {
-    UpdatePrompt(vm, updates)
+    editor?.let { WordEditDialog(vm, it) } ?: UpdatePrompt(vm, updates)
     val practicing = card != null || done
     val labels = listOf(t("Bugün","Today"),t("Kelimeler","Words"),t("İstatistik","Stats"),t("Ayarlar","Settings"))
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Star, Icons.Default.Settings)
-    BackHandler(enabled=practicing || tab != 0) {
-        if (practicing) { if (!loading) home() } else tab = 0
+    var showProfile by remember(signedIn) { mutableStateOf(false) }
+    fun openProfile() {
+        error = ""
+        profileNotice = ""
+        showProfile = true
+        if (!fetchingProfile) refreshProfile()
+    }
+    fun closeProfile() {
+        if (!loading) {
+            showProfile = false
+            error = ""
+        }
+    }
+    BackHandler(enabled=practicing || showProfile || tab != 0) {
+        when {
+            practicing -> if (!loading) home()
+            showProfile -> closeProfile()
+            else -> tab = 0
+        }
     }
     Scaffold(containerColor=colors.background,modifier=Modifier.imePadding(),
         topBar = {
@@ -115,7 +132,13 @@ class MainActivity : ComponentActivity() {
                     when {
                         practicing -> TextButton(onClick={ home() }, enabled=!loading) { Text(t("Bitir","Finish")) }
                         !signedIn -> TextButton(onClick={ language() }) { Text(if(tr) "English" else "Türkçe") }
-                        else -> IconButton(onClick={ refresh() }, enabled=!loading) { Icon(Icons.Default.Refresh,t("Yenile","Refresh")) }
+                        showProfile -> TextButton(onClick=::closeProfile, enabled=!loading) { Text(t("Geri","Back")) }
+                        else -> {
+                            IconButton(onClick={ refresh() }, enabled=!loading) { Icon(Icons.Default.Refresh,t("Yenile","Refresh")) }
+                            if (dashboard != null) IconButton(onClick=::openProfile, enabled=!loading) {
+                                ProfileIcon(vm,36,t("Profilim","My profile"))
+                            }
+                        }
                     }
                 }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp)) else Spacer(Modifier.height(3.dp))
@@ -124,7 +147,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }, bottomBar={
-            if (signedIn && !practicing && dashboard != null) NavigationBar(containerColor=colors.surface) {
+            if (signedIn && !practicing && !showProfile && dashboard != null) NavigationBar(containerColor=colors.surface) {
                 labels.forEachIndexed { i, label ->
                     NavigationBarItem(selected=tab==i,onClick={ tab=i },icon={ Icon(icons[i],null) },
                         label={ Text(label,maxLines=1,fontSize=12.sp) })
@@ -152,11 +175,13 @@ class MainActivity : ComponentActivity() {
                     Primary(t("Ana sayfa","Back to home"), !loading) { home() }
                 }
                 card != null -> Session(vm,player,card!!)
+                showProfile -> ProfilePage(vm)
                 tab==0 -> Home(vm,d)
                 tab==1 -> Words(vm,d)
                 tab==2 -> Stats(vm,d)
                 else -> Page {
                     Title(labels[3])
+                    ProfileShortcut(vm,::openProfile)
                     Panel {
                         Choice(t("Dil","Language"),if(tr) "Türkçe" else "English",listOf("Türkçe","English")) { if ((it==0)!=tr) language() }
                         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -165,6 +190,10 @@ class MainActivity : ComponentActivity() {
                     }
                     Panel {
                         Text(t("Sesli çalışma","Voice practice"),fontWeight=FontWeight.Bold)
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(t("Doğru ve yanlış cevap sesleri","Answer sounds"),Modifier.weight(1f))
+                            Switch(checked=answerSounds,onCheckedChange={ toggleAnswerSounds(it) })
+                        }
                         val modes = listOf(t("Kapalı","Off"), t("Standart","Standard"), t("GTCRN (YZ)","GTCRN (AI)"))
                         Choice(t("Gürültü azaltma","Noise reduction"), modes[noiseMode.ordinal], modes) {
                             chooseNoiseMode(NoiseMode.entries[it])
@@ -199,6 +228,8 @@ class MainActivity : ComponentActivity() {
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Image(painterResource(R.drawable.ic_vocab),null,Modifier.size(60.dp))
         Title(t("Kaldığın yerden devam et","Pick up where you left off"),32)
+        if (passwordChanged) Text(t("Şifren değişti. Yeni şifrenle giriş yap.",
+            "Password changed. Sign in with your new password."),color=colors.primary)
         Note(t("Kelimelerin ve tekrar planın mevcut Vocab hesabında.","Your words and review schedule are in your Vocab account."))
         Panel {
             OutlinedTextField(value=name,onValueChange={name=it},label={ Text(t("Kullanıcı adı","Username")) },
@@ -281,16 +312,25 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun Words(vm: Practice,d: Dashboard) = with(vm) {
     var query by remember { mutableStateOf("") }
-    val list = remember(d,query) { d.words.filter { it.en.contains(query,true) || it.tr.contains(query,true) } }
+    val list = remember(d.words,query) { d.words.filter { it.en.contains(query,true) || it.tr.contains(query,true) } }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Title(t("Kelimelerim","My words"))
         OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=Small,
             placeholder={Text(t("Kelime veya anlam ara","Search words or meanings"))},leadingIcon={Icon(Icons.Default.Search,null)})
         Note(list.size.toString()+t(" kelime"," words"))
+        if (d.locked) Note(t("Kelimeleri düzenlemek için günlük çalışmayı iki yönde tamamla.",
+            "Finish today’s practice in both directions to edit words."))
         LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)) {
             items(list,key={it.id}) { word ->
                 Panel {
-                    Text(word.en,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                        Text(word.en,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold)
+                        TextButton(onClick={ openWord(word) },enabled=!d.locked && !loading) {
+                            Icon(Icons.Default.Edit,null,Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(t("Düzenle","Edit"))
+                        }
+                    }
                     Text(word.tr)
                     if (word.asked>0) Note(t("Doğru ","Correct ")+word.correct+" / "+word.asked)
                 }
@@ -361,7 +401,15 @@ class MainActivity : ComponentActivity() {
         keyboard?.hide()
         focus.clearFocus()
         haptic.performHapticFeedback(if (correct) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress)
-        if (current.englishAnswer && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) launch { player.say(current.word.en) }
+        val cue = answerFeedback.take()
+        launch {
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+            if (cue != null && withContext(Dispatchers.IO) { AnswerCue.play(cue) }) {
+                delay(ANSWER_CUE_MS.toLong())
+            }
+            if (current.englishAnswer && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                editor == null && exampleDraft == null) player.say(current.word.en)
+        }
         if (advance) {
             delay(1050)
             if (advance && voice == Voice.Auto && card === current && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) next()
@@ -511,19 +559,32 @@ class MainActivity : ComponentActivity() {
                         focus.clearFocus()
                         requestSentence()
                     }
-                if (current.canEditExample && !stale && pending == null) {
-                    OutlinedButton(onClick = {
-                        player.stop()
-                        keyboard?.hide()
-                        focus.clearFocus()
-                        openExample()
-                    }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (current.word.sentence.isBlank()) t("Örnek cümle ekle","Add example sentence")
-                            else t("Örnek cümleyi düzenle","Edit example sentence"))
-                    }
-                    if (result == null) Note(t("Cevaplamadan önce cümleyi görmek veya kaydetmek ipucu sayılır.",
-                        "Viewing or saving an example before answering counts as a hint."))
+            }
+            if (canEditCard && !stale && pending == null) {
+                OutlinedButton(onClick = {
+                    player.stop()
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    openWord(current.word)
+                }, enabled = !loading && !savingMemory, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Edit,null,Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(t("Kelimeyi düzenle","Edit word"))
                 }
+            } else if (mode == Mode.Daily && current.canEditExample && !stale && pending == null) {
+                OutlinedButton(onClick = {
+                    player.stop()
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    openExample()
+                }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (current.word.sentence.isBlank()) t("Örnek cümle ekle","Add example sentence")
+                        else t("Örnek cümleyi düzenle","Edit example sentence"))
+                }
+                if (result == null) Note(t("Cevaplamadan önce cümleyi görmek veya kaydetmek ipucu sayılır.",
+                    "Viewing or saving an example before answering counts as a hint."))
+            }
+            if (mode == Mode.Daily) {
                 if (result == false) MemoryPanel()
                 if (result != null && (sentence.isNotBlank() || picture != null)) Panel {
                     picture?.let {

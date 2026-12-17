@@ -2,6 +2,12 @@
 
 Kotlin and Jetpack Compose client for the existing Vocab service. The app requires a network connection and Android 8 or newer. The app uses the production HTTPS endpoint. It contains no service credentials.
 
+## Profile
+
+Tap the avatar in the top bar or open Settings → My profile. The username is read-only. Android loads the account again when opening the profile or refreshing the dashboard. Saving an avatar updates the same account as the web app. Gradle converts the SVG files in `../web/public/avatars` to Android vector resources at build time.
+
+Changing a password requires the current password and matching new entries. A successful change ends all sessions and returns to sign-in.
+
 ## Build
 
 On Windows with PowerShell 7, install JDK 17, SDK Platform 35 and Build Tools 35.0.0. Set JAVA_HOME and ANDROID_HOME in the shell. From this directory on Windows, run
@@ -45,6 +51,9 @@ Deploy the shared Go API before distributing Android 0.2.0. It supplies the rema
 - Both paths use [Silero VAD at 16 kHz](https://github.com/snakers4/silero-vad/blob/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/src/silero_vad/data/silero_vad_16k_op15.onnx) on the device. The model and MIT license are in `app/src/main/assets`. SHA-256 `59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b`. Settings → Voice practice → Noise reduction selects Off, Standard (default, Android noise suppression when available) or GTCRN. Speech detection operates before GTCRN, with decisions aligned to filtered frames. If GTCRN cannot load the app falls back to Standard. If Silero cannot load the app uses its previous signal detector and retains server-side speech filtering.
 - Only locally gated word clips send `capture=local-vad`. The server skips duplicate [Whisper speech filtering](https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/) for these clips and supplies a generic English spelling prompt for English answers. The model receives no expected answer. Grading is unchanged.
 - For paired local evaluation, copy the `pairs` directory prepared by the noise benchmark to a separate test folder and set `VOCAB_SPEECH_PAIRS` to the copy. Run `.\gradlew.bat :app:testDebugUnitTest --tests "*SpeechComparison" --rerun`. The test writes old and new PCM clips and a `capture.tsv` file with input samples consumed, clip size in bytes and elapsed nanoseconds for each method. An empty clip means no speech was captured.
+- My words → Edit becomes available after completing both directions for the day. During daily practice, new cards retain the example-only editor before answering. After a wrong answer, the server grants full editing for that word until the next question. Save a sentence or image for the hint. In extra and hard practice the editor is available after an answer while editing is unlocked.
+- The editor previews AI suggestions before applying them to the draft. Save sends only the word, meanings and both sentence fields. An optional image (JPEG, PNG or WebP up to 5 MiB) is uploaded separately. If it fails, retry with Save. Text that was already saved remains on the server.
+- Settings → Voice practice → Answer sounds controls short ascending and descending tones on final answers. Spelling checks and speech mismatches awaiting review stay silent. Microphone cues use a separate setting-independent sound.
 - After a foreground refresh, the client checks the active word, direction, study day and sequence. Avoid working the same daily session simultaneously on multiple devices. The existing web API does not provide an atomic version check for manual answers.
 - Local tests use synthetic data. Use a dedicated test account for device acceptance. Check both directions, both voice modes, network interruption, a repeated request, and cross-device refresh. Never use a real learner's daily progress as a test fixture.
 

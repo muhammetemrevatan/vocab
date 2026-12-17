@@ -15,6 +15,15 @@ class Practice(app: Application) : AndroidViewModel(app) {
         it.name == prefs.getString("noiseMode", null)
     } ?: NoiseMode.Standard)
         private set
+    var answerSounds by mutableStateOf(prefs.getBoolean("answerSounds",true))
+        private set
+    internal val answerFeedback = AnswerFeedback()
+
+    fun toggleAnswerSounds(enabled: Boolean) {
+        answerSounds = enabled
+        prefs.edit().putBoolean("answerSounds",enabled).apply()
+    }
+
     var retryNotice by mutableStateOf(false)
         private set
     var noiseFallback by mutableStateOf(false)
@@ -51,6 +60,11 @@ class Practice(app: Application) : AndroidViewModel(app) {
     var review by mutableStateOf<ReviewReason?>(null)
     var hint by mutableStateOf(false)
     var picture by mutableStateOf<Bitmap?>(null)
+    var editor by mutableStateOf<WordEditor?>(null)
+        private set
+    private var editorPicture: Job? = null
+    var mistakeEdit by mutableStateOf(false)
+        private set
     var exampleDraft by mutableStateOf<ExampleDraft?>(null)
     var exampleError by mutableStateOf("")
     var support by mutableStateOf<SentenceSupport?>(null)
@@ -137,7 +151,67 @@ class Practice(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var profile by mutableStateOf<Profile?>(null)
+        private set
+    var fetchingProfile by mutableStateOf(false)
+        private set
+    var profileFailure by mutableStateOf(false)
+        private set
+    var profileNotice by mutableStateOf("")
+    var passwordChanged by mutableStateOf(false)
+        private set
+    private var profileJob: Job? = null
+
+    // Fetch the small account record independently of the study dashboard.
+    fun refreshProfile() {
+        if (!signedIn) return
+        profileJob?.cancel()
+        val client = api
+        fetchingProfile = true
+        profileFailure = false
+        profileJob = viewModelScope.launch {
+            try {
+                val latest = io { client.profile() }
+                if (api === client) profile = latest
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (api === client) {
+                    if ((e as? HttpFailure)?.status == 401) failure(e) else profileFailure = true
+                }
+            } finally {
+                if (isActive && api === client) fetchingProfile = false
+            }
+        }
+    }
+
+    fun saveAvatar(choice: Avatar) = runTask {
+        val current = profile ?: return@runTask
+        if (fetchingProfile || current.avatar == choice) return@runTask
+        profileNotice = ""
+        val saved = io { api.saveAvatar(choice) }
+        if (saved.id != current.id || saved.avatar != choice) {
+            error = t("Avatar doğrulanamadı. Profili yenile.","Unable to verify the avatar. Refresh your profile.")
+            return@runTask
+        }
+        profile = saved
+        profileFailure = false
+        profileNotice = t("Avatar kaydedildi.","Avatar saved.")
+    }
+
+    fun changePassword(current: String, next: String, repeat: String) = runTask {
+        if (passwordIssue(current, next, repeat) != null) return@runTask
+        try {
+            io { api.changePassword(current, next) }
+            logout()
+            passwordChanged = true
+        } catch (e: HttpFailure) {
+            if (e.status == 400) error = t("Mevcut şifreni kontrol et.","Check your current password.")
+            else throw e
+        }
+    }
+
     fun login(name: String,password: String) = runTask {
+        passwordChanged = false
         val token = io { Api().login(name.trim(),password).also { vault.save(it) } }
         api = Api(token)
         signedIn = true
@@ -146,6 +220,12 @@ class Practice(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         stopAudio()
+        profileJob?.cancel()
+        profileJob = null
+        fetchingProfile = false
+        profile = null
+        profileNotice = ""
+        profileFailure = false
         vault.clear()
         api = Api()
         signedIn = false
@@ -161,8 +241,21 @@ class Practice(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun load() {
-        val data = io { api.state() }
+        val client = api
+        if (card == null) refreshProfile()
+        val data = io { client.state() }
+        if (client !== api) return
         dashboard = data
+        editor?.let { edit ->
+            val latest = data.words.firstOrNull { it.id == edit.saved.id }
+            if (latest == null || WordDraft(latest) != WordDraft(edit.saved) ||
+                (if (edit.mistake) !data.mayEditMistake(edit.saved.id) else data.locked)) {
+                edit.conflict = true
+                edit.error = t("Kelime veya düzenleme izni değişti. Kapatıp yeniden aç.",
+                    "The word or editing permission changed. Close and reopen.")
+            }
+        }
+        if (result == false && mode == Mode.Daily) mistakeEdit = data.mayEditMistake(card?.word?.id.orEmpty())
         summaryReady = done
         daily = data.daily
         sequence = data.sequence
@@ -175,6 +268,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
     fun refresh() = runTask { load() }
     fun pause() {
         background = true
+        answerFeedback.take()
         stopAudio()
         verifyOnResume = signedIn
     }
@@ -208,6 +302,9 @@ class Practice(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetCard() {
+        answerFeedback.take()
+        closeWord()
+        mistakeEdit = false
         retryNotice = false
         exampleDraft = null
         exampleError = ""
@@ -287,8 +384,11 @@ class Practice(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadPicture(client: Api, id: String): Bitmap? {
-        val bytes = client.image(id)
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        return decodePicture(client.image(id), BitmapFactory.Options())
+    }
+
+    private fun decodePicture(bytes: ByteArray, opts: BitmapFactory.Options): Bitmap? {
+        opts.inJustDecodeBounds = true
         BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
         while (maxOf(opts.outWidth,opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > 1200)
             opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
@@ -309,6 +409,131 @@ class Practice(app: Application) : AndroidViewModel(app) {
             } catch (e: HttpFailure) {
                 if (e.status == 401 && card === current) failure(e)
             }
+        }
+    }
+
+    val canEditCard get() = canEditAnsweredWord(mode, result, mistakeEdit, dashboard?.locked != false)
+
+    fun openWord(word: Word) {
+        if (loading || savingMemory || editor != null || pending != null || stale || exampleDraft != null) return
+        val mistake = card != null && mode == Mode.Daily
+        if (card != null) {
+            if (!canEditCard || card?.word?.id != word.id) return
+        } else if (dashboard?.locked != false) return
+        stopRecording()
+        advance = false
+        error = ""
+        val edit = WordEditor(word, mistake)
+        editor = edit
+        if (word.image) {
+            edit.originalPicture = if (mistake) picture else null
+            if (edit.originalPicture == null) {
+                val client = api
+                editorPicture = viewModelScope.launch {
+                    try { edit.originalPicture = io { loadPicture(client, word.id) } }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: HttpFailure) { if (editor === edit && e.status == 401) failure(e) }
+                    catch (_: java.io.IOException) { /* The existing image is preserved on save. */ }
+                }
+            }
+        }
+    }
+
+    fun closeWord() {
+        editorPicture?.cancel()
+        editorPicture = null
+        editor = null
+    }
+
+    fun pickImage(uri: android.net.Uri) {
+        val edit = editor ?: return
+        if (uri.scheme != "content" || edit.readingImage) return
+        edit.readingImage = true
+        edit.error = ""
+        viewModelScope.launch {
+            try {
+                val (image, preview) = io {
+                    val resolver = getApplication<Application>().contentResolver
+                    val bytes = requireNotNull(resolver.openInputStream(uri)).use { WordImage.read(it) }
+                    val opts = BitmapFactory.Options()
+                    val bitmap = requireNotNull(decodePicture(bytes, opts))
+                    WordImage(bytes, opts.outMimeType.orEmpty()) to bitmap
+                }
+                edit.image = image
+                edit.preview = preview
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                edit.error = t("En fazla 5 MB boyutunda bir JPG, PNG veya WebP seç.",
+                    "Choose a JPG, PNG or WebP up to 5 MB.")
+            } finally { edit.readingImage = false }
+        }
+    }
+
+    fun updateWord(suggest: Boolean) = runTask {
+        val edit = editor ?: return@runTask
+        if (edit.readingImage || stale || edit.conflict) return@runTask
+        val draft = edit.draft
+        val id = edit.saved.id
+        edit.error = ""
+        var uploading = false
+        try {
+            if (suggest) {
+                edit.proposal = io { api.suggestWord(id, draft) }
+                return@runTask
+            }
+            if (!edit.canSave) return@runTask
+            if (draft != WordDraft(edit.saved)) {
+                val saved = io { api.saveWord(id, draft) }
+                edit.saved = saved
+                edit.draft = WordDraft(saved)
+                applyWord(saved)
+            }
+            edit.image?.let { image ->
+                uploading = true
+                val name = io { api.uploadImage(id, image) }
+                val saved = Word(org.json.JSONObject(edit.saved.raw.toString()).put("image", name))
+                applyWord(saved)
+                if (card?.word?.id == id) picture = edit.preview
+            }
+            closeWord()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            val status = (e as? HttpFailure)?.status
+            if (status == 401) { failure(e); return@runTask }
+            edit.error = when {
+                status == 403 || status == 404 || status == 409 -> {
+                    edit.conflict = true
+                    t("Düzenleme izni veya kelime değişti. Kapatıp yenile.",
+                        "The word or editing permission changed. Close and refresh.")
+                }
+                status == 429 -> t("Biraz bekleyip tekrar dene.","Please wait before retrying.")
+                uploading -> t("Metin kayıtlı. Görsel yüklenemedi. Kaydet ile tekrar dene.",
+                    "Text saved. Image upload failed. Tap Save to retry.")
+                suggest -> t("AI önerisi alınamadı. Elle düzenleyebilirsin.",
+                    "AI suggestion unavailable. You can still edit manually.")
+                status == 400 -> t("Kelime zaten kayıtlı veya alanlar geçersiz.",
+                    "Duplicate word or invalid fields.")
+                else -> t("Kaydedilemedi. Bağlantını kontrol edip tekrar dene.",
+                    "Could not save. Check your connection and try again.")
+            }
+        }
+    }
+
+    private fun applyWord(saved: Word) {
+        dashboard?.replaceWord(saved)
+        val current = card ?: return
+        if (current.word.id != saved.id) return
+        pictureJob?.cancel()
+        val updated = current.copy(word = saved)
+        card = updated
+        if (current.word.en != saved.en || current.word.tr != saved.tr) {
+            mnemonic = saved.mnemonic
+            memoryDraft = null
+            memoryError = ""
+        }
+        if (support == null || current.word.en != saved.en || current.word.tr != saved.tr) {
+            feedback = updated.answer
+            support = null
         }
     }
 
@@ -398,6 +623,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
             val correct = reply.getBoolean("correct")
             feedback = reply.optString("expected").ifBlank { current.answer }
             review = null
+            answerFeedback.answered(correct, answerSounds && !background)
             result = correct
             pending = null
             count++
@@ -406,6 +632,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
                 notices = DailyFeedback(reply)
                 revealPicture(current)
                 val update = reply.optJSONObject("update")
+                mistakeEdit = !correct && update?.canEditMistake(current.word.id) == true
                 if (update?.optJSONObject("study") != null) daily = DailyProgress.from(update,daily)
                 sequence = update?.optJSONObject("progress")?.optInt("sequence",sequence+1) ?: sequence+1
             }
@@ -468,7 +695,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
             return
         }
         val current = card ?: return
-        if (background || loading || result != null || stale || pending != null || exampleDraft != null) return
+        if (background || loading || result != null || stale || pending != null || exampleDraft != null || editor != null) return
         retryNotice = false
         val mode = noiseMode
         val automatic = voice == Voice.Auto

@@ -1,3 +1,5 @@
+import com.android.ide.common.vectordrawable.Svg2Vector
+
 plugins {
     id("com.android.application") version "8.9.2"
     id("org.jetbrains.kotlin.android") version "2.1.20"
@@ -11,8 +13,8 @@ android {
         applicationId = "com.muhammetemrevatan.vocab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.4.4"
+        versionCode = 10
+        versionName = "0.4.5"
     }
     // Compress native libraries so all ABIs fit the signed updater's 64 MiB limit.
     packaging { jniLibs { useLegacyPackaging = true } }
@@ -24,6 +26,32 @@ android {
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
     }
+}
+
+// Convert the web artwork at build time so both clients share one source.
+abstract class WebAvatars : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val artwork: DirectoryProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction fun generate() {
+        val dir = outputDir.dir("drawable").get().asFile
+        dir.mkdirs()
+        artwork.asFileTree.matching { include("*.svg") }.forEach { svg ->
+            val xml = dir.resolve("avatar_${svg.nameWithoutExtension}.xml")
+            val error = xml.outputStream().use { Svg2Vector.parseSvgToXml(svg.toPath(), it) }
+            check(error.isNullOrBlank() && xml.length() > 0) { "Invalid avatar ${svg.name}: $error" }
+        }
+    }
+}
+
+val avatarResources = tasks.register<WebAvatars>("webAvatars") {
+    artwork.set(rootProject.layout.projectDirectory.dir("../web/public/avatars"))
+    outputDir.set(layout.buildDirectory.dir("generated/webAvatars"))
+}
+androidComponents.onVariants { variant ->
+    variant.sources.res?.addGeneratedSourceDirectory(avatarResources, WebAvatars::outputDir)
 }
 
 // Unit tests run the same model with the host's native runtime.

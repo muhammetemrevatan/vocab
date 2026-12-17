@@ -22,17 +22,53 @@ internal fun microphoneTone(start: Boolean): ShortArray = ShortArray(CUE_RATE * 
     (32767 * 0.105 * envelope * sin(2 * PI * hz * local)).roundToInt().toShort()
 }
 
+// Short round tones, with a soft attack and a longer decay. Quieter and lower
+// than the microphone cues, which mark the beginning and end of a recording.
+internal const val ANSWER_CUE_MS = 190
+internal fun answerTone(correct: Boolean): ShortArray {
+    val low = if (correct) 523.25 else 349.23
+    val high = if (correct) 659.25 else 440.0
+    fun note(t: Double, hz: Double, duration: Double): Double {
+        if (t <= 0 || t >= duration) return 0.0
+        val attack = minOf(t / 0.011, 1.0)
+        val decay = (duration - t) / duration
+        val phase = 2 * PI * hz * t
+        return attack * decay * decay * (sin(phase) + 0.08 * sin(2 * phase))
+    }
+    return ShortArray(CUE_RATE * ANSWER_CUE_MS / 1000) { i ->
+        val t = i.toDouble() / CUE_RATE
+        val first = note(t, if (correct) low else high, 0.110)
+        val second = note(t - 0.065, if (correct) high else low, 0.125)
+        ((first + second) * 1950).roundToInt().toShort()
+    }
+}
+
+internal class AnswerFeedback {
+    private var pending: Boolean? = null
+    fun answered(correct: Boolean, enabled: Boolean) { pending = correct.takeIf { enabled } }
+    fun take(): Boolean? = pending.also { pending = null }
+}
+
+internal object AnswerCue {
+    private val positive by lazy { answerTone(true) }
+    private val negative by lazy { answerTone(false) }
+    fun play(correct: Boolean) = CueOutput.play(if (correct) positive else negative)
+}
+
 internal object MicCue {
     private val opening by lazy { microphoneTone(true) }
     private val closing by lazy { microphoneTone(false) }
+    fun play(start: Boolean) = CueOutput.play(if (start) opening else closing)
+}
+
+private object CueOutput {
     private var current: AudioTrack? = null
 
-    // Runs on the recorder's IO thread. No audio focus or device volume changes.
+    // IO thread only. A new microphone cue takes over if the user moves on early.
     @Synchronized
-    fun play(start: Boolean): Boolean {
+    fun play(samples: ShortArray): Boolean {
         var track: AudioTrack? = null
         return try {
-            val samples = if (start) opening else closing
             current?.release()
             current = null
             val output = AudioTrack.Builder()

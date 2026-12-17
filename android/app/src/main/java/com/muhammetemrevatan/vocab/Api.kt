@@ -46,7 +46,8 @@ class SessionStore(context: Context) {
 
 class HttpFailure(val status: Int) : Exception()
 class Api(private val token: String? = null) {
-    private fun call(path: String, body: ByteArray? = null, audio: Boolean = false): ByteArray {
+    private fun call(path: String, body: ByteArray? = null,
+                     contentType: String = "application/json", method: String = "POST"): ByteArray {
         val conn = URL("https://vocab.muhammetemrevatan.com/api/" + path).openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false
@@ -55,9 +56,9 @@ class Api(private val token: String? = null) {
             conn.readTimeout = 30000
             token?.let { conn.setRequestProperty("Authorization", it) }
             if (body != null) {
-                conn.requestMethod = "POST"
+                conn.requestMethod = method
                 conn.doOutput = true
-                conn.setRequestProperty("Content-Type",if (audio) "application/octet-stream" else "application/json")
+                conn.setRequestProperty("Content-Type",contentType)
                 conn.setFixedLengthStreamingMode(body.size)
                 conn.outputStream.use { it.write(body) }
             }
@@ -73,6 +74,14 @@ class Api(private val token: String? = null) {
         json("collections/users/auth-with-password",JSONObject().put("identity",identity).put("password",password))
             .getString("token").also { require(it.isNotBlank()) }
 
+    fun profile() = Profile(json("wordbox/account"))
+    fun saveAvatar(avatar: Avatar) = Profile(JSONObject(String(
+        call("wordbox/account/avatar",avatar.body().toString().toByteArray(),method = "PATCH"),Charsets.UTF_8)))
+    fun changePassword(current: String, next: String) {
+        val result = json("wordbox/account/password",passwordBody(current,next))
+        if (!result.optBoolean("ok")) throw HttpFailure(502)
+    }
+
     fun state() = Dashboard(json("wordbox/state"))
     fun next(direction: Direction) = json("wordbox/next",JSONObject().put("direction",direction.key))
     fun grade(mode: Mode, attempt: Attempt) = json("wordbox/"+mode.route,attempt.body(mode))
@@ -85,6 +94,18 @@ class Api(private val token: String? = null) {
         require(id.matches(Regex("[a-zA-Z0-9_-]+")))
         return "wordbox/words/$id"
     }
+    fun saveWord(id: String, draft: WordDraft): Word {
+        require(draft.valid)
+        val response = call(wordPath(id), draft.body().toString().toByteArray(), method = "PATCH")
+        return Word(JSONObject(String(response, Charsets.UTF_8)))
+    }
+    fun suggestWord(id: String, draft: WordDraft) = draft.suggested(json("wordbox/ai/word",
+        JSONObject().put("wordId",id).put("word",draft.en.trim())))
+    fun uploadImage(id: String, image: WordImage): String {
+        val boundary = java.util.UUID.randomUUID().toString()
+        val response = call(wordPath(id)+"/image",image.multipart(boundary),"multipart/form-data; boundary=$boundary")
+        return JSONObject(String(response, Charsets.UTF_8)).getString("image")
+    }
     fun image(id: String) = call(wordPath(id)+"/image")
     fun example(word: Word, sequence: Int, draft: ExampleDraft, suggest: Boolean): ExampleDraft {
         val response = json(wordPath(word.id)+"/example", draft.body(word, sequence, suggest))
@@ -96,6 +117,6 @@ class Api(private val token: String? = null) {
     fun transcribe(card: CardData, clip: VoiceClip): String {
         val path = "wordbox/transcribe?mode=word&language=" + card.language +
             if (clip.speechDetectedLocally) "&capture=local-vad" else ""
-        return JSONObject(String(call(path, clip.pcm, true), Charsets.UTF_8)).getString("text")
+        return JSONObject(String(call(path, clip.pcm, "application/octet-stream"), Charsets.UTF_8)).getString("text")
     }
 }

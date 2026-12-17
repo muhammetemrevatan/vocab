@@ -1,5 +1,6 @@
 package com.muhammetemrevatan.vocab
 
+import androidx.compose.runtime.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -48,7 +49,13 @@ class Dashboard(data: JSONObject) {
     private val progress = data.getJSONObject("progress")
     val date = study.getString("day")
     val sequence = progress.getInt("sequence")
-    val words = data.optJSONArray("words").objects().map(::Word)
+    var words by mutableStateOf(data.optJSONArray("words").objects().map(::Word))
+        private set
+    private val mistakeId = progress.optString("hintEditWordId").takeIf { data.canEditMistake(it) }
+    fun mayEditMistake(id: String) = id == mistakeId
+    fun replaceWord(word: Word) {
+        words = words.map { if (it.id == word.id) word else it }
+    }
     val days = data.optJSONArray("dailyStats").objects().map(::Day).sortedByDescending { it.date }
     val today = days.find { it.date == date } ?: Day(JSONObject().put("date",date))
     val speech = data.optBoolean("speechEnabled")
