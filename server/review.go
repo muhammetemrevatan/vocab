@@ -197,6 +197,7 @@ type Progress struct {
 }
 
 type Question struct {
+	CanEditExample  bool      `json:"canEditExample,omitempty"`
 	Word            WordState `json:"word"`
 	Direction       string    `json:"direction"`
 	ContextEligible bool      `json:"contextEligible"`

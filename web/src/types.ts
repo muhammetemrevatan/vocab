@@ -63,6 +63,7 @@ export type Study = {
   introduced: number;
 };
 export type Question = {
+  canEditExample?: boolean;
   word: Word;
   direction: Direction;
   contextEligible: boolean;

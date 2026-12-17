@@ -86,6 +86,10 @@ class Api(private val token: String? = null) {
         return "wordbox/words/$id"
     }
     fun image(id: String) = call(wordPath(id)+"/image")
+    fun example(word: Word, sequence: Int, draft: ExampleDraft, suggest: Boolean): ExampleDraft {
+        val response = json(wordPath(word.id)+"/example", draft.body(word, sequence, suggest))
+        return ExampleDraft(response.getString("sentence"), response.getString("sentenceTr"))
+    }
     fun context(word: Word) = SentenceSupport.choose(json(wordPath(word.id)+"/context",JSONObject()),word.en)
     fun mnemonic(word: Word, text: String?) =
         json(wordPath(word.id)+"/mnemonic",word.mnemonicBody(text)).getString("mnemonic")

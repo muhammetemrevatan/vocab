@@ -354,7 +354,7 @@ class MainActivity : ComponentActivity() {
         if (voice != Voice.Off && answer.isBlank() && card === current && !speechBusy &&
             lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) record()
     }
-    LaunchedEffect(current,result) {
+    LaunchedEffect(current.word.id,current.sequence,result) {
         val correct = result ?: return@LaunchedEffect
         keyboard?.hide()
         focus.clearFocus()
@@ -387,6 +387,32 @@ class MainActivity : ComponentActivity() {
             result != null || stale -> next()
             else -> submit()
         }
+    }
+    exampleDraft?.let { draft ->
+        val canSuggest = draft.en.isBlank() || draft.tr.isBlank()
+        AlertDialog(
+            onDismissRequest = { if (!loading) exampleDraft = null },
+            title = { Text(t("Örnek cümle","Example sentence")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(draft.en, { exampleDraft = draft.copy(en = it) }, enabled = !loading,
+                        label = { Text(t("İngilizce cümle","English sentence")) })
+                    OutlinedTextField(draft.tr, { exampleDraft = draft.copy(tr = it) }, enabled = !loading,
+                        label = { Text(t("Türkçe çeviri","Turkish translation")) })
+                    if (canSuggest) TextButton(onClick = { updateExample(true) }, enabled = !loading && !stale) {
+                        Text(t("Eksikleri AI ile öner","Suggest missing fields with AI"))
+                    }
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (exampleError.isNotBlank()) Text(exampleError,color=colors.error)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { updateExample(false) },enabled = !loading && !stale && draft.en.isNotBlank()) {
+                    Text(t("Kaydet","Save"))
+                }
+            },
+            dismissButton = { TextButton(onClick = { exampleDraft = null },enabled = !loading) { Text(t("Vazgeç","Cancel")) } }
+        )
     }
     key(current) {
         Page {
@@ -475,6 +501,19 @@ class MainActivity : ComponentActivity() {
                         focus.clearFocus()
                         requestSentence()
                     }
+                if (current.canEditExample && !stale && pending == null) {
+                    OutlinedButton(onClick = {
+                        player.stop()
+                        keyboard?.hide()
+                        focus.clearFocus()
+                        openExample()
+                    }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (current.word.sentence.isBlank()) t("Örnek cümle ekle","Add example sentence")
+                            else t("Örnek cümleyi düzenle","Edit example sentence"))
+                    }
+                    if (result == null) Note(t("Cevaplamadan önce cümleyi görmek veya kaydetmek ipucu sayılır.",
+                        "Viewing or saving an example before answering counts as a hint."))
+                }
                 if (result == false) MemoryPanel()
                 if (result != null && (sentence.isNotBlank() || picture != null)) Panel {
                     picture?.let {

@@ -965,11 +965,92 @@ async function mnemonicAction(name: string) {
     }
   }
 }
+function editCardExample() {
+  if (!view?.question?.canEditExample || view.extra || view.busy) return;
+  const session = view;
+  const question = view.question;
+  const word = question.word;
+  const sequence = view.data.progress.sequence;
+  const original = { sentence: word.sentence ?? "", sentenceTr: word.sentenceTr ?? "" };
+  window.clearTimeout(advanceTimer);
+  releaseVoice?.();
+  releaseVoice = undefined;
+  window.speechSynthesis?.cancel();
+  if (!session.result && (original.sentence || original.sentenceTr)) session.hint = true;
+
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-labelledby", "exampleTitle");
+  dialog.innerHTML = html`<form class="form-grid">
+    <h2 id="exampleTitle">Örnek cümle</h2>
+    <label class="field">İngilizce örnek cümle<textarea name="en" rows="3" maxlength="800" required autofocus></textarea></label>
+    <label class="field">Türkçe çeviri<textarea name="tr" rows="3" maxlength="2000"></textarea></label>
+    <button type="button" class="neutral-button" id="suggestExample">Eksikleri AI ile öner</button>
+    <small role="status"></small>
+    <div class="form-actions"><button type="button" class="neutral-button" id="closeExample">Vazgeç</button>
+    <button type="submit" class="primary-button">Kaydet</button></div>
+  </form>`;
+  const form = dialog.querySelector("form")!;
+  const en = form.querySelector<HTMLTextAreaElement>("[name=en]")!;
+  const tr = form.querySelector<HTMLTextAreaElement>("[name=tr]")!;
+  const suggest = form.querySelector<HTMLButtonElement>("#suggestExample")!;
+  const notice = form.querySelector("small")!;
+  en.value = original.sentence;
+  tr.value = original.sentenceTr;
+  let busy = false;
+  function update() {
+    suggest.hidden = !!(en.value.trim() && tr.value.trim());
+    form.querySelectorAll("button, textarea").forEach((el) => el.toggleAttribute("disabled", busy));
+  }
+  async function send(propose: boolean) {
+    if (busy || view !== session || session.question !== question) return;
+    busy = true;
+    notice.textContent = translate("Yükleniyor…");
+    update();
+    try {
+      const saved = await api.cardExample(word.id, {
+        sequence, original, suggest: propose,
+        example: { sentence: en.value.trim(), sentenceTr: tr.value.trim() },
+      });
+      if (view !== session || session.question !== question) return;
+      if (!session.result) session.hint = true;
+      en.value = saved.sentence;
+      tr.value = saved.sentenceTr;
+      notice.textContent = "";
+      if (!propose) {
+        Object.assign(word, saved);
+        const stored = session.data.words.find((w) => w.id === word.id);
+        if (stored) Object.assign(stored, saved);
+        sentences.reset();
+        grammar.reset();
+        dialog.close();
+      }
+    } catch (error) {
+      notice.textContent = errorText(error);
+    } finally {
+      busy = false;
+      update();
+    }
+  }
+  form.addEventListener("input", update);
+  form.addEventListener("submit", (event) => { event.preventDefault(); void send(false); });
+  suggest.onclick = () => void send(true);
+  form.querySelector<HTMLButtonElement>("#closeExample")!.onclick = () => dialog.close();
+  dialog.oncancel = (event) => { if (busy) event.preventDefault(); };
+  dialog.onclose = () => {
+    dialog.remove();
+    if (view === session && session.question === question) render();
+  };
+  update();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 async function action(button: HTMLButtonElement) {
   if (!view || view.busy || loading) return;
   const name = button.dataset.action;
   const id = button.dataset.id;
   try {
+    if (name === "card-example") return editCardExample();
     if (name?.startsWith("mnemonic-")) return await mnemonicAction(name);
     if (name?.startsWith("grammar-")) {
       await grammar.action(name);

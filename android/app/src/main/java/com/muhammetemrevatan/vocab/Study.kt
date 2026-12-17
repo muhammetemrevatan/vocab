@@ -17,6 +17,7 @@ class Word(val raw: JSONObject) {
     val asked = raw.optInt("asked")
     val correct = raw.optInt("correct")
     val sentence = raw.optString("sentence")
+    val translation = raw.optString("sentenceTr")
     val image = raw.optString("image").isNotBlank()
     val mnemonic = raw.optString("mnemonic")
 
@@ -66,7 +67,7 @@ class Dashboard(data: JSONObject) {
 }
 
 data class CardData(val word: Word, val direction: Direction, val day: String, val sequence: Int,
-                    val contextEligible: Boolean = false) {
+                    val contextEligible: Boolean = false, val canEditExample: Boolean = false) {
     val englishAnswer get() = direction == Direction.English
     val supportsContext get() = contextEligible && direction == Direction.Turkish
     fun visibleSentence(hint: Boolean, answered: Boolean, support: SentenceSupport?): String = when {
@@ -80,6 +81,15 @@ data class CardData(val word: Word, val direction: Direction, val day: String, v
     val language get() = if (englishAnswer) "en" else "tr"
     val example get() = if (englishAnswer) Regex(Regex.escape(word.en), RegexOption.IGNORE_CASE)
         .replace(word.sentence, "____") else word.sentence
+}
+
+data class ExampleDraft(val en: String, val tr: String) {
+    fun json() = JSONObject().put("sentence", en).put("sentenceTr", tr)
+    fun body(word: Word, sequence: Int, suggest: Boolean) = JSONObject()
+        .put("sequence", sequence).put("suggest", suggest)
+        .put("original", ExampleDraft(word.sentence, word.translation).json())
+        .put("example", json())
+    fun applyTo(word: Word) = Word(JSONObject(word.raw.toString()).put("sentence", en).put("sentenceTr", tr))
 }
 
 data class Attempt(val card: CardData, val text: String, val hint: Boolean, val automatic: Boolean,

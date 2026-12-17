@@ -116,6 +116,7 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.GET("/words/{id}/image", readImageRoute)
 	group.POST("/ai/word", aiWordRoute).Bind(apis.BodyLimit(8 << 10))
 	group.POST("/words/{id}/context", contextRoute)
+	group.POST("/words/{id}/example", cardExampleRoute).Bind(apis.BodyLimit(32 << 10))
 	group.POST("/words/{id}/mnemonic", mnemonicRoute).Bind(apis.BodyLimit(8 << 10))
 }
 
@@ -295,6 +296,9 @@ func nextRoute(event *core.RequestEvent) error {
 	})
 	if err != nil {
 		return bad(event, "Sıradaki kelime hazırlanamadı. Tekrar deneyebilirsin.")
+	}
+	if question != nil {
+		question.CanEditExample = question.Word.FirstStudyDate == day
 	}
 	return timedStudyJSON(event, started, http.StatusOK, map[string]any{"practice": practice, "question": question, "study": study, "wordEditingLocked": editingLocked})
 }

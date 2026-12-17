@@ -231,6 +231,11 @@ export const phraseAnswer = (input: {
   given: string;
   hint: boolean;
 }) => request<AnswerResult>("/phrases/answer", "POST", input, fastAnswer);
+type ExampleText = { sentence: string; sentenceTr: string };
+export const cardExample = (id: string, body: {
+  sequence: number; original: ExampleText; example: ExampleText; suggest: boolean;
+}) => request<ExampleText>(wordPath(id) + "/example", "POST", body);
+
 export function saveWord(input: {
   id?: string;
   en: string;

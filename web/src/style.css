@@ -566,6 +566,13 @@ dialog {
   max-width: min(600px, 90vw);
   padding: 24px;
 }
+.card-example {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-top: 12px;
+}
+.card-example small { color: var(--muted); }
 dialog::backdrop {
   background: #101720aa;
 }

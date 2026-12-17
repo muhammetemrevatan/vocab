@@ -67,6 +67,23 @@ const data = {
   tomorrow: { day: "2026-10-14", reviewCount: 1, newLimit: 1, rate: 0.75 },
 };
 
+test("only eligible daily cards offer editing before and after an answer in both directions", () => {
+  try {
+    for (const lang of ["en", "tr"]) {
+      setLanguage(lang);
+      for (const direction of ["en2tr", "tr2en"]) {
+        const question = { word, direction, canEditExample: true };
+        const render = (changes = {}) => views.practice(practiceView({question, ...changes}));
+        assert.match(render(), /data-action="card-example"/);
+        assert.match(render(), lang === "en" ? /Edit example sentence/ : /Örnek cümleyi düzenle/);
+        assert.match(render({result: {correct:true}}), /data-action="card-example"/);
+        assert.doesNotMatch(render({extra:true}), /data-action="card-example"/);
+        assert.doesNotMatch(render({question:{...question,canEditExample:false}}), /data-action="card-example"/);
+      }
+    }
+  } finally { setLanguage("tr"); }
+});
+
 function practiceView(overrides = {}) {
   return {
     data,

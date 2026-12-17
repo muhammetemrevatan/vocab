@@ -49,6 +49,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
     var review by mutableStateOf<ReviewReason?>(null)
     var hint by mutableStateOf(false)
     var picture by mutableStateOf<Bitmap?>(null)
+    var exampleDraft by mutableStateOf<ExampleDraft?>(null)
+    var exampleError by mutableStateOf("")
     var support by mutableStateOf<SentenceSupport?>(null)
     var preparingSentence by mutableStateOf(false)
     var sentenceError by mutableStateOf("")
@@ -204,6 +206,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetCard() {
+        exampleDraft = null
+        exampleError = ""
         answer = ""
         result = null
         hint = false
@@ -237,7 +241,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
                 val saved = data.words.firstOrNull { word -> word.id == raw.getString("id") }
                 if (saved?.image == true) raw.put("image","saved")
                 CardData(Word(raw),Direction.entries.first { d -> d.key == q.getString("direction") },
-                    res.getJSONObject("study").getString("day"),sequence,q.optBoolean("contextEligible"))
+                    res.getJSONObject("study").getString("day"),sequence,q.optBoolean("contextEligible"),q.optBoolean("canEditExample"))
             }
         } else {
             queue.firstOrNull()?.let {
@@ -301,6 +305,42 @@ class Practice(app: Application) : AndroidViewModel(app) {
                 // Optional media can be unavailable offline.
             } catch (e: HttpFailure) {
                 if (e.status == 401 && card === current) failure(e)
+            }
+        }
+    }
+
+    fun openExample() {
+        val current = card ?: return
+        if (!current.canEditExample || mode != Mode.Daily || stale || loading || pending != null) return
+        advance = false
+        stopRecording()
+        exampleError = ""
+        exampleDraft = ExampleDraft(current.word.sentence, current.word.translation)
+        if (result == null && (current.word.sentence.isNotBlank() || current.word.translation.isNotBlank())) hint = true
+    }
+
+    fun updateExample(suggest: Boolean) = runTask {
+        val current = card ?: return@runTask
+        val draft = exampleDraft ?: return@runTask
+        if (!current.canEditExample || stale || mode != Mode.Daily) return@runTask
+        exampleError = ""
+        try {
+            val saved = io { api.example(current.word, sequence, draft, suggest) }
+            if (card !== current || stale) return@runTask
+            if (result == null) hint = true
+            if (suggest) exampleDraft = saved
+            else {
+                card = current.copy(word = saved.applyTo(current.word))
+                exampleDraft = null
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            exampleError = when ((e as? HttpFailure)?.status) {
+                401 -> { failure(e); return@runTask }
+                409 -> t("Kart değişti. Soruyu yenile.", "Card changed. Reload the question.")
+                429 -> t("Bir dakika sonra tekrar dene.", "Try again in a minute.")
+                400 -> t("Cümle uzunluğunu kontrol et.", "Check sentence length.")
+                else -> t("İşlem başarısız. Tekrar dene.", "Could not complete this request. Try again.")
             }
         }
     }
@@ -424,7 +464,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
             return
         }
         val current = card ?: return
-        if (background || loading || result != null || stale || pending != null) return
+        if (background || loading || result != null || stale || pending != null || exampleDraft != null) return
         val mode = noiseMode
         noiseFallback = false
         val device = Mic()
