@@ -21,14 +21,26 @@ class Mic {
     fun finish() { done = true }
     fun cancel() { cancelled = true; done = true }
 
+    fun capture(mode: NoiseMode, model: () -> ByteArray, onReady: (Boolean) -> Unit): ByteArray {
+        val filter = if (mode == NoiseMode.Gtcrn) {
+            try { Gtcrn.open(model()) }
+            catch (e: Exception) { null }
+            catch (e: LinkageError) { null }
+        } else null
+        val fallback = mode == NoiseMode.Gtcrn && filter == null
+        return VoicePipeline(filter).use { pipeline ->
+            record(pipeline, mode == NoiseMode.Standard || fallback) { onReady(fallback) }
+        }
+    }
+
     @SuppressLint("MissingPermission")
-    fun capture(onReady: () -> Unit): ByteArray {
+    private fun record(capture: VoicePipeline, standard: Boolean, onReady: () -> Unit): ByteArray {
+        if (done) throw CancellationException()
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(min > 0)
         val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(6400,min))
         val frame = ShortArray(SpeechCapture.FRAME)
-        val capture = SpeechCapture()
         var suppressor: NoiseSuppressor? = null
         var ready = false
         val feedback = MicFeedback(MicCue::play)
@@ -37,7 +49,7 @@ class Mic {
             if (done) throw CancellationException()
             // Optional per-session effect. Some devices advertise NS but reject this recording source.
             runCatching {
-                if (NoiseSuppressor.isAvailable()) {
+                if (standard && NoiseSuppressor.isAvailable()) {
                     suppressor = NoiseSuppressor.create(recorder.audioSessionId)
                     suppressor?.let { if (!it.enabled) it.enabled = true }
                 }

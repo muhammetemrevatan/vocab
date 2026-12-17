@@ -11,6 +11,19 @@ import kotlinx.coroutines.*
 class Practice(app: Application) : AndroidViewModel(app) {
     private val vault = SessionStore(app)
     private val prefs = app.getSharedPreferences("preferences",0)
+    var noiseMode by mutableStateOf(NoiseMode.entries.firstOrNull {
+        it.name == prefs.getString("noiseMode", null)
+    } ?: NoiseMode.Standard)
+        private set
+    var noiseFallback by mutableStateOf(false)
+        private set
+
+    fun chooseNoiseMode(mode: NoiseMode) {
+        noiseMode = mode
+        noiseFallback = false
+        prefs.edit().putString("noiseMode", mode.name).apply()
+    }
+
     private var api = Api()
     var tr by mutableStateOf(prefs.getBoolean("tr",true))
     var dark by mutableStateOf(prefs.getBoolean("dark",true))
@@ -412,6 +425,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
         }
         val current = card ?: return
         if (background || loading || result != null || stale || pending != null) return
+        val mode = noiseMode
+        noiseFallback = false
         val device = Mic()
         mic = device
         micPhase = MicPhase.Preparing
@@ -420,9 +435,14 @@ class Practice(app: Application) : AndroidViewModel(app) {
             var auto = false
             try {
                 val samples = io {
-                    device.capture {
+                    device.capture(mode, {
+                        getApplication<Application>().assets.open("gtcrn.onnx").use { it.readBytes() }
+                    }) { fallback ->
                         viewModelScope.launch {
-                            if (mic === device && micPhase == MicPhase.Preparing) micPhase = MicPhase.Listening
+                            if (mic === device && micPhase == MicPhase.Preparing) {
+                                noiseFallback = fallback
+                                micPhase = MicPhase.Listening
+                            }
                         }
                     }
                 }

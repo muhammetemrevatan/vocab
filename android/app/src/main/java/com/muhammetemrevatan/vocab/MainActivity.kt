@@ -163,6 +163,17 @@ class MainActivity : ComponentActivity() {
                     }
                     Panel {
                         Text(t("Sesli çalışma","Voice practice"),fontWeight=FontWeight.Bold)
+                        val modes = listOf(t("Kapalı","Off"), t("Standart","Standard"), t("GTCRN (YZ)","GTCRN (AI)"))
+                        Choice(t("Gürültü azaltma","Noise reduction"), modes[noiseMode.ordinal], modes) {
+                            chooseNoiseMode(NoiseMode.entries[it])
+                        }
+                        Note(when (noiseMode) {
+                            NoiseMode.Off -> t("Ek gürültü filtresi kapalı.", "No additional noise filter.")
+                            NoiseMode.Standard -> t("Destekleniyorsa telefonun gürültü filtresi kullanılır.",
+                                "Uses your phone’s noise filter when available.")
+                            NoiseMode.Gtcrn -> t("GTCRN, sesi yazıya çevirmeden önce telefonda temizler. Kısa kelimeleri kaçırırsa Standart seçeneğini dene.",
+                                "GTCRN reduces noise on your phone before transcription. If it misses short words, try Standard.")
+                        })
                         Note(t("İki kısa ses yükseldiğinde konuşmaya başla. Sesler alçaldığında kayıt bitmiştir.",
                             "Speak when the two notes rise. Falling notes mean recording has stopped."))
                         Note(t("Konuşma modunu kartta açabilirsin. Kısa ses kaydını Vocab üzerinden Cloudflare yazıya çevirir. Uygulamadan ayrıldığında dinleme durur.",
@@ -435,6 +446,8 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.width(10.dp))
                             Text(if(speechBusy) audioStatus else if(current.englishAnswer) t("İngilizce söyle","Speak English") else t("Türkçe söyle","Speak Turkish"))
                         }
+                        if (noiseFallback) Note(t("GTCRN açılamadı. Standart mod kullanılıyor.",
+                            "GTCRN unavailable. Using Standard mode."))
                         Note(t("Sesini Cloudflare yazıya çevirir.","Cloudflare transcribes your audio."))
                     }
                     val action = when {
