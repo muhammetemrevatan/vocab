@@ -141,7 +141,11 @@ class MainActivity : ComponentActivity() {
                     Panel {
                         Eyebrow(t("Bu oturum","This session"))
                         Title(t("$score doğru · " + (count-score) + " yanlış","$score correct · " + (count-score) + " incorrect"),23)
-                        if (mode == Mode.Daily) Note(t("Bugün toplam " + d.today.total + " cevap","Today · " + d.today.total + " answers"))
+                    }
+                    if (mode == Mode.Daily) {
+                        if (summaryReady) Summary(d)
+                        else if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else OutlinedButton(onClick={refresh()}) { Text(t("Özeti yenile","Reload summary")) }
                     }
                     Primary(t("Ana sayfa","Back to home"), !loading) { home() }
                 }
@@ -329,9 +333,12 @@ class MainActivity : ComponentActivity() {
         else { requested=choice; permission.launch(Manifest.permission.RECORD_AUDIO) }
     }
     DisposableEffect(Unit) { onDispose { player.stop(); stopAudio() } }
-    LaunchedEffect(audioTrigger) {
+    val example = support
+    val sentence = current.visibleSentence(hint,result != null,example)
+    LaunchedEffect(audioTrigger,example) {
         if (result != null || stale || pending != null || answer.isNotBlank()) return@LaunchedEffect
-        if (!current.englishAnswer) player.say(current.word.en)
+        if (example != null) player.say(example.sentence)
+        else if (!current.englishAnswer) player.say(current.word.en)
         delay(180)
         if (voice != Voice.Off && answer.isBlank() && card === current && !speechBusy &&
             lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) record()
@@ -346,6 +353,11 @@ class MainActivity : ComponentActivity() {
             delay(1050)
             if (advance && voice == Voice.Auto && card === current && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) next()
         }
+    }
+    fun listen(text: String) {
+        advance = false
+        stopRecording()
+        scope.launch { player.say(text) }
     }
     val tint = when(result) {
         true -> Color(if(dark) 0xff14372f else 0xffdbf7e9)
@@ -367,7 +379,9 @@ class MainActivity : ComponentActivity() {
     }
     key(current) {
         Page {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+            val progress = daily
+            if (mode == Mode.Daily && progress != null) DailyHeader(progress)
+            else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 Eyebrow(label)
                 Note(t("Bu tur · ","This round · ")+count+t(" cevap"," answers"))
             }
@@ -383,9 +397,11 @@ class MainActivity : ComponentActivity() {
                     Eyebrow(if(current.englishAnswer) t("Türkçe → İngilizce","Turkish → English") else t("İngilizce → Türkçe","English → Turkish"))
                     Text(current.prompt,modifier=Modifier.padding(vertical=12.dp),fontSize=if(current.prompt.length>22) 27.sp else 39.sp,
                         lineHeight=if(current.prompt.length>22) 34.sp else 46.sp,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
-                    if (hint) {
-                        picture?.let { Image(it.asImageBitmap(),t("İpucu","Hint"),Modifier.heightIn(max=160.dp).clip(Small)) }
-                        if (current.example.isNotBlank()) Text(current.example,fontSize=16.sp)
+                    if (result == null || mode != Mode.Daily) {
+                        if (hint) picture?.let { Image(it.asImageBitmap(),t("İpucu","Hint"),Modifier.heightIn(max=160.dp).clip(Small)) }
+                        if (mode == Mode.Daily && sentence.isNotBlank())
+                            Example(sentence,current.word.en,!current.englishAnswer) { listen(sentence) }
+                        else if (hint && current.example.isNotBlank()) Text(current.example,fontSize=16.sp)
                     }
                     OutlinedTextField(value=answer,onValueChange={edit(it)},modifier=Modifier.fillMaxWidth(),
                         singleLine=true, readOnly=!canRespond,shape=Small,keyboardOptions=KeyboardOptions(
@@ -396,7 +412,9 @@ class MainActivity : ComponentActivity() {
                     else if (result != null) {
                         Text(if (result == true) t("✓ Doğru!","✓ Correct!") else t("✕ Yanlış","✕ Incorrect"),fontSize=21.sp,fontWeight=FontWeight.Bold)
                         Text(feedback,textAlign=TextAlign.Center)
-                        if(result==false && current.word.mnemonic.isNotBlank()) Note(current.word.mnemonic)
+                        if (example != null) Note(t("Bu cümlede · ","In this sentence · ") + example.meanings)
+                        notices?.let { AnswerNotes(it) }
+                        if(result==false && mode != Mode.Daily && current.word.mnemonic.isNotBlank()) Note(current.word.mnemonic)
                     } else if (review == ReviewReason.Spelling) {
                         Text(t("Yazım hatası olabilir. Henüz kaydedilmedi. Düzelt veya cevabını onayla.",
                             "Possible typo. Nothing saved yet. Edit or confirm your answer."),color=colors.primary)
@@ -428,12 +446,28 @@ class MainActivity : ComponentActivity() {
                     Primary(action,!loading && !speechBusy && (stale || result != null || answer.isNotBlank())) { keyPress() }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
                         if(!current.englishAnswer || result != null) TextButton(onClick={
-                            stopRecording()
-                            scope.launch { player.say(current.word.en) }
+                            listen(current.word.en)
                         },enabled=!loading) { Text(t("Dinle","Listen")) }
                         if(canRespond && !hint && (current.word.sentence.isNotBlank() || current.word.image))
                             TextButton(onClick={showHint()}) { Text(t("İpucu göster","Show hint")) }
                     }
+                }
+            }
+            if (mode == Mode.Daily) {
+                if (current.supportsContext && example == null && (canRespond || preparingSentence))
+                    SentenceOffer {
+                        player.stop()
+                        keyboard?.hide()
+                        focus.clearFocus()
+                        requestSentence()
+                    }
+                if (result == false) MemoryPanel()
+                if (result != null && (sentence.isNotBlank() || picture != null)) Panel {
+                    picture?.let {
+                        Image(it.asImageBitmap(),current.word.en,
+                            Modifier.fillMaxWidth().heightIn(max=180.dp).clip(Small))
+                    }
+                    if (sentence.isNotBlank()) Example(sentence,current.word.en,true) { listen(sentence) }
                 }
             }
         }

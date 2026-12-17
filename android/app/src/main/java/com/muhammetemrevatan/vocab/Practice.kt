@@ -26,11 +26,23 @@ class Practice(app: Application) : AndroidViewModel(app) {
     var answer by mutableStateOf("")
     var result by mutableStateOf<Boolean?>(null)
     var feedback by mutableStateOf("")
+    var daily by mutableStateOf<DailyProgress?>(null)
+    var notices by mutableStateOf<DailyFeedback?>(null)
+    var mnemonic by mutableStateOf("")
+    var memoryDraft by mutableStateOf<String?>(null)
+    var savingMemory by mutableStateOf(false)
+    var memoryError by mutableStateOf("")
+    private var memoryJob: Job? = null
     var review by mutableStateOf<ReviewReason?>(null)
     var hint by mutableStateOf(false)
     var picture by mutableStateOf<Bitmap?>(null)
+    var support by mutableStateOf<SentenceSupport?>(null)
+    var preparingSentence by mutableStateOf(false)
+    var sentenceError by mutableStateOf("")
+    private var pictureJob: Job? = null
     var stale by mutableStateOf(false)
     var done by mutableStateOf(false)
+    var summaryReady by mutableStateOf(false)
     var count by mutableIntStateOf(0)
     var score by mutableIntStateOf(0)
     var pending by mutableStateOf<Attempt?>(null)
@@ -113,6 +125,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         api = Api()
         signedIn = false
         dashboard = null
+        daily = null
         error = ""
         tab = 0
         queue = emptyList()
@@ -125,6 +138,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
     private suspend fun load() {
         val data = io { api.state() }
         dashboard = data
+        summaryReady = done
+        daily = data.daily
         sequence = data.sequence
         val current = card
         if (current != null && mode == Mode.Daily && result == null && pending == null && !data.active(current)) {
@@ -172,8 +187,19 @@ class Practice(app: Application) : AndroidViewModel(app) {
         result = null
         hint = false
         picture = null
+        pictureJob?.cancel()
+        pictureJob = null
+        support = null
+        sentenceError = ""
         review = null
         feedback = ""
+        notices = null
+        memoryJob?.cancel()
+        memoryJob = null
+        savingMemory = false
+        memoryError = ""
+        mnemonic = ""
+        memoryDraft = null
         pending = null
         stale = false
         advance = false
@@ -183,13 +209,14 @@ class Practice(app: Application) : AndroidViewModel(app) {
         val data = dashboard ?: return
         val next = if (mode == Mode.Daily) {
             val res = io { api.next(direction) }
+            daily = DailyProgress.from(res,daily)
             val q = res.optJSONObject("question")
             q?.let {
                 val raw = it.getJSONObject("word")
                 val saved = data.words.firstOrNull { word -> word.id == raw.getString("id") }
                 if (saved?.image == true) raw.put("image","saved")
                 CardData(Word(raw),Direction.entries.first { d -> d.key == q.getString("direction") },
-                    res.getJSONObject("study").getString("day"),sequence)
+                    res.getJSONObject("study").getString("day"),sequence,q.optBoolean("contextEligible"))
             }
         } else {
             queue.firstOrNull()?.let {
@@ -199,7 +226,9 @@ class Practice(app: Application) : AndroidViewModel(app) {
         }
         resetCard()
         card = next
+        mnemonic = next?.word?.mnemonic.orEmpty()
         done = next == null
+        summaryReady = false
         if (done) { stopAudio(); load() } else if (!background) audioTrigger++
     }
 
@@ -224,16 +253,58 @@ class Practice(app: Application) : AndroidViewModel(app) {
         stopRecording()
         if (current.word.sentence.isNotBlank()) hint = true
         if (current.word.image) {
-            picture = io {
-                val bytes = api.image(current.word.id)
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
-                while (maxOf(opts.outWidth,opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > 1200)
-                    opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
-                opts.inJustDecodeBounds = false
-                BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
-            }
+            picture = io { loadPicture(api,current.word.id) }
             if (picture != null) hint = true
+        }
+    }
+
+    private fun loadPicture(client: Api, id: String): Bitmap? {
+        val bytes = client.image(id)
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
+        while (maxOf(opts.outWidth,opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > 1200)
+            opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
+        opts.inJustDecodeBounds = false
+        return BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
+    }
+
+    // Post-answer media must never block the next question or consume a hint.
+    private fun revealPicture(current: CardData) {
+        if (!current.word.image || picture != null) return
+        val client = api
+        pictureJob = viewModelScope.launch {
+            try {
+                val image = io { loadPicture(client,current.word.id) }
+                if (card === current) picture = image
+            } catch (e: java.io.IOException) {
+                // Optional media can be unavailable offline.
+            } catch (e: HttpFailure) {
+                if (e.status == 401 && card === current) failure(e)
+            }
+        }
+    }
+
+    fun requestSentence() = runTask {
+        val current = card ?: return@runTask
+        if (mode != Mode.Daily || !current.supportsContext || support != null ||
+            result != null || pending != null || stale) return@runTask
+        stopRecording()
+        preparingSentence = true
+        sentenceError = ""
+        try {
+            val example = io { api.context(current.word) }
+            if (card === current) {
+                support = example
+                review = null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if ((e as? HttpFailure)?.status == 401) failure(e)
+            else sentenceError = t("Cümle alınamadı. Tekrar deneyebilir veya desteksiz devam edebilirsin.",
+                "Sentence unavailable. Retry or continue without support.")
+        } finally {
+            preparingSentence = false
         }
     }
 
@@ -249,7 +320,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
         val current = card ?: return
         if (loading || stale || result != null || answer.isBlank() || speechBusy) return
         val request = pending ?: Attempt(current,answer.trim(),hint,automatic,
-            checkSpelling = !automatic && review == null && dashboard?.supportsReview == true)
+            checkSpelling = !automatic && review == null && dashboard?.supportsReview == true,
+            support = support)
         pending = request
         runTask {
             val reply = io { api.grade(mode,request) }
@@ -267,10 +339,44 @@ class Practice(app: Application) : AndroidViewModel(app) {
             count++
             if (correct) score++
             if (mode == Mode.Daily) {
+                notices = DailyFeedback(reply)
+                revealPicture(current)
                 val update = reply.optJSONObject("update")
+                if (update?.optJSONObject("study") != null) daily = DailyProgress.from(update,daily)
                 sequence = update?.optJSONObject("progress")?.optInt("sequence",sequence+1) ?: sequence+1
             }
             advance = request.automatic && correct && voice == Voice.Auto && !background
+        }
+    }
+
+    fun saveMemory(text: String?) {
+        val current = card ?: return
+        if (mode != Mode.Daily || result != false || loading || savingMemory || text?.isBlank() == true) return
+        val client = api
+        savingMemory = true
+        memoryError = ""
+        memoryJob = viewModelScope.launch {
+            try {
+                val saved = io { client.mnemonic(current.word,text) }
+                if (card === current) {
+                    mnemonic = saved
+                    memoryDraft = null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (card !== current) return@launch
+                memoryError = when ((e as? HttpFailure)?.status) {
+                    401 -> { failure(e); return@launch }
+                    409 -> t("Kelime değişti. Çalışmayı yenile.","Word changed. Refresh your practice.")
+                    429 -> t("Biraz bekleyip tekrar dene.","Please wait before retrying.")
+                    else -> if (text == null) t("Öneri alınamadı. Kendin yazabilir veya tekrar deneyebilirsin.",
+                        "Suggestion unavailable. Write your own or try again.")
+                    else t("Kaydedilemedi. Tekrar dene.","Could not save. Please try again.")
+                }
+            } finally {
+                if (card === current) savingMemory = false
+            }
         }
     }
 

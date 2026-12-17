@@ -81,10 +81,14 @@ class Api(private val token: String? = null) {
         return (0 until ids.length()).map { ids.getString(it) }.toSet()
     }
     fun hard() = json("wordbox/hard/words").optJSONArray("words").objects().map(::Word)
-    fun image(id: String): ByteArray {
+    private fun wordPath(id: String): String {
         require(id.matches(Regex("[a-zA-Z0-9_-]+")))
-        return call("wordbox/words/"+id+"/image")
+        return "wordbox/words/$id"
     }
+    fun image(id: String) = call(wordPath(id)+"/image")
+    fun context(word: Word) = SentenceSupport.choose(json(wordPath(word.id)+"/context",JSONObject()),word.en)
+    fun mnemonic(word: Word, text: String?) =
+        json(wordPath(word.id)+"/mnemonic",word.mnemonicBody(text)).getString("mnemonic")
     fun transcribe(card: CardData, samples: ByteArray) = JSONObject(String(
         call("wordbox/transcribe?mode=word&language="+card.language,samples,true),Charsets.UTF_8)).getString("text")
 }

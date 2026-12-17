@@ -27,7 +27,14 @@ class Day(row: JSONObject) {
     val correct = row.optInt("correct")
     val wrong = row.optInt("incorrect")
     val total = correct + wrong
-    val introduced = row.optJSONArray("newWords")?.length() ?: 0
+    private val newWords = row.optJSONArray("newWords").objects()
+    val introduced = newWords.size
+    val distinct = buildSet {
+        row.optJSONArray("oldIds")?.let { ids ->
+            for (i in 0 until ids.length()) add(ids.getString(i))
+        }
+        newWords.forEach { add(it.getString("id")) }
+    }.size
     val percent = if (total == 0) 0 else (correct * 100 + total / 2) / total
 }
 
@@ -44,7 +51,9 @@ class Dashboard(data: JSONObject) {
     val studied = words.count { it.asked > 0 }
     val learned = words.count { it.raw.optBoolean("learned") }
     private val practice = data.optJSONObject("practice")
-    val remaining = practice?.getInt("remaining")
+    val daily = DailyProgress.from(data)
+    val tomorrow = data.optJSONObject("tomorrow")?.let { Forecast(it.getInt("reviewCount"),it.getInt("newLimit")) }
+    val remaining = daily.remaining
     val supportsReview = practice != null
     fun canStart(mode: Mode) = when (mode) {
         Mode.Daily -> true
@@ -56,8 +65,16 @@ class Dashboard(data: JSONObject) {
         date == card.day && sequence == card.sequence && progress.optString("activeDay") == date
 }
 
-data class CardData(val word: Word, val direction: Direction, val day: String, val sequence: Int) {
+data class CardData(val word: Word, val direction: Direction, val day: String, val sequence: Int,
+                    val contextEligible: Boolean = false) {
     val englishAnswer get() = direction == Direction.English
+    val supportsContext get() = contextEligible && direction == Direction.Turkish
+    fun visibleSentence(hint: Boolean, answered: Boolean, support: SentenceSupport?): String = when {
+        support != null -> support.sentence
+        answered -> word.sentence
+        hint -> example
+        else -> ""
+    }
     val prompt get() = if (englishAnswer) word.tr else word.en
     val answer get() = if (englishAnswer) word.en else word.tr
     val language get() = if (englishAnswer) "en" else "tr"
@@ -67,15 +84,17 @@ data class CardData(val word: Word, val direction: Direction, val day: String, v
 
 data class Attempt(val card: CardData, val text: String, val hint: Boolean, val automatic: Boolean,
                    val checkSpelling: Boolean = !automatic,
-                   val id: String = UUID.randomUUID().toString()) {
+                   val id: String = UUID.randomUUID().toString(),
+                   val support: SentenceSupport? = null) {
     fun body(mode: Mode) = JSONObject().apply {
         put("requestId", id)
         put("wordId", card.word.id)
         put("direction", card.direction.key)
         put("given", text)
         put("hint", hint)
-        put("context", false)
-        put("contextIndex", 0)
+        val context = support?.takeIf { mode == Mode.Daily && card.supportsContext }
+        put("context", context != null)
+        put("contextIndex", context?.index ?: 0)
         if (mode == Mode.Daily && automatic) put("onlyIfCorrect", true)
         if (!automatic && checkSpelling) put("checkSpelling", true)
     }
