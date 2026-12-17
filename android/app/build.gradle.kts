@@ -11,8 +11,8 @@ android {
         applicationId = "com.muhammetemrevatan.vocab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.4.3"
+        versionCode = 9
+        versionName = "0.4.4"
     }
     // Compress native libraries so all ABIs fit the signed updater's 64 MiB limit.
     packaging { jniLibs { useLegacyPackaging = true } }

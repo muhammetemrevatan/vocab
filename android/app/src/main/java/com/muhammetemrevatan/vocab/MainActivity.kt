@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
@@ -176,8 +178,8 @@ class MainActivity : ComponentActivity() {
                         })
                         Note(t("İki kısa ses yükseldiğinde konuşmaya başla. Sesler alçaldığında kayıt bitmiştir.",
                             "Speak when the two notes rise. Falling notes mean recording has stopped."))
-                        Note(t("Konuşma modunu kartta açabilirsin. Kısa ses kaydını Vocab üzerinden Cloudflare yazıya çevirir. Uygulamadan ayrıldığında dinleme durur.",
-                            "Turn on speaking mode on the card. Cloudflare transcribes short recordings via Vocab. Listening stops when you leave the app."))
+                        Note(t("Konuşma modu her kartta konuşmanı bekler. Sessizlikte bekleme süresi dolmaz. Kısa kayıtları Cloudflare yazıya çevirir. Doğru cevapta otomatik ilerler, diğer cevaplarda onayını bekler. Uygulamadan ayrıldığında dinleme durur.",
+                            "Speaking mode waits for you without a silence timeout on each card. Cloudflare transcribes short clips. Correct answers advance automatically. Other answers wait for confirmation. Listening stops when you leave the app."))
                     }
                     OutlinedButton(onClick={logout()}, enabled=!loading, modifier=Modifier.fillMaxWidth()) { Text(t("Çıkış yap","Log out")) }
                     Panel { UpdateSettings(vm, updates) }
@@ -381,7 +383,6 @@ class MainActivity : ComponentActivity() {
         Mode.Extra -> t("Ek çalışma","Extra practice")
         Mode.Hard -> t("Zor kelimeler","Hard words")
     }
-    val choices = listOf(t("Kapalı","Off"),t("Onayla","Confirm"),t("Otomatik geçiş","Auto-advance"))
     val keyPress = {
         when {
             result != null || stale -> next()
@@ -423,10 +424,17 @@ class MainActivity : ComponentActivity() {
                 Note(t("Bu tur · ","This round · ")+count+t(" cevap"," answers"))
             }
             if (speech) Surface(shape=Small,color=colors.surface) {
-                Box(Modifier.padding(horizontal=14.dp)) {
-                    Choice(t("Konuşma modu","Speaking mode"),choices[voice.ordinal],choices) {
-                        if (!loading || it == 0) speakMode(Voice.entries[it])
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end=10.dp)) {
+                        Text(t("Konuşma modu","Speaking mode"),fontWeight=FontWeight.Medium)
+                        Note(t("Dinle ve doğru cevapta otomatik geç","Listen and advance on correct answers"))
                     }
+                    val label = t("Konuşma modu","Speaking mode")
+                    Switch(checked = voice == Voice.Auto,
+                        onCheckedChange = { speakMode(if (it) Voice.Auto else Voice.Off) },
+                        enabled = voice == Voice.Auto || (!loading && !stale && pending == null),
+                        modifier = Modifier.semantics { contentDescription = label })
                 }
             }
             Surface(shape=Round,color=background,modifier=Modifier.fillMaxWidth()) {
@@ -472,6 +480,8 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.width(10.dp))
                             Text(if(speechBusy) audioStatus else if(current.englishAnswer) t("İngilizce söyle","Speak English") else t("Türkçe söyle","Speak Turkish"))
                         }
+                        if (retryNotice) Note(t("Ses net değil. Tekrar konuşmak için mikrofona dokun.",
+                            "Audio unclear. Tap the microphone to speak again."))
                         if (noiseFallback) Note(t("GTCRN açılamadı. Standart mod kullanılıyor.",
                             "GTCRN unavailable. Using Standard mode."))
                         Note(t("Sesini Cloudflare yazıya çevirir.","Cloudflare transcribes your audio."))

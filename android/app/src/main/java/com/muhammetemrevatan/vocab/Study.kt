@@ -5,7 +5,11 @@ import org.json.JSONObject
 import java.util.UUID
 
 enum class Mode(val route: String) { Daily("answer"), Extra("extra/answer"), Hard("hard/answer") }
-enum class Voice { Off, Confirm, Auto }
+enum class Voice { Off, Auto }
+
+// Cap back-to-back empty transcriptions if persistent background sounds pass the local gate.
+internal fun retrySpeech(automatic: Boolean, stopped: Boolean, answer: String, retries: Int) =
+    automatic && !stopped && answer.isBlank() && retries < 2
 enum class Direction(val key: String) { Mixed("mixed"), Turkish("en2tr"), English("tr2en") }
 
 fun JSONArray?.objects() = if (this == null) emptyList() else List(length()) { getJSONObject(it) }

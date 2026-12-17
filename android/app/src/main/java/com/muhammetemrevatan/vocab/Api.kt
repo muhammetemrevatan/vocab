@@ -93,6 +93,9 @@ class Api(private val token: String? = null) {
     fun context(word: Word) = SentenceSupport.choose(json(wordPath(word.id)+"/context",JSONObject()),word.en)
     fun mnemonic(word: Word, text: String?) =
         json(wordPath(word.id)+"/mnemonic",word.mnemonicBody(text)).getString("mnemonic")
-    fun transcribe(card: CardData, samples: ByteArray) = JSONObject(String(
-        call("wordbox/transcribe?mode=word&language="+card.language,samples,true),Charsets.UTF_8)).getString("text")
+    fun transcribe(card: CardData, clip: VoiceClip): String {
+        val path = "wordbox/transcribe?mode=word&language=" + card.language +
+            if (clip.speechDetectedLocally) "&capture=local-vad" else ""
+        return JSONObject(String(call(path, clip.pcm, true), Charsets.UTF_8)).getString("text")
+    }
 }

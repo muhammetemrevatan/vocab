@@ -24,7 +24,7 @@ func speechConfigured() bool {
 		strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN")) != ""
 }
 
-// The browser sends mono 16-bit PCM. Construct the container here so duration
+// Clients send mono 16-bit PCM. Construct the container here so duration
 // and format are bounded independently of any client-supplied metadata.
 func speechWAV(pcm []byte) []byte {
 	wav := make([]byte, 44+len(pcm))
@@ -66,14 +66,26 @@ func transcribeRoute(event *core.RequestEvent) error {
 		Success bool
 		Result  struct{ Text string }
 	}
-	err = aiRequest(ctx, endpoint, "Authorization", "Bearer "+strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN")), map[string]any{
-		"audio": speechWAV(pcm), "language": language, "task": "transcribe", "vad_filter": true,
-	}, &reply)
+	query := event.Request.URL.Query()
+	// A second speech gate can discard short words that already passed the
+	// on-device detector. Keep cloud filtering for other recording paths.
+	localGate := query.Get("mode") == "word" && query.Get("capture") == "local-vad"
+	input := map[string]any{
+		"audio": speechWAV(pcm), "language": language, "task": "transcribe", "vad_filter": !localGate,
+	}
+	if localGate {
+		input["condition_on_previous_text"] = false
+		if language == "en" {
+			// Give context only, never the expected answer or the card.
+			input["initial_prompt"] = "English spelling:"
+		}
+	}
+	err = aiRequest(ctx, endpoint, "Authorization", "Bearer "+strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN")), input, &reply)
 	if err != nil || !reply.Success {
 		return event.JSON(http.StatusBadGateway, map[string]string{"error": "Ses yazıya çevrilemedi. Tekrar dene veya cevabını yaz."})
 	}
 	text := strings.Join(strings.Fields(reply.Result.Text), " ")
-	switch event.Request.URL.Query().Get("mode") {
+	switch query.Get("mode") {
 	case "word":
 		text = wordTranscript(text)
 	case "sentence":

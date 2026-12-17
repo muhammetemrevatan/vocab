@@ -15,21 +15,27 @@ import kotlinx.coroutines.*
 enum class MicPhase { Idle, Preparing, Listening, Transcribing }
 
 class NoVoice : Exception()
+class VoiceClip(val pcm: ByteArray, val speechDetectedLocally: Boolean)
 class Mic {
     @Volatile private var done = false
     @Volatile private var cancelled = false
     fun finish() { done = true }
     fun cancel() { cancelled = true; done = true }
 
-    fun capture(mode: NoiseMode, model: () -> ByteArray, onReady: (Boolean) -> Unit): ByteArray {
-        val filter = if (mode == NoiseMode.Gtcrn) {
-            try { Gtcrn.open(model()) }
-            catch (e: Exception) { null }
-            catch (e: LinkageError) { null }
-        } else null
+    val stopped get() = done
+
+    private fun <T> optionalModel(load: () -> T): T? = try { load() }
+        catch (e: Exception) { null }
+        catch (e: LinkageError) { null }
+
+    fun capture(mode: NoiseMode, automatic: Boolean, model: (String) -> ByteArray,
+                onReady: (Boolean) -> Unit): VoiceClip {
+        val gate = optionalModel { SpeechGate.open(model("silero_vad.onnx")) }
+        val filter = if (mode == NoiseMode.Gtcrn) optionalModel { Gtcrn.open(model("gtcrn.onnx")) } else null
         val fallback = mode == NoiseMode.Gtcrn && filter == null
-        return VoicePipeline(filter).use { pipeline ->
-            record(pipeline, mode == NoiseMode.Standard || fallback) { onReady(fallback) }
+        return VoicePipeline(filter, gate, automatic).use { pipeline ->
+            val pcm = record(pipeline, mode == NoiseMode.Standard || fallback) { onReady(fallback) }
+            VoiceClip(pcm, gate != null)
         }
     }
 

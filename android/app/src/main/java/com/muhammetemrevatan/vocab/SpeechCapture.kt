@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 // 16 kHz mono PCM, one 20 ms frame at a time. Used for both manual and automatic dictation.
-internal class SpeechCapture {
+internal class SpeechCapture(private val waitForSpeech: Boolean = false) {
     companion object {
         const val FRAME = 320
         const val MAX_FRAMES = 750
@@ -30,7 +30,13 @@ internal class SpeechCapture {
     private var low = 0.0
     val heard get() = first >= 0
 
-    fun push(frame: ShortArray): Boolean {
+    fun push(frame: ShortArray, speech: Boolean? = null): Boolean {
+        // Discard idle audio locally. Keep only a short lead-in across boundaries,
+        // including the detector's warm-up, without stopping the microphone.
+        if (waitForSpeech && !heard && frames >= 150) {
+            audio.copyInto(audio, 0, (frames - MIN_LISTEN) * FRAME, frames * FRAME)
+            frames = MIN_LISTEN
+        }
         require(frame.size == FRAME && frames < MAX_FRAMES)
         val offset = frames * FRAME
         var energy = 0.0
@@ -50,6 +56,22 @@ internal class SpeechCapture {
         // Bluetooth and speaker latency vary. Reject actual chime tones, not all early speech.
         val cue = frames < 35 && rms > 20 && cueCoefficients.any { isCue(offset,energy,it) }
         if (cue) audio.fill(0,offset,offset+FRAME)
+        if (speech != null) {
+            if (speech && !cue) {
+                // Cover the model's two-window onset delay as well as soft consonants.
+                if (!heard) first = maxOf(0, frames - 6)
+                last = frames
+            }
+        } else {
+            detectByEnergy(offset, energy, changeEnergy, rms, cue)
+        }
+        frames++
+        return frames == MAX_FRAMES ||
+            (heard && frames >= MIN_LISTEN && frames - 1 - last >= END_PAUSE && recent == 0)
+    }
+
+    // Fallback for devices unable to load the native model.
+    private fun detectByEnergy(offset: Int, energy: Double, changeEnergy: Double, rms: Double, cue: Boolean) {
         // Reject steady low-frequency hum without discarding the harmonics of lower voices.
         val active = !cue && rms >= maxOf(38.0,noise * 1.2)
         val voiced = active && changeEnergy > energy * 0.004 && periodic(offset)
@@ -73,9 +95,6 @@ internal class SpeechCapture {
             }
             last = frames
         }
-        frames++
-        return frames == MAX_FRAMES ||
-            (heard && frames >= MIN_LISTEN && frames - 1 - last >= END_PAUSE && recent == 0)
     }
 
     // Goertzel power at a microphone cue frequency relative to the complete frame.

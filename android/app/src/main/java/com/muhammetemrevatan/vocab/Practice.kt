@@ -15,6 +15,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
         it.name == prefs.getString("noiseMode", null)
     } ?: NoiseMode.Standard)
         private set
+    var retryNotice by mutableStateOf(false)
+        private set
     var noiseFallback by mutableStateOf(false)
         private set
 
@@ -206,6 +208,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetCard() {
+        retryNotice = false
         exampleDraft = null
         exampleError = ""
         answer = ""
@@ -442,6 +445,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopRecording() {
+        retryNotice = false
         recording?.cancel()
         recording = null
         mic?.cancel()
@@ -465,43 +469,61 @@ class Practice(app: Application) : AndroidViewModel(app) {
         }
         val current = card ?: return
         if (background || loading || result != null || stale || pending != null || exampleDraft != null) return
+        retryNotice = false
         val mode = noiseMode
+        val automatic = voice == Voice.Auto
         noiseFallback = false
-        val device = Mic()
-        mic = device
-        micPhase = MicPhase.Preparing
         error = ""
         recording = viewModelScope.launch {
-            var auto = false
-            try {
-                val samples = io {
-                    device.capture(mode, {
-                        getApplication<Application>().assets.open("gtcrn.onnx").use { it.readBytes() }
-                    }) { fallback ->
-                        viewModelScope.launch {
-                            if (mic === device && micPhase == MicPhase.Preparing) {
-                                noiseFallback = fallback
-                                micPhase = MicPhase.Listening
+            var retries = 0
+            while (isActive && card === current && !background && !stale) {
+                val device = Mic()
+                mic = device
+                micPhase = MicPhase.Preparing
+                try {
+                    val clip = io {
+                        device.capture(mode, automatic, { name ->
+                            getApplication<Application>().assets.open(name).use { it.readBytes() }
+                        }) { fallback ->
+                            viewModelScope.launch {
+                                if (mic === device && micPhase == MicPhase.Preparing) {
+                                    noiseFallback = fallback
+                                    micPhase = MicPhase.Listening
+                                }
                             }
                         }
                     }
+                    if (background || mic !== device || card !== current) return@launch
+                    micPhase = MicPhase.Transcribing
+                    val text = io { api.transcribe(current, clip) }
+                    if (text.isBlank()) throw HttpFailure(422)
+                    if (background || mic !== device || card !== current) return@launch
+                    answer = text
+                    review = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (mic !== device || background || card !== current || stale) return@launch
+                    val unclear = e is NoVoice || (e as? HttpFailure)?.status == 422
+                    if (automatic && unclear && device.stopped) return@launch
+                    if (unclear && retrySpeech(automatic, device.stopped, answer, retries)) {
+                        // Fresh capture, never re-upload the same audio or submit an empty answer.
+                        retries++
+                        micPhase = MicPhase.Preparing
+                        delay(300L * retries)
+                        continue
+                    }
+                    if (automatic && unclear) retryNotice = true else failure(e)
+                    return@launch
+                } finally {
+                    if (mic === device) {
+                        mic = null
+                        micPhase = MicPhase.Idle
+                    }
                 }
-                micPhase = MicPhase.Transcribing
-                val text = io { api.transcribe(current,samples) }
-                if (text.isBlank()) throw HttpFailure(422)
-                if (background || card !== current) return@launch
-                answer = text
-                review = null
-                auto = voice == Voice.Auto
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { failure(e) }
-            finally {
-                if (mic === device) {
-                    mic = null
-                    micPhase = MicPhase.Idle
-                }
+                if (automatic && voice == Voice.Auto) submit(true)
+                return@launch
             }
-            if (auto) submit(true)
         }
     }
     override fun onCleared() { stopAudio() }
