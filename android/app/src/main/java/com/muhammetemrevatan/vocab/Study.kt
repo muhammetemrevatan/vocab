@@ -107,15 +107,3 @@ data class Attempt(val card: CardData, val text: String, val hint: Boolean, val 
 }
 
 enum class ReviewReason { Speech, Spelling }
-
-class SilenceDetector {
-    private var speech = 0
-    private var quiet = 0
-    val heard get() = speech >= 3
-    // 20 ms of 16 kHz mono audio per frame.
-    fun push(samples: ShortArray): Boolean {
-        val energy = samples.sumOf { it.toLong() * it }
-        if (energy >= 68719L * samples.size) { speech++; quiet = 0 } else quiet++
-        return heard && quiet >= 40
-    }
-}

@@ -69,18 +69,11 @@ internal object MicCue {
 // One pair per recording, including a cancelled or interrupted recording.
 internal class MicFeedback(private val play: (Boolean) -> Boolean) {
     private var listening = false
-    private var echoFrames = 0
 
     fun ready() {
         if (listening) return
         listening = true
-        if (play(true)) echoFrames = 9
-    }
-
-    fun detectFrame(): Boolean {
-        if (echoFrames == 0) return true
-        echoFrames--
-        return false
+        play(true)
     }
 
     fun stopped() {

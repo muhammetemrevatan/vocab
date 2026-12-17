@@ -67,13 +67,4 @@ class StudyTest {
         assertFalse(state.canStart(Mode.Hard))
     }
 
-    @Test fun silenceAfterSpeechAndNoSpeech() {
-        val vad = SilenceDetector()
-        val blank = ShortArray(320)
-        repeat(60) { assertFalse(vad.push(blank)) }
-        assertFalse(vad.heard)
-        repeat(4) { assertFalse(vad.push(ShortArray(320) { 1000 })) }
-        repeat(39) { assertFalse(vad.push(blank)) }
-        assertTrue(vad.push(blank))
-    }
 }

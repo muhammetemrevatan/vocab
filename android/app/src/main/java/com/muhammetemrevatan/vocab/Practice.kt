@@ -48,8 +48,15 @@ class Practice(app: Application) : AndroidViewModel(app) {
     var pending by mutableStateOf<Attempt?>(null)
     var advance by mutableStateOf(false)
     var audioTrigger by mutableIntStateOf(0)
-    var audioStatus by mutableStateOf("")
-    var speechBusy by mutableStateOf(false)
+    var micPhase by mutableStateOf(MicPhase.Idle)
+        private set
+    val speechBusy get() = micPhase != MicPhase.Idle
+    val audioStatus get() = when (micPhase) {
+        MicPhase.Idle -> ""
+        MicPhase.Preparing -> t("Mikrofon hazırlanıyor…","Preparing microphone…")
+        MicPhase.Listening -> t("Dinliyorum · Durdur","Listening · Stop")
+        MicPhase.Transcribing -> t("Yazıya çevriliyor…","Transcribing…")
+    }
     private var recording: Job? = null
     private var mic: Mic? = null
     private var queue = emptyList<Word>()
@@ -104,7 +111,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
         }
         error = when {
             code == 429 -> t("Biraz bekleyip tekrar dene.","Please wait before retrying.")
-            code == 422 || e is NoVoice -> t("Sesini duyamadım. Tekrar dene.","No speech detected. Try again.")
+            e is NoVoice -> t("Mikrofon konuşma algılamadı. Tekrar dene.","No speech detected by the microphone. Try again.")
+            code == 422 -> t("Ses kaydedildi ama anlaşılamadı. Tekrar söyle.","Audio recorded, but the words were unclear. Try again.")
             !signedIn && code in listOf(400,401,403) -> t("Giriş bilgilerini ve hesap onayını kontrol et.","Check your credentials and account approval.")
             e is SecurityException || e is IllegalStateException -> t("Mikrofonu ve izinlerini kontrol et.","Check the microphone and its permission.")
             pending != null -> t("Yanıt doğrulanamadı. Aynı gönderimi tekrar dene.","Could not verify the answer. Retry the same submission.")
@@ -385,8 +393,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         recording = null
         mic?.cancel()
         mic = null
-        speechBusy = false
-        audioStatus = ""
+        micPhase = MicPhase.Idle
     }
     fun stopAudio() {
         stopRecording()
@@ -399,27 +406,29 @@ class Practice(app: Application) : AndroidViewModel(app) {
         if (choice != Voice.Off && answer.isBlank() && result == null) audioTrigger++
     }
     fun record() {
-        if (speechBusy) { mic?.finish(); return }
+        if (speechBusy) {
+            if (micPhase == MicPhase.Listening) mic?.finish()
+            return
+        }
         val current = card ?: return
         if (background || loading || result != null || stale || pending != null) return
         val device = Mic()
         mic = device
-        speechBusy = true
+        micPhase = MicPhase.Preparing
         error = ""
-        audioStatus = t("Mikrofon hazırlanıyor…","Preparing microphone…")
         recording = viewModelScope.launch {
             var auto = false
             try {
                 val samples = io {
                     device.capture {
                         viewModelScope.launch {
-                            if (mic === device) audioStatus = t("Dinliyorum…","Listening…")
+                            if (mic === device && micPhase == MicPhase.Preparing) micPhase = MicPhase.Listening
                         }
                     }
                 }
-                audioStatus = t("Yazıya çevriliyor…","Transcribing…")
+                micPhase = MicPhase.Transcribing
                 val text = io { api.transcribe(current,samples) }
-                if (text.isBlank()) throw NoVoice()
+                if (text.isBlank()) throw HttpFailure(422)
                 if (background || card !== current) return@launch
                 answer = text
                 review = null
@@ -429,8 +438,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
             finally {
                 if (mic === device) {
                     mic = null
-                    speechBusy = false
-                    audioStatus = ""
+                    micPhase = MicPhase.Idle
                 }
             }
             if (auto) submit(true)

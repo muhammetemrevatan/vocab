@@ -30,24 +30,11 @@ class MicCueTest {
         assertEquals(listOf(true, false), cues)
     }
 
-    @Test fun chimeEchoDoesNotTriggerEndOfSpeech() {
-        val feedback = MicFeedback { true }
-        val detector = SilenceDetector()
+    @Test fun unavailableOutputStillClosesOnce() {
+        val cues = mutableListOf<Boolean>()
+        val feedback = MicFeedback { cues.add(it); false }
         feedback.ready()
-        val loud = ShortArray(320) { 2300 }
-        val quiet = ShortArray(320)
-        repeat(9) { if (feedback.detectFrame()) detector.push(loud) }
-        repeat(42) { assertFalse(detector.push(quiet)) }
-        assertFalse(detector.heard)
-        repeat(3) { assertTrue(feedback.detectFrame()); detector.push(loud) }
-        repeat(39) { assertFalse(detector.push(quiet)) }
-        assertTrue(detector.push(quiet))
-    }
-
-    @Test fun unavailableOutputKeepsDetectionActive() {
-        val feedback = MicFeedback { false }
-        feedback.ready()
-        assertTrue(feedback.detectFrame())
         feedback.stopped()
+        assertEquals(listOf(true,false),cues)
     }
 }

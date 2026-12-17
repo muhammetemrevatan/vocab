@@ -422,9 +422,10 @@ class MainActivity : ComponentActivity() {
                         "No match. Nothing saved. Edit or speak again."),color=colors.primary)
                     if (speech && result==null && !stale && pending == null) {
                         FilledTonalButton(onClick={ if(speechBusy) record() else speakMode(null) },
-                            enabled=!loading,shape=Small,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
+                            enabled=!loading && (!speechBusy || micPhase == MicPhase.Listening),
+                            shape=Small,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
                             Canvas(Modifier.size(24.dp)) {
-                                val paint = if (speechBusy) Color(0xffeb6565) else if (dark) Color(0xffbbc5ff) else Indigo
+                                val paint = if (micPhase == MicPhase.Listening) Color(0xffeb6565) else if (dark) Color(0xffbbc5ff) else Indigo
                                 drawRoundRect(paint,androidx.compose.ui.geometry.Offset(8.dp.toPx(),1.dp.toPx()),
                                     androidx.compose.ui.geometry.Size(8.dp.toPx(),13.dp.toPx()),androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
                                 drawArc(paint,0f,180f,false,androidx.compose.ui.geometry.Offset(4.dp.toPx(),3.dp.toPx()),
