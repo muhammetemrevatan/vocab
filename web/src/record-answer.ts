@@ -1,4 +1,5 @@
 import { translate } from "./i18n.ts";
+import { closeVoiceContext, playMicCue } from "./mic-cue.ts";
 
 export class SpeechDetector {
   private voiced = 0;
@@ -71,6 +72,8 @@ export async function recordAnswer(
   let capture: AudioWorkletNode | undefined;
   let timer: number | undefined;
   let released = false;
+  let listening = false;
+  let ignoreEchoFrames = 0;
   const release = () => {
     if (released) return;
     released = true;
@@ -80,7 +83,8 @@ export async function recordAnswer(
     capture?.port.postMessage("stop");
     capture?.port.close();
     capture?.disconnect();
-    if (!sessionContext && context.state !== "closed") void context.close();
+    if (listening) playMicCue(context, false);
+    if (!sessionContext) closeVoiceContext(context);
   };
   signal.addEventListener("abort", release, { once: true });
   const frames: Float32Array[] = [];
@@ -126,13 +130,22 @@ export async function recordAnswer(
       microphone.getAudioTracks()[0]!.onended = () =>
         reject(new Error("Microphone disconnected"));
       node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+        if (released) return;
+        if (!listening) {
+          // Wait for real input, including when permission or device setup is slow.
+          listening = true;
+          if (playMicCue(context, true)) ignoreEchoFrames = 9;
+          onReady(finish);
+        }
+        // Keep the first syllable in the audio. Ignore only detection during the
+        // opening cue and its short echo (9 x 20 ms).
         frames.push(data);
-        if (detector.push(data) || frames.length >= 750) finish();
+        if (ignoreEchoFrames > 0) ignoreEchoFrames--;
+        else if (detector.push(data) || frames.length >= 750) finish();
       };
       source!.connect(node);
       node.connect(context.destination);
       timer = window.setTimeout(finish, 15000);
-      onReady(finish);
     });
   } finally {
     signal.removeEventListener("abort", release);

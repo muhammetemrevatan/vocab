@@ -300,11 +300,17 @@ class Practice(app: Application) : AndroidViewModel(app) {
         mic = device
         speechBusy = true
         error = ""
-        audioStatus = t("Dinliyorum…","Listening…")
+        audioStatus = t("Mikrofon hazırlanıyor…","Preparing microphone…")
         recording = viewModelScope.launch {
             var auto = false
             try {
-                val samples = io { device.capture() }
+                val samples = io {
+                    device.capture {
+                        viewModelScope.launch {
+                            if (mic === device) audioStatus = t("Dinliyorum…","Listening…")
+                        }
+                    }
+                }
                 audioStatus = t("Yazıya çevriliyor…","Transcribing…")
                 val text = io { api.transcribe(current,samples) }
                 if (text.isBlank()) throw NoVoice()

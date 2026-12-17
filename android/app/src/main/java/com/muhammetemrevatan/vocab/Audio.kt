@@ -21,7 +21,7 @@ class Mic {
     fun cancel() { cancelled = true; done = true }
 
     @SuppressLint("MissingPermission")
-    fun capture(): ByteArray {
+    fun capture(onReady: () -> Unit): ByteArray {
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(min > 0)
         val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
@@ -29,9 +29,10 @@ class Mic {
         val output = ByteBuffer.allocate(16000*2*15).order(ByteOrder.LITTLE_ENDIAN)
         val frame = ShortArray(320)
         val detector = SilenceDetector()
+        val feedback = MicFeedback(MicCue::play)
         try {
             check(recorder.state == AudioRecord.STATE_INITIALIZED)
-            if (cancelled) throw CancellationException()
+            if (done) throw CancellationException()
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
             while (!done && output.remaining() >= 640) {
@@ -41,13 +42,20 @@ class Mic {
                     check(n > 0)
                     read += n
                 }
-                if (read != frame.size) break
+                if (read != frame.size || done) break
+                if (output.position() == 0) {
+                    feedback.ready()
+                    onReady()
+                }
+                // Keep early syllables. Only gate detection while the cue may echo.
                 for (sample in frame) output.putShort(sample)
-                if (detector.push(frame)) break
+                if (feedback.detectFrame() && detector.push(frame)) break
             }
         } finally {
             try { if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop() }
-            finally { recorder.release() }
+            finally {
+                try { recorder.release() } finally { feedback.stopped() }
+            }
         }
         if (cancelled) throw CancellationException()
         if (!detector.heard || output.position() < 3200) throw NoVoice()

@@ -40,7 +40,7 @@ test("a speaking session reuses its capture module but releases each recording",
   }) } });
   stub(globalThis, "AudioWorkletNode", class {
     port = { close() {}, postMessage(message) { if (message === "stop") processors++; } };
-    connect() {}
+    connect() { queueMicrotask(() => this.port.onmessage({ data: new Float32Array(320) })); }
     disconnect() {}
   });
   const context = {

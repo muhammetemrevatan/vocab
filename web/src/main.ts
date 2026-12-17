@@ -10,6 +10,7 @@ import { GrammarPractice, grammarPractice } from "./grammar";
 import { SentencePractice, sentencePractice } from "./sentences";
 import { applyAnswerUpdate } from "./answer-state";
 import { bindVoice, canRecordVoice } from "./voice";
+import { closeVoiceContext } from "./mic-cue";
 import "./style.css";
 import * as api from "./api";
 import type { AnswerInput, AppState, Tab, Word, StatisticsKind } from "./types";
@@ -291,8 +292,7 @@ function stopSpeaking() {
   window.clearTimeout(advanceTimer);
   releaseVoice?.();
   releaseVoice = undefined;
-  if (speakingContext && speakingContext.state !== "closed")
-    void speakingContext.close();
+  if (speakingContext) closeVoiceContext(speakingContext);
   speakingContext = undefined;
   if (view?.speakingMode) view.speakingMode = "off";
 }

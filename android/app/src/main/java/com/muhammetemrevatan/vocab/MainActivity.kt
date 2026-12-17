@@ -159,6 +159,8 @@ class MainActivity : ComponentActivity() {
                     }
                     Panel {
                         Text(t("Sesli çalışma","Voice practice"),fontWeight=FontWeight.Bold)
+                        Note(t("İki kısa ses yükseldiğinde konuşmaya başla. Sesler alçaldığında kayıt bitmiştir.",
+                            "Speak when the two notes rise. Falling notes mean recording has stopped."))
                         Note(t("Konuşma modunu kartta açabilirsin. Kısa ses kaydını Vocab üzerinden Cloudflare yazıya çevirir. Uygulamadan ayrıldığında dinleme durur.",
                             "Turn on speaking mode on the card. Cloudflare transcribes short recordings via Vocab. Listening stops when you leave the app."))
                     }
