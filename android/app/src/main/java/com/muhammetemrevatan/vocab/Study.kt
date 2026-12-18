@@ -21,11 +21,20 @@ class Word(val raw: JSONObject) {
     val tr = raw.getString("tr")
     val asked = raw.optInt("asked")
     val correct = raw.optInt("correct")
+    val learned = raw.optBoolean("learned")
+    val hints = raw.optInt("hintUsed")
+    val difficulty = raw.optDouble("difficulty",1.0)
+    val lastAsked get() = wordDate(raw.optString("lastAskedDate",""))
     val sentence = raw.optString("sentence")
     val translation = raw.optString("sentenceTr")
     val image = raw.optString("image").isNotBlank()
     val mnemonic = raw.optString("mnemonic")
 
+    // The learned endpoint returns WordState without the image from WordView.
+    fun withLearningState(state: JSONObject): Word {
+        if (image) state.put("image",raw.getString("image"))
+        return Word(state)
+    }
 }
 
 class Day(row: JSONObject) {
@@ -57,14 +66,18 @@ class Dashboard(data: JSONObject) {
     private val mistakeId = progress.optString("hintEditWordId").takeIf { data.canEditMistake(it) }
     fun mayEditMistake(id: String) = id == mistakeId
     fun replaceWord(word: Word) {
-        words = words.map { if (it.id == word.id) word else it }
+        val index = words.indexOfFirst { it.id == word.id }
+        words = if (index < 0) listOf(word) + words else words.toMutableList().apply { set(index,word) }
+    }
+    fun removeWord(id: String) {
+        words = words.filterNot { it.id == id }
     }
     val days = data.optJSONArray("dailyStats").objects().map(::Day).sortedByDescending { it.date }
     val today = days.find { it.date == date } ?: Day(JSONObject().put("date",date))
     val speech = data.optBoolean("speechEnabled")
     val locked = data.optBoolean("wordEditingLocked",true)
-    val studied = words.count { it.asked > 0 }
-    val learned = words.count { it.raw.optBoolean("learned") }
+    val studied get() = words.count { it.asked > 0 }
+    val learned get() = words.count { it.learned }
     private val practice = data.optJSONObject("practice")
     val daily = DailyProgress.from(data)
     val tomorrow = data.optJSONObject("tomorrow")?.let { Forecast(it.getInt("reviewCount"),it.getInt("newLimit")) }

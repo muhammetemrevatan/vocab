@@ -11,8 +11,6 @@ import androidx.activity.viewModels
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -308,47 +306,6 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun Metric(label: String,value: String) {
     Column { Text(value,fontSize=24.sp,fontWeight=FontWeight.Bold); Note(label) }
-}
-
-@Composable private fun Words(vm: Practice,d: Dashboard) = with(vm) {
-    var query by remember { mutableStateOf("") }
-    var reviewId by remember { mutableStateOf<String?>(null) }
-    reviewId?.let { id ->
-        val selected = remember(d.words,id) { d.words.find { it.id == id } }
-        if (selected != null) ReviewStagesDialog(vm,selected,d.reviewIntervals) { reviewId = null }
-    }
-    val list = remember(d.words,query) { d.words.filter { it.en.contains(query,true) || it.tr.contains(query,true) } }
-    Column(Modifier.fillMaxSize().padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Title(t("Kelimelerim","My words"))
-        OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=Small,
-            placeholder={Text(t("Kelime veya anlam ara","Search words or meanings"))},leadingIcon={Icon(Icons.Default.Search,null)})
-        Note(list.size.toString()+t(" kelime"," words"))
-        if (d.locked) Note(t("Kelimeleri düzenlemek için günlük çalışmayı iki yönde tamamla.",
-            "Finish today’s practice in both directions to edit words."))
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)) {
-            items(list,key={it.id}) { word ->
-                Panel {
-                    Text(word.en,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                    Text(word.tr)
-                    if (word.asked>0) Note(t("Doğru ","Correct ")+word.correct+" / "+word.asked)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp),
-                        verticalAlignment=Alignment.CenterVertically) {
-                        FilledTonalButton(onClick={ reviewId=word.id },modifier=Modifier.weight(1.6f),
-                            shape=Small,contentPadding=PaddingValues(6.dp,10.dp)) {
-                            Text(t("Tekrar aşamaları","Review stages"),textAlign=TextAlign.Center)
-                        }
-                        OutlinedButton(onClick={ openWord(word) },enabled=!d.locked && !loading,
-                            modifier=Modifier.weight(1f),shape=Small,contentPadding=PaddingValues(6.dp,10.dp),
-                            colors=ButtonDefaults.outlinedButtonColors(disabledContentColor=colors.onSurfaceVariant)) {
-                            Icon(if (d.locked) Icons.Default.Lock else Icons.Default.Edit,null,Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(t("Düzenle","Edit"))
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable private fun Stats(vm: Practice,d: Dashboard) = with(vm) {

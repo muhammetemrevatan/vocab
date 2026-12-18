@@ -47,7 +47,7 @@ class SessionStore(context: Context) {
 class HttpFailure(val status: Int) : Exception()
 class Api(private val token: String? = null) {
     private fun call(path: String, body: ByteArray? = null,
-                     contentType: String = "application/json", method: String = "POST"): ByteArray {
+                     contentType: String = "application/json", method: String = if (body == null) "GET" else "POST"): ByteArray {
         val conn = URL("https://vocab.muhammetemrevatan.com/api/" + path).openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false
@@ -55,8 +55,8 @@ class Api(private val token: String? = null) {
             conn.connectTimeout = 12000
             conn.readTimeout = 30000
             token?.let { conn.setRequestProperty("Authorization", it) }
+            conn.requestMethod = method
             if (body != null) {
-                conn.requestMethod = method
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type",contentType)
                 conn.setFixedLengthStreamingMode(body.size)
@@ -94,13 +94,26 @@ class Api(private val token: String? = null) {
         require(id.matches(Regex("[a-zA-Z0-9_-]+")))
         return "wordbox/words/$id"
     }
-    fun saveWord(id: String, draft: WordDraft): Word {
+    fun saveWord(id: String?, draft: WordDraft): Word {
         require(draft.valid)
+        if (id == null) return Word(json("wordbox/words", draft.body()))
         val response = call(wordPath(id), draft.body().toString().toByteArray(), method = "PATCH")
         return Word(JSONObject(String(response, Charsets.UTF_8)))
     }
-    fun suggestWord(id: String, draft: WordDraft) = draft.suggested(json("wordbox/ai/word",
-        JSONObject().put("wordId",id).put("word",draft.en.trim())))
+
+    fun deleteWord(id: String) {
+        val response = call(wordPath(id), method = "DELETE")
+        if (!JSONObject(String(response, Charsets.UTF_8)).optBoolean("deleted")) throw HttpFailure(502)
+    }
+
+    fun setLearned(word: Word, learned: Boolean): Word {
+        val state = json(wordPath(word.id) + "/learned", JSONObject().put("learned", learned))
+        if (state.getString("id") != word.id || state.getBoolean("learned") != learned) throw HttpFailure(502)
+        return word.withLearningState(state)
+    }
+
+    fun suggestWord(id: String?, draft: WordDraft) = draft.suggested(json("wordbox/ai/word",
+        draft.suggestionBody(id)))
     fun uploadImage(id: String, image: WordImage): String {
         val boundary = java.util.UUID.randomUUID().toString()
         val response = call(wordPath(id)+"/image",image.multipart(boundary),"multipart/form-data; boundary=$boundary")

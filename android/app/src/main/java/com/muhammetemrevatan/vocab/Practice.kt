@@ -247,9 +247,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         if (client !== api) return
         dashboard = data
         editor?.let { edit ->
-            val latest = data.words.firstOrNull { it.id == edit.saved.id }
-            if (latest == null || WordDraft(latest) != WordDraft(edit.saved) ||
-                (if (edit.mistake) !data.mayEditMistake(edit.saved.id) else data.locked)) {
+            if (edit.conflictsWith(data)) {
                 edit.conflict = true
                 edit.error = t("Kelime veya düzenleme izni değişti. Kapatıp yeniden aç.",
                     "The word or editing permission changed. Close and reopen.")
@@ -414,6 +412,39 @@ class Practice(app: Application) : AndroidViewModel(app) {
 
     val canEditCard get() = canEditAnsweredWord(mode, result, mistakeEdit, dashboard?.locked != false)
 
+    fun addWord() {
+        if (loading || editor != null || card != null || done || dashboard?.locked != false) return
+        error = ""
+        editor = WordEditor()
+    }
+
+    fun changeLibraryWord(word: Word, action: LibraryAction) = runTask {
+        val data = dashboard ?: return@runTask
+        if (editor != null || card != null || done || data.words.none { it === word }) return@runTask
+        try {
+            if (action == LibraryAction.Delete) {
+                io { api.deleteWord(word.id) }
+                data.removeWord(word.id)
+            } else {
+                val saved = io { api.setLearned(word,!word.learned) }
+                data.replaceWord(saved)
+            }
+        } catch (e: HttpFailure) {
+            if (e.status != 404) throw e
+            data.removeWord(word.id)
+            error = t("Kelime artık listende yok.","This word is no longer in your list.")
+        }
+        // Changing either direction's due date or removing a word can change today's queue and locks.
+        try {
+            load()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            if ((e as? HttpFailure)?.status == 401) throw e
+            error = t("Liste güncellendi. Günlük planı almak için yenile.",
+                "List updated. Refresh to reload today's practice plan.")
+        }
+    }
+
     fun openWord(word: Word) {
         if (loading || savingMemory || editor != null || pending != null || stale || exampleDraft != null) return
         val mistake = card != null && mode == Mode.Daily
@@ -473,7 +504,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         val edit = editor ?: return@runTask
         if (edit.readingImage || stale || edit.conflict) return@runTask
         val draft = edit.draft
-        val id = edit.saved.id
+        val id = edit.saved?.id
         edit.error = ""
         var uploading = false
         try {
@@ -482,18 +513,19 @@ class Practice(app: Application) : AndroidViewModel(app) {
                 return@runTask
             }
             if (!edit.canSave) return@runTask
-            if (draft != WordDraft(edit.saved)) {
+            if (edit.textChanged) {
                 val saved = io { api.saveWord(id, draft) }
-                edit.saved = saved
-                edit.draft = WordDraft(saved)
+                // A failed image upload must retry against this id, never create the word again.
+                edit.acceptSavedWord(saved)
                 applyWord(saved)
             }
             edit.image?.let { image ->
                 uploading = true
-                val name = io { api.uploadImage(id, image) }
-                val saved = Word(org.json.JSONObject(edit.saved.raw.toString()).put("image", name))
+                val target = requireNotNull(edit.saved)
+                val name = io { api.uploadImage(target.id, image) }
+                val saved = Word(org.json.JSONObject(target.raw.toString()).put("image", name))
                 applyWord(saved)
-                if (card?.word?.id == id) picture = edit.preview
+                if (card?.word?.id == target.id) picture = edit.preview
             }
             closeWord()
         } catch (e: CancellationException) { throw e }

@@ -58,7 +58,7 @@ class WordEditTest {
         editor.proposal = null
         assertTrue(editor.canSave)
         assertEquals("köprü / bağ",editor.draft.tr)
-        assertEquals("köprü",editor.saved.tr)
+        assertEquals("köprü",editor.saved?.tr)
         assertFalse(editor.needsHint)
     }
 

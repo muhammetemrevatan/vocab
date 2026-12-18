@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
     }
     val busy = loading || edit.readingImage
     val enabled = !busy && !edit.conflict
+    val saved = edit.saved
     val draft = edit.draft
     val proposal = edit.proposal
     androidx.compose.ui.window.Dialog(
@@ -32,8 +33,9 @@ import androidx.compose.ui.unit.dp
         Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 18.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp),verticalAlignment = Alignment.CenterVertically) {
-                    Title(t("Kelimeyi düzenle","Edit word"),24)
-                    Spacer(Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Title(if (edit.creating) t("Kelime ekle","Add word") else t("Kelimeyi düzenle","Edit word"),24)
+                    }
                     IconButton(enabled = !busy,onClick = { closeWord() }) {
                         Icon(Icons.Default.Close,t("Vazgeç","Cancel"))
                     }
@@ -76,11 +78,11 @@ import androidx.compose.ui.unit.dp
                                 val image = edit.preview ?: edit.originalPicture
                                 if (image != null) Image(image.asImageBitmap(),draft.en,
                                     Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(Small))
-                                else if (edit.saved.image) Note(t("Mevcut görsel korunacak.","The saved image will be kept."))
+                                else if (saved?.image == true) Note(t("Mevcut görsel korunacak.","The saved image will be kept."))
                                 OutlinedButton(onClick = {
                                     picker.launch(arrayOf("image/jpeg","image/png","image/webp"))
                                 }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (edit.saved.image || edit.image != null) t("Görseli değiştir","Replace image")
+                                    Text(if (saved?.image == true || edit.image != null) t("Görseli değiştir","Replace image")
                                         else t("Görsel ekle","Add image"))
                                 }
                                 if (edit.image != null) TextButton(onClick = {
@@ -95,15 +97,17 @@ import androidx.compose.ui.unit.dp
                 }
                 if (proposal == null) {
                     if (edit.needsHint) Note(t("İpucu için bir cümle veya görsel ekle.","Add a sentence or image as a hint."))
-                    else if (!draft.valid) Note(t("Kelime, anlam ve alan uzunluklarını kontrol et.",
+                    else if (!draft.valid && (draft.en.isNotBlank() || draft.tr.isNotBlank())) Note(t("Kelime, anlam ve alan uzunluklarını kontrol et.",
                         "Check the word, meaning and field lengths."))
-                    if (edit.saved.mnemonic.isNotBlank() && (edit.saved.en != draft.en.trim() || edit.saved.tr != draft.tr.trim()))
+                    if (saved != null && saved.mnemonic.isNotBlank() && (saved.en != draft.en.trim() || saved.tr != draft.tr.trim()))
                         Note(t("Kelime veya anlam değişirse hafıza çağrışımı silinir.",
                             "Changing the word or meaning clears its memory cue."))
                     Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { closeWord() }, enabled = !busy) { Text(t("Vazgeç","Cancel")) }
                         Spacer(Modifier.weight(1f))
-                        Button(onClick = { updateWord(false) },enabled = enabled && edit.canSave) { Text(t("Kaydet","Save")) }
+                        Button(onClick = { updateWord(false) },enabled = enabled && edit.canSave) {
+                            Text(if (edit.creating) t("Ekle","Add") else t("Kaydet","Save"))
+                        }
                     }
                 } else {
                     Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment = Alignment.CenterVertically) {

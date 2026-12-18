@@ -1,0 +1,136 @@
+package com.muhammetemrevatan.vocab
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import java.util.Locale
+
+@Composable internal fun Words(vm: Practice,d: Dashboard) = with(vm) {
+    var query by remember { mutableStateOf("") }
+    var reviewId by remember { mutableStateOf<String?>(null) }
+    var confirmation by remember(d.words) { mutableStateOf<Pair<Word,LibraryAction>?>(null) }
+    val state = rememberLazyListState()
+    var previousSize by remember { mutableIntStateOf(d.words.size) }
+    LaunchedEffect(d.words.size) {
+        if (d.words.size > previousSize) {
+            query = ""
+            state.scrollToItem(0)
+        }
+        previousSize = d.words.size
+    }
+    reviewId?.let { id ->
+        val selected = remember(d.words,id) { d.words.find { it.id == id } }
+        if (selected != null) ReviewStagesDialog(vm,selected,d.reviewIntervals) { reviewId = null }
+    }
+    confirmation?.let { (word,action) ->
+        LibraryConfirmation(vm,word,action) { confirmation = null }
+    }
+    val list = remember(d.words,query) {
+        if (query.isBlank()) d.words else d.words.filter { it.en.contains(query,true) || it.tr.contains(query,true) }
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Title(t("Kelimelerim","My words"),26) }
+            Button(onClick={ addWord() },enabled=!d.locked && !loading,shape=Small,
+                contentPadding=PaddingValues(12.dp,8.dp)) {
+                Icon(if (d.locked) Icons.Default.Lock else Icons.Default.Add,null,Modifier.size(18.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(t("Ekle","Add"))
+            }
+        }
+        OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=Small,
+            placeholder={Text(t("Kelime veya anlam ara","Search words or meanings"))},leadingIcon={Icon(Icons.Default.Search,null)},
+            trailingIcon=if (query.isEmpty()) null else ({
+                IconButton(onClick={ query="" }) { Icon(Icons.Default.Close,t("Aramayı temizle","Clear search")) }
+            }))
+        LazyColumn(state=state,verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=14.dp)) {
+            item {
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Note(list.size.toString()+t(" kelime"," words"))
+                    if (d.locked) Note(t("Ekleme ve düzenleme için günlük çalışmayı iki yönde tamamla.",
+                        "Finish today’s practice in both directions to add or edit words."))
+                }
+            }
+            items(list,key={it.id}) { word ->
+                Panel {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(word.en,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                            if (word.learned) Note(t("Öğrenildi","Learned"))
+                        }
+                        val mark = if (word.learned) t("Öğrenildi işaretini kaldır","Unmark learned")
+                            else t("Öğrenildi işaretle","Mark as learned")
+                        IconButton(onClick={ confirmation=word to LibraryAction.ToggleLearned },enabled=!loading,
+                            modifier=Modifier.semantics { contentDescription = "$mark · ${word.en}" }) {
+                            if (word.learned) Icon(Icons.Default.Star,null,tint=if (dark) Color(0xffffcc66) else Color(0xff996100))
+                            else Text("☆",fontSize=26.sp)
+                        }
+                        IconButton(onClick={ confirmation=word to LibraryAction.Delete },enabled=!loading) {
+                            Icon(Icons.Default.Delete,t("Sil · ","Delete · ")+word.en,tint=colors.onSurfaceVariant)
+                        }
+                    }
+                    Text(word.tr)
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        val difficulty = String.format(Locale.ROOT,"%.1f",word.difficulty)
+                        Note(t("Zorluk $difficulty  ·  İpucu ${word.hints}","Difficulty $difficulty  ·  Hints ${word.hints}"))
+                        if (word.asked > 0) Note(t("Doğru ","Correct ")+word.correct+"/"+word.asked+
+                            t("  ·  Son soru ","  ·  Last asked ")+word.lastAsked)
+                        else Note(t("Henüz çalışılmadı","Not studied yet"))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        FilledTonalButton(onClick={ reviewId=word.id },modifier=Modifier.weight(1.6f),
+                            shape=Small,contentPadding=PaddingValues(6.dp,10.dp)) {
+                            Text(t("Tekrar aşamaları","Review stages"),textAlign=TextAlign.Center)
+                        }
+                        OutlinedButton(onClick={ openWord(word) },enabled=!d.locked && !loading,
+                            modifier=Modifier.weight(1f),shape=Small,contentPadding=PaddingValues(6.dp,10.dp),
+                            colors=ButtonDefaults.outlinedButtonColors(disabledContentColor=colors.onSurfaceVariant)) {
+                            Icon(if (d.locked) Icons.Default.Lock else Icons.Default.Edit,null,Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(t("Düzenle","Edit"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun LibraryConfirmation(vm: Practice,word: Word,action: LibraryAction,close: () -> Unit) = with(vm) {
+    val deleting = action == LibraryAction.Delete
+    val label = when {
+        deleting -> t("Sil","Delete")
+        word.learned -> t("İşareti kaldır","Unmark")
+        else -> t("Öğrenildi işaretle","Mark as learned")
+    }
+    val message = when {
+        deleting -> t("Bu kelime listenden silinecek. Günlük çalışma geçmişin korunacak. Bu işlemi geri alamazsın.",
+            "This removes the word from your list and keeps your daily practice history. You can’t undo this.")
+        word.learned -> t("Öğrenildi işareti kalkacak. İki yönün tekrar tarihi bugüne alınacak.",
+            "This removes the learned mark and sets both review dates to today.")
+        else -> t("İki yönün sonraki tekrarı 14 gün sonrasına alınacak. Bugünkü bekleyen tekrarlar kaldırılacak.",
+            "Both directions will be due in 14 days. Pending repeats for today will be cleared.")
+    }
+    AlertDialog(onDismissRequest=close,title={ Text(word.en) },text={ Text(message) },
+        confirmButton={
+            TextButton(onClick={ close(); changeLibraryWord(word,action) },enabled=!loading) {
+                Text(label,color=if (deleting) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            }
+        },
+        dismissButton={ TextButton(onClick=close) { Text(t("Vazgeç","Cancel")) } })
+}

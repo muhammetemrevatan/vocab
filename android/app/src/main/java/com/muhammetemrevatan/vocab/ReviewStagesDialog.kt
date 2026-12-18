@@ -42,6 +42,9 @@ import androidx.compose.ui.window.DialogProperties
                             HorizontalDivider()
                             Note(t("Sayılar tekrar aralığını gün olarak gösterir. Dolu yeşil kutu güncel aşamandır.",
                                 "Numbers show review intervals in days. Solid green marks your current stage."))
+                            if (tracks.any { it.direction != null }) Note(t(
+                                "İlk deneme oranı, ilk günden sonraki günlük ilk cevapların kaçının desteksiz doğru olduğunu gösterir.",
+                                "First try counts unassisted correct answers on the first attempt of each day after the first study day."))
                             Note(t("İlk öğrenme gününden sonra günün ilk denemesinde desteksiz doğru cevap verirsen ilerlersin. Yanlış veya destekli cevap o yönü başa alır.",
                                 "After the first day, a correct first try without help advances that direction. A wrong or assisted answer resets it."))
                         }
@@ -110,5 +113,17 @@ import androidx.compose.ui.window.DialogProperties
             }
         }
         Note(t("Sonraki tekrar · ","Next review · ")+track.nextDate)
+        if (track.direction != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Note(t("Genel başarı","Overall accuracy"))
+                    Text(track.overall.display,fontWeight=FontWeight.SemiBold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Note(t("İlk deneme","First try"))
+                    Text(track.recall.display,fontWeight=FontWeight.SemiBold)
+                }
+            }
+        }
     }
 }
