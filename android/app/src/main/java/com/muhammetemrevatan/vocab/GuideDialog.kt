@@ -26,6 +26,9 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
         t("Bugünkü çalışma","Today's practice") to t(
             "Önce zamanı gelen tekrarları yaparsın. Yeni bir kelimeyi ilk seferde yardımsız bilirsen o gün bir yeni kelime hakkı daha açılır. Çalışırken yön seçimini değiştirebilirsin. Seçimin sonraki karttan itibaren geçerli olur.",
             "Due reviews come first. Get a new word right on the very first try without help to unlock another new word today. Change direction during practice to apply it from the next card."),
+        t("Kalıplar","Phrases") to t(
+            "Bugün sekmesinden Kalıplar seç. İpucu çeviriyi gösterir ve yardım olarak kaydedilir. Sesli eşleşmeyen cevaplar onayını bekler. Tekrar planı ve istatistikler kelimelerden ayrıdır.",
+            "Choose Phrases under Today. A hint reveals the translation and counts as help. Unmatched speech waits for confirmation. Reviews and statistics are separate from words."),
         t("Tekrar aşamaları","Review stages") to t(
             "Her çeviri yönü ayrı ilerler. İlk günden sonra günün ilk denemesinde yardımsız doğru cevap aralığı uzatabilir. Yanlış veya destekli cevap o yönü başa alır. Kelimeler → Tekrar aşamaları bölümünde iki yönün tarihlerini görebilirsin.",
             "Each direction progresses separately. After day one, a correct first try without help can extend the interval. A wrong or assisted answer resets that direction. See both dates under Words → Review stages.") + days,

@@ -43,6 +43,34 @@ class Practice(app: Application) : AndroidViewModel(app) {
     var dashboard by mutableStateOf<Dashboard?>(null)
     var error by mutableStateOf("")
     var tab by mutableIntStateOf(0)
+    var course by mutableStateOf(Course.Words)
+        private set
+    var phrases by mutableStateOf<Dashboard?>(null)
+        private set
+
+    fun selectCourse(selected: Course) = runTask {
+        if (card != null || done) return@runTask
+        course = selected
+        mode = if (selected == Course.Phrases) Mode.Phrase else Mode.Daily
+        loadCourse()
+    }
+
+    private suspend fun loadCourse() {
+        val client = api
+        val data = when (course) {
+            Course.Words -> dashboard
+            Course.Phrases -> io { client.phrases() }.also { if (api === client) phrases = it }
+        } ?: return
+        if (api !== client) return
+        daily = data.daily
+        sequence = data.sequence
+        val current = card
+        if (current != null && mode in listOf(Mode.Daily,Mode.Phrase) && result == null && pending == null && !data.active(current)) {
+            stale = true
+            stopAudio()
+        }
+    }
+
     var mode by mutableStateOf(Mode.Daily)
     var direction by mutableStateOf(Direction.Mixed)
     var voice by mutableStateOf(Voice.Off)
@@ -269,6 +297,9 @@ class Practice(app: Application) : AndroidViewModel(app) {
         signedIn = false
         accountScreen = AccountScreen.Login
         dashboard = null
+        course = Course.Words
+        mode = Mode.Daily
+        phrases = null
         daily = null
         error = ""
         tab = 0
@@ -293,14 +324,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
             }
         }
         if (result == false && mode == Mode.Daily) mistakeEdit = data.mayEditMistake(card?.word?.id.orEmpty())
+        loadCourse()
         summaryReady = done
-        daily = data.daily
-        sequence = data.sequence
-        val current = card
-        if (current != null && mode == Mode.Daily && result == null && pending == null && !data.active(current)) {
-            stale = true
-            stopAudio()
-        }
     }
     fun refresh() = runTask { load() }
     fun pause() {
@@ -319,16 +344,17 @@ class Practice(app: Application) : AndroidViewModel(app) {
 
     fun start(selected: Mode) = runTask {
         val data = dashboard ?: return@runTask
+        if ((selected == Mode.Phrase) != (course == Course.Phrases)) return@runTask
         if (!data.canStart(selected)) return@runTask
         val pool = when (selected) {
-            Mode.Daily -> emptyList()
+            Mode.Daily, Mode.Phrase -> emptyList()
             Mode.Extra -> {
                 val ids = io { api.extraIds() }
                 data.words.filter { it.id in ids }.shuffled()
             }
             Mode.Hard -> io { api.hard() }.shuffled()
         }
-        if (selected != Mode.Daily && pool.isEmpty()) {
+        if (selected != Mode.Daily && selected != Mode.Phrase && pool.isEmpty()) {
             error = t("Bu çalışma için uygun kelime yok.","No words available for this practice.")
             return@runTask
         }
@@ -369,9 +395,9 @@ class Practice(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun nextCard() {
-        val data = dashboard ?: return
-        val next = if (mode == Mode.Daily) {
-            val res = io { api.next(direction) }
+        val data = (if (mode == Mode.Phrase) phrases else dashboard) ?: return
+        val next = if (mode == Mode.Daily || mode == Mode.Phrase) {
+            val res = io { if (mode == Mode.Phrase) api.phraseNext(direction) else api.next(direction) }
             daily = DailyProgress.from(res,daily)
             val q = res.optJSONObject("question")
             q?.let {
@@ -414,7 +440,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
     fun showHint() = runTask {
         val current = card ?: return@runTask
         stopRecording()
-        if (current.word.sentence.isNotBlank()) hint = true
+        if (mode == Mode.Phrase || current.word.sentence.isNotBlank()) hint = true
         if (current.word.image) {
             picture = io { loadPicture(api,current.word.id) }
             if (picture != null) hint = true
@@ -700,9 +726,11 @@ class Practice(app: Application) : AndroidViewModel(app) {
             pending = null
             count++
             if (correct) score++
-            if (mode == Mode.Daily) {
-                notices = DailyFeedback(reply)
-                revealPicture(current)
+            if (mode == Mode.Daily || mode == Mode.Phrase) {
+                if (mode == Mode.Daily) {
+                    notices = DailyFeedback(reply)
+                    revealPicture(current)
+                }
                 val update = reply.optJSONObject("update")
                 mistakeEdit = !correct && update?.canEditMistake(current.word.id) == true
                 if (update?.optJSONObject("study") != null) daily = DailyProgress.from(update,daily)

@@ -170,6 +170,15 @@ class MainActivity : ComponentActivity() {
                         Eyebrow(t("Bu oturum","This session"))
                         Title(t("$score doğru · " + (count-score) + " yanlış","$score correct · " + (count-score) + " incorrect"),23)
                     }
+                    if (mode == Mode.Phrase && summaryReady) {
+                        phrases?.let { CourseSummary(vm,it) }
+                        if (direction != Direction.Mixed) {
+                            OutlinedButton(onClick={ direction = Direction.Mixed; start(Mode.Phrase) },enabled=!loading) {
+                                Text(t("Karışık devam et","Continue in mixed mode"))
+                            }
+                        }
+                        TextButton(onClick={ home(2) }) { Text(t("Kalıp istatistikleri","Phrase statistics")) }
+                    }
                     if (mode == Mode.Daily) {
                         if (summaryReady) {
                             Summary(d)
@@ -192,9 +201,8 @@ class MainActivity : ComponentActivity() {
                 }
                 card != null -> Session(vm,player,card!!)
                 showProfile -> ProfilePage(vm)
-                tab==0 -> Home(vm,d)
+                tab==0 || tab==2 -> CoursePage(vm,d,tab==2)
                 tab==1 -> Words(vm,d)
-                tab==2 -> Stats(vm,d)
                 else -> Page {
                     Title(labels[3])
                     ProfileShortcut(vm,::openProfile)
@@ -269,7 +277,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun Choice(title: String, selected: String, items: List<String>, choose: (Int)->Unit) {
+@Composable internal fun Choice(title: String, selected: String, items: List<String>, choose: (Int)->Unit) {
     var expanded by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().clickable { expanded=true }.heightIn(min=46.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(title,Modifier.weight(1f),fontWeight=FontWeight.Medium)
@@ -287,7 +295,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun Home(vm: Practice,d: Dashboard) = with(vm) {
+@Composable internal fun Home(vm: Practice,d: Dashboard) = with(vm) {
     Page {
         Eyebrow(t("Bugün","Today")+"  ·  "+d.date)
         Title(t("Kelime çalışması","Word practice"))
@@ -407,6 +415,7 @@ class MainActivity : ComponentActivity() {
     val background by animateColorAsState(tint,label="answer")
     val label = when (mode) {
         Mode.Daily -> t("Günlük","Daily")
+        Mode.Phrase -> t("Kalıplar","Phrases")
         Mode.Extra -> t("Ek çalışma","Extra practice")
         Mode.Hard -> t("Zor kelimeler","Hard words")
     }
@@ -446,7 +455,10 @@ class MainActivity : ComponentActivity() {
         Page {
             val progress = daily
             if (mode == Mode.Daily && progress != null) DailyHeader(progress)
-            else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+            else if (mode == Mode.Phrase) {
+                Eyebrow(label)
+                Note(t("$count cevap · $score doğru","$count answers · $score correct"))
+            } else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 Eyebrow(label)
                 Note(t("$freeRemaining kaldı · $count cevap","$freeRemaining left · $count answers"))
             }
@@ -473,7 +485,10 @@ class MainActivity : ComponentActivity() {
                     Eyebrow(if(current.englishAnswer) t("Türkçe → İngilizce","Turkish → English") else t("İngilizce → Türkçe","English → Turkish"))
                     Text(current.prompt,modifier=Modifier.padding(vertical=12.dp),fontSize=if(current.prompt.length>22) 27.sp else 39.sp,
                         lineHeight=if(current.prompt.length>22) 34.sp else 46.sp,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
-                    if (result == null || mode != Mode.Daily) {
+                    if (mode == Mode.Phrase && (hint || result != null)) {
+                        if (result == null) Text(current.answer,color=colors.primary)
+                        if (current.word.sentence.isNotBlank()) Note(current.word.sentence)
+                    } else if (result == null || mode != Mode.Daily) {
                         if (hint) picture?.let { Image(it.asImageBitmap(),t("İpucu","Hint"),Modifier.heightIn(max=160.dp).clip(Small)) }
                         if (mode == Mode.Daily && sentence.isNotBlank())
                             Example(sentence,current.word.en,!current.englishAnswer) { listen(sentence) }
@@ -529,7 +544,7 @@ class MainActivity : ComponentActivity() {
                         if(!current.englishAnswer || result != null) TextButton(onClick={
                             listen(current.word.en)
                         },enabled=!loading) { Text(t("Dinle","Listen")) }
-                        if(canRespond && !hint && (current.word.sentence.isNotBlank() || current.word.image))
+                        if(canRespond && !hint && (mode == Mode.Phrase || current.word.sentence.isNotBlank() || current.word.image))
                             TextButton(onClick={showHint()}) { Text(t("İpucu göster","Show hint")) }
                     }
                 }

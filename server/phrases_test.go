@@ -62,6 +62,16 @@ func TestPhraseRoutesKeepDailyPlansAndHistoriesSeparate(t *testing.T) {
 		Question Question `json:"question"`
 	}](t, questionResponse).Question
 	input := map[string]any{"wordId": question.Word.ID, "direction": "en2tr", "given": meanings(question.Word.Tr)[0], "hint": false, "requestId": "phrase-correct-answer-001"}
+	if question.Word.Sentence == "" {
+		t.Fatal("missing phrase example")
+	}
+	input["onlyIfCorrect"], input["given"] = true, "unmatched transcript"
+	preview := f.request(t, "POST", "/api/wordbox/phrases/answer", f.ownerToken, input)
+	requireStatus(t, preview, http.StatusOK)
+	if !decodeRoute[map[string]bool](t, preview)["needsConfirmation"] {
+		t.Fatal("unmatched speech must wait for confirmation")
+	}
+	input["given"] = meanings(question.Word.Tr)[0]
 	answer := f.request(t, "POST", "/api/wordbox/phrases/answer", f.ownerToken, input)
 	requireStatus(t, answer, http.StatusOK)
 	if !decodeRoute[AnswerOutcome](t, answer).Correct {

@@ -88,6 +88,8 @@ class Api(private val token: String? = null) {
 
     fun state() = Dashboard(json("wordbox/state"))
     fun next(direction: Direction) = json("wordbox/next",JSONObject().put("direction",direction.key))
+    fun phrases() = Dashboard(json("wordbox/phrases/state"))
+    fun phraseNext(direction: Direction) = json("wordbox/phrases/next",JSONObject().put("direction",direction.key))
     fun grade(mode: Mode, attempt: Attempt) = json("wordbox/"+mode.route,attempt.body(mode))
     fun extraIds(): Set<String> {
         val ids = json("wordbox/extra/words").getJSONArray("ids")

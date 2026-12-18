@@ -100,7 +100,7 @@ import androidx.compose.ui.unit.sp
     }
 }
 
-@Composable private fun DirectionPanel(vm: Practice,d: Dashboard) = with(vm) {
+@Composable internal fun DirectionPanel(vm: Practice,d: Dashboard) = with(vm) {
     val summaries = remember(d.words) {
         listOf(Direction.Turkish,Direction.English).map { directionSummary(d.words,it) }
     }
@@ -121,7 +121,7 @@ import androidx.compose.ui.unit.sp
     }
 }
 
-@Composable private fun AccuracyChart(vm: Practice,d: Dashboard,open: (Day)->Unit) = with(vm) {
+@Composable internal fun AccuracyChart(vm: Practice,d: Dashboard,open: (Day)->Unit) = with(vm) {
     val days = remember(d) { d.chartDays() }
     val colors = MaterialTheme.colorScheme
     Panel {

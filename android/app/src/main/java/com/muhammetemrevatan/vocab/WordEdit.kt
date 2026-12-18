@@ -59,7 +59,11 @@ data class WordDraft(val en: String, val tr: String, val sentence: String, val t
 }
 
 fun canEditAnsweredWord(mode: Mode, result: Boolean?, mistakeGranted: Boolean, locked: Boolean) =
-    if (mode == Mode.Daily) result == false && mistakeGranted else result != null && !locked
+    when (mode) {
+        Mode.Phrase -> false
+        Mode.Daily -> result == false && mistakeGranted
+        else -> result != null && !locked
+    }
 
 // Only the server's exception for this particular wrong answer unlocks a card.
 fun JSONObject.canEditMistake(id: String): Boolean {

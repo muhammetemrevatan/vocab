@@ -32,11 +32,24 @@ class StudyTest {
         assertEquals(body.getString("requestId"),automatic.body(Mode.Daily).getString("requestId"))
     }
 
+    @Test fun phrasePreviewHasNoWordOnlyFlags() {
+        val attempt = Attempt(card,"hello",true,true)
+        val preview = attempt.body(Mode.Phrase)
+        assertTrue(preview.getBoolean("onlyIfCorrect"))
+        assertTrue(preview.getBoolean("hint"))
+        assertFalse(preview.has("context"))
+        assertEquals(ReviewReason.Speech,attempt.reviewReason(JSONObject().put("needsConfirmation",true)))
+        val manual = Attempt(card,"hello",false,false).body(Mode.Phrase)
+        assertFalse(manual.has("onlyIfCorrect"))
+        assertFalse(manual.has("checkSpelling"))
+        assertFalse(canEditAnsweredWord(Mode.Phrase,false,true,false))
+    }
+
     @Test fun manualCommitAndFreePractice() {
         val answer = Attempt(card,"better",true,false)
         assertFalse(answer.body(Mode.Daily).has("onlyIfCorrect"))
         assertNull(answer.reviewReason(no))
-        for (mode in Mode.entries) {
+        for (mode in listOf(Mode.Daily, Mode.Hard, Mode.Extra)) {
             assertTrue(answer.body(mode).getBoolean("checkSpelling"))
             assertEquals(ReviewReason.Spelling,answer.reviewReason(JSONObject().put("spellingWarning",true)))
             assertFalse(answer.copy(checkSpelling=false).body(mode).has("checkSpelling"))

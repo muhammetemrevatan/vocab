@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-enum class Mode(val route: String) { Daily("answer"), Extra("extra/answer"), Hard("hard/answer") }
+enum class Mode(val route: String) { Daily("answer"), Extra("extra/answer"), Hard("hard/answer"), Phrase("phrases/answer") }
 enum class Voice { Off, Auto }
 
 // Cap back-to-back empty transcriptions if persistent background sounds pass the local gate.
@@ -93,7 +93,7 @@ class Dashboard(data: JSONObject) {
     val remaining = daily.remaining
     val supportsReview = practice != null
     fun canStart(mode: Mode) = when (mode) {
-        Mode.Daily -> true
+        Mode.Daily, Mode.Phrase -> true
         Mode.Extra -> practice?.optBoolean("canStartExtra") == true
         Mode.Hard -> practice?.optBoolean("canStartHard") == true
     }
@@ -138,6 +138,10 @@ data class Attempt(val card: CardData, val text: String, val hint: Boolean, val 
         put("direction", card.direction.key)
         put("given", text)
         put("hint", hint)
+        if (mode == Mode.Phrase) {
+            if (automatic) put("onlyIfCorrect",true)
+            return@apply
+        }
         val context = support?.takeIf { mode == Mode.Daily && card.supportsContext }
         put("context", context != null)
         put("contextIndex", context?.index ?: 0)

@@ -218,22 +218,27 @@ func phraseNextRoute(event *core.RequestEvent) error {
 	if err != nil {
 		return bad(event, "Kalıp hazırlanamadı. Tekrar dene.")
 	}
+	if question != nil {
+		question.Word.Sentence = phraseExamples[question.Word.En]
+	}
 	return event.JSON(http.StatusOK, map[string]any{"question": question, "study": study})
 }
 
 func phraseAnswerRoute(event *core.RequestEvent) error {
 	var input struct {
-		RequestID string `json:"requestId"`
-		WordID    string `json:"wordId"`
-		Direction string `json:"direction"`
-		Given     string `json:"given"`
-		Hint      bool   `json:"hint"`
+		RequestID     string `json:"requestId"`
+		WordID        string `json:"wordId"`
+		Direction     string `json:"direction"`
+		Given         string `json:"given"`
+		Hint          bool   `json:"hint"`
+		OnlyIfCorrect bool   `json:"onlyIfCorrect,omitempty"`
 	}
 	if err := decodeBody(event.Request, &input); err != nil || len(input.RequestID) < 16 || len(input.RequestID) > 80 || len(input.Given) > 2000 || strings.TrimSpace(input.Given) == "" || (input.Direction != "en2tr" && input.Direction != "tr2en") {
 		return bad(event, "Geçersiz cevap.")
 	}
 	owner := currentUser(event)
 	var outcome AnswerOutcome
+	var needsConfirmation bool
 	err := event.App.RunInTransaction(func(tx core.App) error {
 		receipts, err := tx.FindRecordsByFilter("phrase_answer_receipts", "owner = {:owner} && request_id = {:id}", "", 1, 0, dbx.Params{"owner": owner, "id": input.RequestID})
 		if err != nil {
@@ -258,6 +263,11 @@ func phraseAnswerRoute(event *core.RequestEvent) error {
 		if progress.ActiveWordID != word.ID || progress.ActiveDirection != input.Direction || progress.ActiveDay != day {
 			return fmt.Errorf("aktif kalıp değişti")
 		}
+		correct := matchesPhrase(word, input.Direction, input.Given)
+		if input.OnlyIfCorrect && !correct {
+			needsConfirmation = true
+			return nil
+		}
 		dailyRecords, err := tx.FindRecordsByFilter("phrase_daily_stats", "owner = {:owner} && day = {:day}", "", 1, 0, dbx.Params{"owner": owner, "day": day})
 		if err != nil {
 			return err
@@ -279,7 +289,6 @@ func phraseAnswerRoute(event *core.RequestEvent) error {
 			dailyRecord.Set("owner", owner)
 			dailyRecord.Set("day", day)
 		}
-		correct := matchesPhrase(word, input.Direction, input.Given)
 		given := ""
 		if correct {
 			if input.Direction == "tr2en" {
@@ -318,6 +327,9 @@ func phraseAnswerRoute(event *core.RequestEvent) error {
 	})
 	if err != nil {
 		return wordUpdateError(event, err, "Kalıp cevabı kaydedilemedi. Tekrar dene.")
+	}
+	if needsConfirmation {
+		return event.JSON(http.StatusOK, map[string]bool{"needsConfirmation": true})
 	}
 	return event.JSON(http.StatusOK, outcome)
 }
