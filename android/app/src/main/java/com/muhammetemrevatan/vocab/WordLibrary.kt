@@ -1,6 +1,10 @@
 package com.muhammetemrevatan.vocab
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,13 +24,17 @@ import java.util.Locale
 
 @Composable internal fun Words(vm: Practice,d: Dashboard) = with(vm) {
     var query by remember { mutableStateOf("") }
+    var filters by remember { mutableStateOf(emptySet<WordFilter>()) }
+    var filtering by remember { mutableStateOf(false) }
     var reviewId by remember { mutableStateOf<String?>(null) }
     var confirmation by remember(d.words) { mutableStateOf<Pair<Word,LibraryAction>?>(null) }
     val state = rememberLazyListState()
     var previousSize by remember { mutableIntStateOf(d.words.size) }
+    LaunchedEffect(query,filters) { state.scrollToItem(0) }
     LaunchedEffect(d.words.size) {
         if (d.words.size > previousSize) {
             query = ""
+            filters = emptySet()
             state.scrollToItem(0)
         }
         previousSize = d.words.size
@@ -38,8 +46,30 @@ import java.util.Locale
     confirmation?.let { (word,action) ->
         LibraryConfirmation(vm,word,action) { confirmation = null }
     }
-    val list = remember(d.words,query) {
-        if (query.isBlank()) d.words else d.words.filter { it.en.contains(query,true) || it.tr.contains(query,true) }
+    val list = remember(d.words,d.hardThreshold,query,filters) { d.matchingWords(query,filters) }
+    if (filtering) {
+        AlertDialog(onDismissRequest={ filtering=false },
+            title={ Text(t("Kelime filtreleri","Word filters")) },
+            text={
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    WordFilter.entries.forEach { item ->
+                        val enabled = item != WordFilter.Hard || d.hardThreshold != null
+                        Row(Modifier.fillMaxWidth().toggleable(value=item in filters, enabled=enabled,
+                            role=Role.Checkbox, onValueChange={ filters=filters.toggleFilter(item) })
+                            .heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Checkbox(checked=item in filters,onCheckedChange=null,enabled=enabled)
+                            Spacer(Modifier.width(12.dp))
+                            Text(t(item.tr,item.en))
+                        }
+                    }
+                }
+            },
+            confirmButton={ TextButton(onClick={ filtering=false }) {
+                Text(t("Göster","Show")+" (${list.size})")
+            } },
+            dismissButton={ TextButton(onClick={ filters=emptySet() },enabled=filters.isNotEmpty()) {
+                Text(t("Filtreleri temizle","Clear filters"))
+            } })
     }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -57,10 +87,21 @@ import java.util.Locale
             trailingIcon=if (query.isEmpty()) null else ({
                 IconButton(onClick={ query="" }) { Icon(Icons.Default.Close,t("Aramayı temizle","Clear search")) }
             }))
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            FilterChip(selected=filters.isNotEmpty(),onClick={ filtering=true },label={
+                Text(t("Filtreler","Filters") + if (filters.isEmpty()) "" else " · ${filters.size}")
+            }, trailingIcon={ Icon(Icons.Default.ArrowDropDown,null) })
+            if (filters.isNotEmpty()) IconButton(onClick={ filters=emptySet() }) {
+                Icon(Icons.Default.Close,t("Filtreleri temizle","Clear filters"))
+            }
+            Spacer(Modifier.weight(1f))
+            Note(list.size.toString()+t(" kelime"," words"))
+        }
         LazyColumn(state=state,verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=14.dp)) {
             item {
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Note(list.size.toString()+t(" kelime"," words"))
+                    if (filters.isNotEmpty()) Note(filters.joinToString(" · ") { t(it.tr,it.en) })
+                    if (list.isEmpty()) Note(t("Kelime bulunamadı.","No words found."))
                     if (d.locked) Note(t("Ekleme ve düzenleme için günlük çalışmayı iki yönde tamamla.",
                         "Finish today’s practice in both directions to add or edit words."))
                 }

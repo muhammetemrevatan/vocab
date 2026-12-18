@@ -1,6 +1,22 @@
 package com.muhammetemrevatan.vocab
 
 import org.json.JSONObject
+import java.time.LocalDate
+
+// The current card has already been removed from the queue.
+internal fun roundRemaining(queued: Int, hasCard: Boolean, answered: Boolean) =
+    queued + if (hasCard && !answered) 1 else 0
+
+internal data class ActivityDay(val date: LocalDate, val active: Boolean)
+
+internal fun Dashboard.recentWeek(): List<ActivityDay> {
+    val end = runCatching { LocalDate.parse(date) }.getOrNull() ?: return emptyList()
+    val active = days.filter { it.total > 0 }.mapTo(mutableSetOf()) { it.date }
+    return (6L downTo 0L).map { offset ->
+        val day = end.minusDays(offset)
+        ActivityDay(day,day.toString() in active)
+    }
+}
 
 data class Forecast(val reviews: Int, val newWords: Int)
 

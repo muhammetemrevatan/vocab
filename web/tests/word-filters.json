@@ -1,0 +1,175 @@
+{
+  "rules": {
+    "hardThreshold": 2.3,
+    "reviewIntervals": [
+      1,
+      2,
+      3,
+      7,
+      14,
+      30
+    ]
+  },
+  "progress": {
+    "sequence": 5
+  },
+  "study": {
+    "day": "2027-01-02",
+    "newLimit": 5,
+    "introduced": 2
+  },
+  "dailyStats": [
+    {
+      "date": "2026-12-26",
+      "correct": 1
+    },
+    {
+      "date": "2026-12-27",
+      "incorrect": 1
+    },
+    {
+      "date": "2026-12-31",
+      "correct": 0
+    },
+    {
+      "date": "2027-01-02",
+      "correct": 2
+    }
+  ],
+  "words": [
+    {
+      "id": "a",
+      "en": "bridge",
+      "tr": "köprü",
+      "learned": true,
+      "asked": 3,
+      "difficulty": 2.3,
+      "image": "test.png",
+      "sentence": "A bridge."
+    },
+    {
+      "id": "b",
+      "en": "office",
+      "tr": "çalışma odası",
+      "asked": 1,
+      "difficulty": 2.8,
+      "sentence": "   ",
+      "image": " "
+    },
+    {
+      "id": "c",
+      "en": "oil",
+      "tr": "yağ",
+      "asked": 0,
+      "difficulty": 4,
+      "image": "oil.jpg"
+    },
+    {
+      "id": "d",
+      "en": "butter",
+      "tr": "tereyağı",
+      "asked": 10,
+      "difficulty": 2.29,
+      "learned": true,
+      "sentence": "I love butter."
+    }
+  ],
+  "cases": [
+    [
+      [],
+      "",
+      "abcd"
+    ],
+    [
+      [
+        "learned"
+      ],
+      "",
+      "ad"
+    ],
+    [
+      [
+        "hard"
+      ],
+      "",
+      "ab"
+    ],
+    [
+      [
+        "studied"
+      ],
+      "",
+      "abd"
+    ],
+    [
+      [
+        "unseen"
+      ],
+      "",
+      "c"
+    ],
+    [
+      [
+        "noImage"
+      ],
+      "",
+      "bd"
+    ],
+    [
+      [
+        "noSentence"
+      ],
+      "",
+      "bc"
+    ],
+    [
+      [
+        "hard",
+        "noImage",
+        "noSentence"
+      ],
+      "",
+      "b"
+    ],
+    [
+      [
+        "hard",
+        "noImage"
+      ],
+      "  OFFICE ",
+      "b"
+    ],
+    [
+      [
+        "hard",
+        "noImage"
+      ],
+      "ÇALIŞMA ODASI",
+      "b"
+    ],
+    [
+      [
+        "hard",
+        "learned"
+      ],
+      "KÖPRÜ",
+      "a"
+    ],
+    [
+      [
+        "studied",
+        "noImage"
+      ],
+      "yağ",
+      "d"
+    ],
+    [
+      [
+        "unseen",
+        "noImage"
+      ],
+      "",
+      ""
+    ]
+  ]
+}

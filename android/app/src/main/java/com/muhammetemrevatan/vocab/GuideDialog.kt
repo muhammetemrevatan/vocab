@@ -1,0 +1,80 @@
+package com.muhammetemrevatan.vocab
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,String>> {
+    fun t(tr: String,en: String) = if (turkish) tr else en
+    val intervals = data.reviewIntervals.joinToString(", ")
+    val days = if (intervals.isEmpty()) "" else t(" Aralıklar gün olarak $intervals.", " Review intervals in days are $intervals.")
+    val threshold = data.hardThreshold?.toString()?.let {
+        t(" Zor kelimelerin zorluk puanı en az ${it.replace('.',',')} olmalı.", " Hard words have a difficulty score of at least $it.")
+    }.orEmpty()
+    return listOf(
+        t("Bugünkü çalışma","Today's practice") to t(
+            "Önce zamanı gelen tekrarları yaparsın. Yeni bir kelimeyi ilk seferde yardımsız bilirsen o gün bir yeni kelime hakkı daha açılır. Çalışırken yön seçimini değiştirebilirsin. Seçimin sonraki karttan itibaren geçerli olur.",
+            "Due reviews come first. Get a new word right on the very first try without help to unlock another new word today. Change direction during practice to apply it from the next card."),
+        t("Tekrar aşamaları","Review stages") to t(
+            "Her çeviri yönü ayrı ilerler. İlk günden sonra günün ilk denemesinde yardımsız doğru cevap aralığı uzatabilir. Yanlış veya destekli cevap o yönü başa alır. Kelimeler → Tekrar aşamaları bölümünde iki yönün tarihlerini görebilirsin.",
+            "Each direction progresses separately. After day one, a correct first try without help can extend the interval. A wrong or assisted answer resets that direction. See both dates under Words → Review stages.") + days,
+        t("Akıllı tekrar ve zorluk","Smart reviews and difficulty") to t(
+            "Yanlış veya destekli cevaptan sonra genellikle araya 3 cevap girer. Yeni veya zor kelimeleri ardından yardımsız doğru bilirsen yeterli soru kaldığında 10 ve 25 cevap sonra tekrar görebilirsin. Aynı günkü tekrarlar zorluk puanını düşürmez.",
+            "A wrong or assisted answer usually returns after 3 other answers. For new or hard words, subsequent unaided successes can trigger reviews after 10 and 25 answers if enough questions remain. Same-day repeats do not lower difficulty.") + threshold,
+        t("Öğrenme puanı ve başarı","Learning score and accuracy") to t(
+            "Öğrenme puanı son 3 takvim gününü kapsar. İlk öğrenme günü hariç her kelimenin her yöndeki günlük ilk denemesi sayılır. Yardımsız doğru 1, destekli doğru 0,5, yanlış 0 puandır. Günlük başarı ise tüm günlük cevapları kapsar.",
+            "The learning score covers 3 calendar days. After the first study day, only the first daily attempt per word and direction counts. Correct earns 1 point, assisted correct 0.5, incorrect 0. Daily accuracy includes every daily answer."),
+        t("İpuçları ve hafıza çağrışımı","Hints and memory cues") to t(
+            "İpucu düğmesi kayıtlı resim veya örnek varsa görünür. Cevap öncesi mevcut örneği açmak veya yeni bir örnek kaydetmek ipucu sayılır. Yanlış cevap sonrası kısa bir çağrışım yazabilir veya yapay zekâdan öneri alabilirsin.",
+            "The hint button appears when a picture or example is available. Viewing an existing example or saving a new one before answering counts as help. After a mistake, write a memory cue or ask AI for one."),
+        t("Konuşma modu","Speaking mode") to t(
+            "Yükselen seste konuş, alçalan ses kaydın bittiğini bildirir. Cloudflare kısa kaydı yazıya çevirir. Konuşma modu doğru cevapta ilerler. Diğer cevapları düzenleyip onaylayabilirsin.",
+            "Start speaking at the rising tones. Falling tones mean recording has stopped. Cloudflare transcribes the clip. Speaking mode advances on correct answers and lets you edit or confirm other answers."),
+        t("Serbest çalışma","Free practice") to t(
+            "Günlük soruları iki yönde de bitirince çalıştığın kelimelerden ek çalışma veya zor kelime turu açabilirsin. Turdaki cevapların günlük puanını ve tekrar tarihlerini değiştirmez.",
+            "Finish both daily directions to start an extra or hard round with words you have studied. These answers leave your daily score and review dates unchanged."),
+        t("Kelime filtreleri ve yıldız","Word filters and the star") to t(
+            "Kelimeler ekranında arama ve filtreleri birleştir. Örneğin yalnızca resmi olmayan zor kelimeleri bulabilirsin. Filtreler planını değiştirmez. Yıldız, kelimeyi öğrenildi olarak işaretleyip iki yönü de 14 gün sonraya taşır. Yıldızı kaldırınca iki yön de bugün sorulabilir.",
+            "Combine filters and search in Words to find, for example, hard words without images. Filters leave your schedule unchanged. The star marks a word as learned and moves both reviews out 14 days. Removing it makes both directions due today.")
+    )
+}
+
+@Composable internal fun GuideDialog(vm: Practice, data: Dashboard, close: () -> Unit) = with(vm) {
+    val sections = remember(data,tr) { guideSections(data,tr) }
+    var opened by remember { mutableIntStateOf(0) }
+    Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Surface(shape=Small,modifier=Modifier.padding(16.dp).widthIn(max=500.dp).fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Title(t("Nasıl çalışır?","How it works"),24) }
+                    IconButton(onClick=close) { Icon(Icons.Default.Close,t("Kapat","Close")) }
+                }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    sections.forEachIndexed { i,(title,body) ->
+                        val expanded = opened == i
+                        val state = if (expanded) t("Açık","Expanded") else t("Kapalı","Collapsed")
+                        HorizontalDivider()
+                        TextButton(onClick={ opened=if (expanded) -1 else i },
+                            modifier=Modifier.fillMaxWidth().heightIn(min=50.dp).semantics { stateDescription=state }) {
+                            Text(title,Modifier.weight(1f))
+                            Text(if (expanded) "−" else "+")
+                        }
+                        if (expanded) Text(body,Modifier.padding(10.dp,0.dp,10.dp,16.dp),
+                            style=MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+}

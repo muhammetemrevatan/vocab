@@ -3486,3 +3486,34 @@ button:disabled {
     flex-wrap: wrap;
   }
 }
+.word-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.word-filters button {
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 8px 14px;
+  min-height: 38px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.word-filters button:hover,
+.word-filters button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.word-filters button[data-action="clear-filters"] {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+.word-filters button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

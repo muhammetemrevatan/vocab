@@ -16,7 +16,7 @@ import * as api from "./api";
 import type { AnswerInput, AppState, Tab, Word, StatisticsKind } from "./types";
 import { escape, speak } from "./ui";
 import * as views from "./views";
-import { matchingWords, paginate } from "./pagination";
+import { matchingWords, paginate, toggleWordFilter } from "./pagination";
 import { html, translate, getLanguage, setLanguage } from "./i18n";
 import {
   phrasePractice,
@@ -99,6 +99,7 @@ function initial(data: AppState): views.ViewState {
     extra: false,
     extraCount: 0,
     search: "",
+    wordFilters: [],
     editing: null,
     selectedDay: null,
     given: "",
@@ -341,10 +342,12 @@ function render(listen = false) {
       });
     return;
   }
-  wordPage = paginate(
-    matchingWords(view.data.words, view.search),
-    wordPage,
-  ).page;
+  if (view.tab === "words") {
+    wordPage = paginate(
+      matchingWords(view.data.words, view.search, view.wordFilters, view.data.rules?.hardThreshold),
+      wordPage,
+    ).page;
+  }
   const statisticsData =
     statisticsKind === "phrases"
       ? phrases.data
@@ -382,6 +385,8 @@ function render(listen = false) {
                           view.search,
                           view.data.wordEditingLocked,
                           wordPage,
+                          view.wordFilters,
+                          view.data.rules?.hardThreshold,
                         )
                       : view.tab === "stats"
                         ? statisticsSource(statisticsKind) +
@@ -1384,6 +1389,16 @@ async function action(button: HTMLButtonElement) {
         await refresh();
         render();
       }
+      return;
+    }
+    if (name === "word-filter" || name === "clear-filters") {
+      view.wordFilters = name === "word-filter"
+        ? toggleWordFilter(view.wordFilters, button.dataset.filter ?? "")
+        : [];
+      wordPage = 1;
+      render();
+      const selector = name === "word-filter" ? `[data-filter="${button.dataset.filter}"]` : "#search";
+      root.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
       return;
     }
     if (name === "clear-search") {

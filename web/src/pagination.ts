@@ -15,11 +15,71 @@ registerTranslations({
     "My words and daily statistics tables show up to 20 records per page. Use Previous, Next or the page numbers to navigate. Searching returns to page one; statistics summaries include all your records. The desktop interface uses a compact 80 percent scale; the mobile layout adapts to the screen width.",
 });
 
-export function matchingWords(words: Word[], search: string): Word[] {
-  const query = search.toLocaleLowerCase("tr");
-  return words.filter((word) =>
-    `${word.en} ${word.tr}`.toLocaleLowerCase("tr").includes(query),
-  );
+const filterLabels = {
+  learned: "Öğrenildi",
+  hard: "Zor kelimeler",
+  studied: "Çalışılanlar",
+  unseen: "Çalışılmayanlar",
+  noImage: "Resmi olmayanlar",
+  noSentence: "Örnek cümlesi olmayanlar",
+};
+export type WordFilter = keyof typeof filterLabels;
+registerTranslations({
+  "Kelime filtreleri": "Word filters",
+  "Zor kelimeler": "Hard words",
+  "Çalışılanlar": "Studied",
+  "Çalışılmayanlar": "Not studied",
+  "Resmi olmayanlar": "No image",
+  "Örnek cümlesi olmayanlar": "No example sentence",
+  "Filtreleri temizle": "Clear filters",
+  "Kelimelerim ekranında arama ve filtreler birlikte çalışır. Örneğin Zor kelimeler ile Resmi olmayanlar seçeneklerini açarak görseli eksik zor kelimeleri bulabilirsin. Filtreler tekrar planını etkilemez.":
+    "In My words, combine search and filters. For example, select Hard words and No image to find difficult words that need a picture. Filters do not affect your review schedule.",
+});
+
+export function toggleWordFilter(active: WordFilter[], key: string): WordFilter[] {
+  if (!Object.hasOwn(filterLabels, key)) return active;
+  const choice = key as WordFilter;
+  if (active.includes(choice)) return active.filter((item) => item !== choice);
+  const keep = active.filter((item) => {
+    if (choice === "unseen") return item !== "studied" && item !== "hard";
+    if (choice === "studied" || choice === "hard") return item !== "unseen";
+    return true;
+  });
+  return [...keep, choice];
+}
+
+export function wordFilterBar(active: WordFilter[], threshold?: number) {
+  const chips = (Object.keys(filterLabels) as WordFilter[]).map((key) => {
+    const selected = active.includes(key);
+    return html`<button type="button" data-action="word-filter" data-filter="${key}" aria-pressed="${selected}" ${key === "hard" && threshold == null ? "disabled" : ""}>${selected ? "✓ " : ""}${translate(filterLabels[key])}</button>`;
+  });
+  return html`<div class="word-filters" role="group" aria-label="Kelime filtreleri">${chips.join("")}${active.length ? html`<button type="button" data-action="clear-filters">Filtreleri temizle</button>` : ""}</div>`;
+}
+
+function searchKey(text: string) {
+  return text.toLowerCase().replaceAll("ı", "i").replaceAll("\u0307", "");
+}
+
+export function matchingWords(
+  words: Word[],
+  search: string,
+  active: WordFilter[] = [],
+  threshold?: number,
+): Word[] {
+  const query = searchKey(search.trim());
+  return words.filter((word) => {
+    if (!active.every((key) => {
+      switch (key) {
+        case "learned": return word.learned;
+        case "hard": return threshold != null && word.asked > 0 && word.difficulty >= threshold;
+        case "studied": return word.asked > 0;
+        case "unseen": return !word.asked;
+        case "noImage": return !word.image?.trim();
+        case "noSentence": return !word.sentence?.trim();
+      }
+    })) return false;
+    return !query || searchKey(word.en).includes(query) || searchKey(word.tr).includes(query);
+  });
 }
 
 export function paginate<T>(items: readonly T[], requestedPage = 1) {

@@ -91,6 +91,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
     private var recording: Job? = null
     private var mic: Mic? = null
     private var queue = emptyList<Word>()
+    internal val freeRemaining get() = roundRemaining(queue.size, card != null, result != null)
     private var sequence = 0
     private var background = false
     private var verifyOnResume = false
@@ -281,10 +282,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
     fun start(selected: Mode) = runTask {
         val data = dashboard ?: return@runTask
         if (!data.canStart(selected)) return@runTask
-        mode = selected
-        count = 0
-        score = 0
-        queue = when (selected) {
+        val pool = when (selected) {
             Mode.Daily -> emptyList()
             Mode.Extra -> {
                 val ids = io { api.extraIds() }
@@ -292,10 +290,14 @@ class Practice(app: Application) : AndroidViewModel(app) {
             }
             Mode.Hard -> io { api.hard() }.shuffled()
         }
-        if (selected != Mode.Daily && queue.isEmpty()) {
+        if (selected != Mode.Daily && pool.isEmpty()) {
             error = t("Bu çalışma için uygun kelime yok.","No words available for this practice.")
             return@runTask
         }
+        queue = pool
+        mode = selected
+        count = 0
+        score = 0
         nextCard()
     }
 
@@ -360,14 +362,14 @@ class Practice(app: Application) : AndroidViewModel(app) {
         nextCard()
     }
 
-    fun home() {
+    fun home(destination: Int = 0) {
         if (loading) return
         stopAudio()
         resetCard()
         card = null
         queue = emptyList()
         done = false
-        tab = 0
+        tab = destination
         refresh()
     }
 

@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
     val practicing = card != null || done
     val labels = listOf(t("Bugün","Today"),t("Kelimeler","Words"),t("İstatistik","Stats"),t("Ayarlar","Settings"))
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Star, Icons.Default.Settings)
+    var guideOpen by remember(signedIn) { mutableStateOf(false) }
+    if (guideOpen) dashboard?.let { GuideDialog(vm,it) { guideOpen=false } }
     var showProfile by remember(signedIn) { mutableStateOf(false) }
     fun openProfile() {
         error = ""
@@ -160,13 +162,28 @@ class MainActivity : ComponentActivity() {
                 d == null -> if (!loading) Page { Primary(t("Yeniden dene","Try again")) { refresh() }
                     TextButton(onClick={logout()}) { Text(t("Çıkış yap","Log out")) } }
                 done -> Page {
-                    Title(t("Çalışma tamamlandı","Practice complete"))
+                    val otherDirection = mode == Mode.Daily && summaryReady && d.locked
+                    Title(if (otherDirection) t("Bu yöndeki çalışma bitti","Direction complete")
+                        else t("Çalışma tamamlandı","Practice complete"))
                     Panel {
                         Eyebrow(t("Bu oturum","This session"))
                         Title(t("$score doğru · " + (count-score) + " yanlış","$score correct · " + (count-score) + " incorrect"),23)
                     }
                     if (mode == Mode.Daily) {
-                        if (summaryReady) Summary(d)
+                        if (summaryReady) {
+                            Summary(d)
+                            if (otherDirection) {
+                                Note(t("Diğer yönde bekleyen sorular var.","You have questions left in the other direction."))
+                                Primary(t("Karışık devam et","Continue in mixed mode"), !loading) {
+                                    direction = Direction.Mixed
+                                    start(Mode.Daily)
+                                }
+                            } else FreePracticeButtons(vm,d)
+                            OutlinedButton(onClick={ home(destination=2) },enabled=!loading,
+                                modifier=Modifier.fillMaxWidth(),shape=Small) {
+                                Text(t("İstatistikler","Statistics"))
+                            }
+                        }
                         else if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         else OutlinedButton(onClick={refresh()}) { Text(t("Özeti yenile","Reload summary")) }
                     }
@@ -180,6 +197,9 @@ class MainActivity : ComponentActivity() {
                 else -> Page {
                     Title(labels[3])
                     ProfileShortcut(vm,::openProfile)
+                    OutlinedButton(onClick={guideOpen=true},modifier=Modifier.fillMaxWidth(),shape=Small) {
+                        Text(t("Nasıl çalışır?","How it works"))
+                    }
                     Panel {
                         Choice(t("Dil","Language"),if(tr) "Türkçe" else "English",listOf("Türkçe","English")) { if ((it==0)!=tr) language() }
                         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -291,17 +311,22 @@ class MainActivity : ComponentActivity() {
                 Metric(t("Başarı","Accuracy"),if (d.today.total>0) d.today.percent.toString()+"%" else "—")
             }
         }
+        WeekPanel(vm,d)
         Title(t("Serbest çalışma","Free practice"),23)
+        FreePracticeButtons(vm,d)
+        Note(if (!d.supportsReview) t("Serbest çalışma için sunucu güncellemesi gerekiyor.", "Free practice requires a server update.")
+            else if (d.locked) t("İki yöndeki günlük sorular bitince açılır.","Finish daily practice in both directions to unlock.")
+            else t("Serbest çalışma puanını ve tekrar tarihlerini etkilemez.","Free practice keeps your score and review dates unchanged."))
+    }
+}
+
+@Composable private fun FreePracticeButtons(vm: Practice,d: Dashboard) = with(vm) {
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf(t("Ek çalışma","Extra practice"),t("Zor kelimeler","Hard words")).forEachIndexed { i,label ->
                 OutlinedButton(onClick={ start(if(i==0) Mode.Extra else Mode.Hard) },
                     enabled=!loading && d.canStart(if (i == 0) Mode.Extra else Mode.Hard),modifier=Modifier.weight(1f).heightIn(min=52.dp),shape=Small) { Text(label) }
             }
         }
-        Note(if (!d.supportsReview) t("Serbest çalışma için sunucu güncellemesi gerekiyor.", "Free practice requires a server update.")
-            else if (d.locked) t("İki yöndeki günlük sorular bitince açılır.","Finish daily practice in both directions to unlock.")
-            else t("Serbest çalışma puanını ve tekrar tarihlerini etkilemez.","Free practice keeps your score and review dates unchanged."))
-    }
 }
 
 @Composable private fun Metric(label: String,value: String) {
@@ -416,7 +441,11 @@ class MainActivity : ComponentActivity() {
             if (mode == Mode.Daily && progress != null) DailyHeader(progress)
             else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 Eyebrow(label)
-                Note(t("Bu tur · ","This round · ")+count+t(" cevap"," answers"))
+                Note(t("$freeRemaining kaldı · $count cevap","$freeRemaining left · $count answers"))
+            }
+            val directions = listOf(t("Karışık","Mixed"),"EN → TR","TR → EN")
+            Choice(t("Sonraki kartların yönü","Next cards"),directions[direction.ordinal],directions) {
+                if (!loading && !stale && pending == null) direction = Direction.entries[it]
             }
             if (speech) Surface(shape=Small,color=colors.surface) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp),

@@ -1,7 +1,7 @@
 import { profileMenu } from "./accounts.ts";
 import { practiceIntro } from "./practice-intro.ts";
 import { html, translate, getLanguage, locale } from "./i18n.ts";
-import { matchingWords, paginate, pageNavigation } from "./pagination.ts";
+import { matchingWords, paginate, pageNavigation, wordFilterBar, type WordFilter } from "./pagination.ts";
 import type {
   StatisticsKind,
   AppState,
@@ -34,6 +34,7 @@ export type ViewState = {
   extraRemaining?: number;
   extraCount: number;
   search: string;
+  wordFilters: WordFilter[];
   editing: Word | null;
   selectedDay: Daily | null;
   given: string;
@@ -250,10 +251,12 @@ export function wordList(
   search: string,
   editingLocked = false,
   requestedPage = 1,
+  filters: WordFilter[] = [],
+  threshold?: number,
 ) {
-  const filtered = matchingWords(words, search);
+  const filtered = matchingWords(words, search, filters, threshold);
   const page = paginate(filtered, requestedPage);
-  return html`<header class="page-intro"><h1 class="page-heading">Kelimelerim</h1><p class="page-subtitle">Kelime ilerlemeni ve tekrar zamanlarını gör.</p></header>${words.length === 0 ? html`<section class="notice"><p>Masaüstü verilerini bu boş hesabına bir kez taşıyabilirsin. Kelimeler, görseller ve çalışma geçmişin korunur.</p><label>Masaüstü JSON dosyasını seç<input id="desktopBackup" type="file" accept=".json,application/json" aria-label="Masaüstü JSON dosyasını seç"></label></section>` : ""}${editingLocked ? translate('<p class="notice">Kelime ekleme ve düzenleme, günlük alıştırmayı iki yönde tamamladığında açılır.</p>') : ""}<div class="list-tools"><div class="search-wrap"><input class="search-input" id="search" type="text" placeholder="Kelime veya anlam ara..." aria-label="Kelimelerde ara" value="${escape(search)}"></div>${search ? button("clear-search", "×", "small-icon clear-search", translate('aria-label="Aramayı temizle"')) : ""}<span class="result-count">${filtered.length.toLocaleString(locale())} kelime</span></div><section class="content-card"><div class="table-wrap"><table><thead><tr><th>İngilizce</th><th>Türkçe</th><th>Soruldu</th><th>Doğru / Yanlış</th><th>Başarı ve tekrar</th><th>İşlemler</th></tr></thead><tbody>${
+  return html`<header class="page-intro"><h1 class="page-heading">Kelimelerim</h1><p class="page-subtitle">Kelime ilerlemeni ve tekrar zamanlarını gör.</p></header>${words.length === 0 ? html`<section class="notice"><p>Masaüstü verilerini bu boş hesabına bir kez taşıyabilirsin. Kelimeler, görseller ve çalışma geçmişin korunur.</p><label>Masaüstü JSON dosyasını seç<input id="desktopBackup" type="file" accept=".json,application/json" aria-label="Masaüstü JSON dosyasını seç"></label></section>` : ""}${editingLocked ? translate('<p class="notice">Kelime ekleme ve düzenleme, günlük alıştırmayı iki yönde tamamladığında açılır.</p>') : ""}<div class="list-tools"><div class="search-wrap"><input class="search-input" id="search" type="text" placeholder="Kelime veya anlam ara..." aria-label="Kelimelerde ara" value="${escape(search)}"></div>${search ? button("clear-search", "×", "small-icon clear-search", translate('aria-label="Aramayı temizle"')) : ""}<span class="result-count">${filtered.length.toLocaleString(locale())} kelime</span></div>${wordFilterBar(filters, threshold)}<section class="content-card"><div class="table-wrap"><table><thead><tr><th>İngilizce</th><th>Türkçe</th><th>Soruldu</th><th>Doğru / Yanlış</th><th>Başarı ve tekrar</th><th>İşlemler</th></tr></thead><tbody>${
     page.items
       .map(
         (word) =>
@@ -494,7 +497,7 @@ export function guide(data?: AppState) {
     },
     {
       title: translate("14. Görünüm ve sayfalama"),
-      body: html`<p>Kelimelerim ve günlük istatistik tabloları her sayfada en fazla 20 kayıt gösterir. Önceki, Sonraki veya sayfa numaralarıyla ilerleyebilirsin. Arama yapmak ilk sayfaya döndürür; istatistik özetleri tüm kayıtlarını kapsar. Masaüstünde arayüz yüzde 80 ölçeğinde daha kompakt görünür; mobil görünüm ekran genişliğine uyum sağlar.</p>`,
+      body: html`<p>Kelimelerim ve günlük istatistik tabloları her sayfada en fazla 20 kayıt gösterir. Önceki, Sonraki veya sayfa numaralarıyla ilerleyebilirsin. Arama yapmak ilk sayfaya döndürür; istatistik özetleri tüm kayıtlarını kapsar. Masaüstünde arayüz yüzde 80 ölçeğinde daha kompakt görünür; mobil görünüm ekran genişliğine uyum sağlar.</p><p>Kelimelerim ekranında arama ve filtreler birlikte çalışır. Örneğin Zor kelimeler ile Resmi olmayanlar seçeneklerini açarak görseli eksik zor kelimeleri bulabilirsin. Filtreler tekrar planını etkilemez.</p>`,
     },
     {
       title: translate("15. Cümle alıştırması"),
