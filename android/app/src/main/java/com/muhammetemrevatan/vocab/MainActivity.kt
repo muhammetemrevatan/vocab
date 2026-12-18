@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
             val d = dashboard
             when {
                 !initialized -> CircularProgressIndicator()
+                !signedIn && accountScreen != AccountScreen.Login -> AccountRequestPage(vm)
                 !signedIn -> Login(vm)
                 d == null -> if (!loading) Page { Primary(t("Yeniden dene","Try again")) { refresh() }
                     TextButton(onClick={logout()}) { Text(t("Çıkış yap","Log out")) } }
@@ -258,6 +259,12 @@ class MainActivity : ComponentActivity() {
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),
                 keyboardActions=KeyboardActions(onDone={ send() }))
             Primary(t("Giriş yap","Sign in"),valid) { send() }
+            TextButton(onClick={ openAccountScreen(AccountScreen.Recover) },enabled=!loading,
+                modifier=Modifier.fillMaxWidth()) { Text(t("Şifremi unuttum","Forgot password?")) }
+        }
+        OutlinedButton(onClick={ openAccountScreen(AccountScreen.Register) },enabled=!loading,
+            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=Small) {
+            Text(t("Kayıt isteği oluştur","Request an account"))
         }
     }
 }

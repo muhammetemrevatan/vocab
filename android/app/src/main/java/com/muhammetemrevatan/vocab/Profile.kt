@@ -29,7 +29,7 @@ enum class PasswordIssue { Current, Length, Same, Mismatch }
 
 fun passwordIssue(current: String, next: String, repeat: String): PasswordIssue? = when {
     current.isEmpty() || current.toByteArray().size > 72 -> PasswordIssue.Current
-    next.codePointCount(0, next.length) < 12 || next.toByteArray().size > 72 -> PasswordIssue.Length
+    !validNewPassword(next,12) -> PasswordIssue.Length
     current == next -> PasswordIssue.Same
     next != repeat -> PasswordIssue.Mismatch
     else -> null

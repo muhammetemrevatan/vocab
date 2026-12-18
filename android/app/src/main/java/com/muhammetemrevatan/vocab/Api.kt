@@ -70,6 +70,10 @@ class Api(private val token: String? = null) {
     private fun json(path: String, input: JSONObject? = null) =
         JSONObject(String(call(path,input?.toString()?.toByteArray()),Charsets.UTF_8))
 
+    companion object {
+        internal fun publicAccounts() = AccountRequests(Api()::json)
+    }
+
     fun login(identity: String, password: String): String =
         json("collections/users/auth-with-password",JSONObject().put("identity",identity).put("password",password))
             .getString("token").also { require(it.isNotBlank()) }

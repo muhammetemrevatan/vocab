@@ -211,6 +211,43 @@ class Practice(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal var accountScreen by mutableStateOf(AccountScreen.Login)
+        private set
+
+    internal fun openAccountScreen(screen: AccountScreen) {
+        if (signedIn || loading) return
+        error = ""
+        passwordChanged = false
+        accountScreen = screen
+    }
+
+    internal fun sendAccountRequest(screen: AccountScreen, request: (AccountRequests) -> Unit) {
+        if (signedIn || screen != accountScreen) return
+        val success = when (screen) {
+            AccountScreen.Register -> AccountScreen.Registered
+            AccountScreen.Recover -> AccountScreen.RecoverySent
+            else -> return
+        }
+        runTask {
+            try {
+                io { request(Api.publicAccounts()) }
+                accountScreen = success
+            } catch (e: HttpFailure) {
+                error = when (e.status) {
+                    400 -> if (screen == AccountScreen.Register)
+                        t("Başka bir kullanıcı adı dene ve kayıt bilgilerini kontrol et.",
+                          "Try a different username and check your registration details.")
+                    else t("Kullanıcı adını ve çalışma bilgilerini kontrol et.",
+                           "Check your username and study details.")
+                    429 -> t("Çok fazla istek gönderdin. Biraz bekleyip tekrar dene.",
+                             "Too many requests. Wait a while and try again.")
+                    else -> t("İstek gönderilemedi. Daha sonra tekrar dene.",
+                              "Could not send your request. Please try again later.")
+                }
+            }
+        }
+    }
+
     fun login(name: String,password: String) = runTask {
         passwordChanged = false
         val token = io { Api().login(name.trim(),password).also { vault.save(it) } }
@@ -230,6 +267,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         vault.clear()
         api = Api()
         signedIn = false
+        accountScreen = AccountScreen.Login
         dashboard = null
         daily = null
         error = ""

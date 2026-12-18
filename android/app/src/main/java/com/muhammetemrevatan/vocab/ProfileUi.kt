@@ -70,19 +70,30 @@ import androidx.compose.ui.unit.dp
 @Composable private fun AvatarPicker(vm: Practice, account: Profile) = with(vm) {
     var choice by remember(account.id,account.avatar) { mutableStateOf(account.avatar) }
     val ready = !loading && !fetchingProfile && !profileFailure
-    val colors = MaterialTheme.colorScheme
     Panel {
+        AvatarChoices(vm,Avatar.entries,choice,ready) {
+            choice = it
+            profileNotice = ""
+            error = ""
+        }
+        if (choice != account.avatar) {
+            Primary(t("Avatarı kaydet","Save avatar"),ready) { saveAvatar(choice) }
+        } else if (profileNotice.isNotEmpty()) Text(profileNotice,color=MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable internal fun AvatarChoices(vm: Practice, available: List<Avatar>, choice: Avatar,
+                                       ready: Boolean, onChoice: (Avatar) -> Unit) = with(vm) {
+        val colors = MaterialTheme.colorScheme
         Text(t("Avatarını seç","Choose your avatar"),fontWeight=FontWeight.Bold)
         Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Avatar.entries.chunked(5).forEach { avatars ->
+            available.chunked(5).forEach { avatars ->
                 Row(Modifier.fillMaxWidth()) {
                     for (avatar in avatars) {
                         val selected = choice == avatar
                         Box(Modifier.weight(1f).heightIn(min=48.dp).clip(Small)
                             .selectable(selected,enabled=ready,role=Role.RadioButton) {
-                                choice = avatar
-                                profileNotice = ""
-                                error = ""
+                                onChoice(avatar)
                             }.padding(3.dp),contentAlignment=Alignment.Center) {
                             val frame = if (selected) Modifier.border(2.dp,colors.primary,CircleShape) else Modifier
                             Image(painterResource(avatar.image),t(avatar.turkish,avatar.english),
@@ -95,10 +106,6 @@ import androidx.compose.ui.unit.dp
             }
         }
         Note(t(choice.turkish,choice.english))
-        if (choice != account.avatar) {
-            Primary(t("Avatarı kaydet","Save avatar"),ready) { saveAvatar(choice) }
-        } else if (profileNotice.isNotEmpty()) Text(profileNotice,color=colors.primary)
-    }
 }
 
 @Composable private fun PasswordPanel(vm: Practice, accountId: String) = with(vm) {
@@ -141,7 +148,7 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable private fun PasswordField(label: String, value: String, enabled: Boolean,
+@Composable internal fun PasswordField(label: String, value: String, enabled: Boolean,
                                       action: ImeAction = ImeAction.Next, update: (String) -> Unit) {
     OutlinedTextField(value=value,onValueChange=update,enabled=enabled,label={ Text(label) },
         modifier=Modifier.fillMaxWidth(),singleLine=true,shape=Small,

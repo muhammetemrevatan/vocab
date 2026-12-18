@@ -8,6 +8,12 @@ Stats → Overview uses the server's three-calendar-day learning score. Assisted
 
 History lists the words first studied each day. A check means the learner got the word right without a hint at least once that day. Edit and Delete are available here after today's practice in both directions. Only the original word ID is actionable. When a word has been removed, its historical label and daily totals remain.
 
+## Account requests
+
+On the sign-in screen, Request an account opens the same approval flow as the web app. Registration loads the available avatars, minimum password length and starter word count from the service. The starter pack is optional. A successful request returns to sign-in after the user dismisses the confirmation. Access still requires admin approval.
+
+Forgot password sends a request to the existing admin queue. The username is required. The approximate number of distinct words studied and the last study date are optional. Leaving the count blank omits it, while entering zero sends an explicit zero. The user follows up with the administrator. The request itself leaves credentials and sessions unchanged.
+
 ## Profile
 
 Tap the avatar in the top bar or open Settings → My profile. The username is read-only. Android loads the account again when opening the profile or refreshing the dashboard. Saving an avatar updates the same account as the web app. Gradle converts the SVG files in `../web/public/avatars` to Android vector resources at build time.
