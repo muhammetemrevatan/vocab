@@ -50,8 +50,11 @@ class Practice(app: Application) : AndroidViewModel(app) {
 
     internal var sentences by mutableStateOf(SentencePractice(this))
         private set
-    internal val inExercise get() = sentences.active
-    private val writing get() = sentences.question?.takeIf { it.result == null }?.draft
+    internal var grammar by mutableStateOf(GrammarPractice(this))
+        private set
+    internal val inExercise get() = sentences.active || grammar.active
+    private val writing get() = if (grammar.active) grammar.session?.draft
+        else sentences.question?.takeIf { it.result == null }?.draft
     internal fun courseTask(block: suspend (Api) -> Unit) = runTask { block(api) }
     internal fun playResult(correct: Boolean) = answerFeedback.answered(correct,answerSounds && !background)
 
@@ -65,6 +68,10 @@ class Practice(app: Application) : AndroidViewModel(app) {
     private suspend fun loadCourse() {
         val client = api
         val data = when (course) {
+            Course.Grammar -> {
+                grammar.load(client)
+                return
+            }
             Course.Sentences -> {
                 sentences.load(client)
                 return
@@ -181,6 +188,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
             return
         }
         error = when {
+            code in listOf(502,503,504) && course == Course.Grammar -> t("AI gramer isteğini tamamlayamadı. Tekrar dene.","AI could not complete the grammar request. Try again.")
             code == 409 && course != Course.Words -> t("Çalışma değişti. Ana sayfaya dönüp tekrar aç.","Practice changed. Return home and reopen it.")
             code in listOf(502,503,504) && course == Course.Sentences -> t("Servis yanıt vermedi. Tekrar dene.","Service unavailable. Try again.")
             code == 429 -> t("Biraz bekleyip tekrar dene.","Please wait before retrying.")
@@ -314,6 +322,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         mode = Mode.Daily
         phrases = null
         sentences = SentencePractice(this)
+        grammar = GrammarPractice(this)
         daily = null
         error = ""
         tab = 0
@@ -448,6 +457,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         queue = emptyList()
         done = false
         sentences.leave()
+        grammar.active = false
         tab = destination
         refresh()
     }

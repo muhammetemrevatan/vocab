@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity() {
         }, bottomBar={
             if (signedIn && !practicing && !showProfile && dashboard != null) NavigationBar(containerColor=colors.surface) {
                 labels.forEachIndexed { i, label ->
-                    NavigationBarItem(selected=tab==i,onClick={ tab=i },icon={ Icon(icons[i],null) },
+                    NavigationBarItem(selected=tab==i,onClick={ if (!loading) tab=i },icon={ Icon(icons[i],null) },
                         label={ Text(label,maxLines=1,fontSize=12.sp) })
                 }
             }
@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
                 !signedIn -> Login(vm)
                 d == null -> if (!loading) Page { Primary(t("Yeniden dene","Try again")) { refresh() }
                     TextButton(onClick={logout()}) { Text(t("Çıkış yap","Log out")) } }
+                grammar.active -> GrammarSessionPage(vm,player)
                 sentences.active -> SentenceSession(vm,player)
                 done -> Page {
                     val otherDirection = mode == Mode.Daily && summaryReady && d.locked

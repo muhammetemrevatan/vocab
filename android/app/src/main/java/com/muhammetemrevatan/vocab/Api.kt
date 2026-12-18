@@ -53,7 +53,7 @@ class Api(private val token: String? = null) {
             conn.instanceFollowRedirects = false
             conn.useCaches = false
             conn.connectTimeout = 12000
-            conn.readTimeout = if (path.startsWith("wordbox/sentences/")) 60000 else 30000
+            conn.readTimeout = if (path.startsWith("wordbox/sentences/") || path.startsWith("wordbox/grammar/")) 60000 else 30000
             token?.let { conn.setRequestProperty("Authorization", it) }
             conn.requestMethod = method
             if (body != null) {
@@ -88,6 +88,7 @@ class Api(private val token: String? = null) {
 
     fun state() = Dashboard(json("wordbox/state"))
     fun next(direction: Direction) = json("wordbox/next",JSONObject().put("direction",direction.key))
+    internal fun grammar(action: String, body: JSONObject? = null) = json("wordbox/grammar/$action",body)
     internal fun sentences(action: String, body: JSONObject? = null) = json("wordbox/sentences/$action",body)
     fun phrases() = Dashboard(json("wordbox/phrases/state"))
     fun phraseNext(direction: Direction) = json("wordbox/phrases/next",JSONObject().put("direction",direction.key))

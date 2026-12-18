@@ -13,7 +13,8 @@ import androidx.compose.ui.unit.dp
 enum class Course(val turkish: String, val english: String) {
     Words("Kelimeler","Words"),
     Phrases("Kalıplar","Phrases"),
-    Sentences("Cümleler","Sentences")
+    Sentences("Cümleler","Sentences"),
+    Grammar("Gramer","Grammar")
 }
 
 @Composable internal fun CoursePage(vm: Practice, words: Dashboard, stats: Boolean) = with(vm) {
@@ -27,6 +28,7 @@ enum class Course(val turkish: String, val english: String) {
         key(course,stats) {
             when (course) {
                 Course.Words -> if (stats) Stats(vm,words) else Home(vm,words)
+                Course.Grammar -> grammar.options?.let { GrammarHome(vm,it,stats) } ?: CourseRetry(vm)
                 Course.Sentences -> sentences.library?.let {
                     if (stats) CourseStats(vm,it.data) else SentenceHome(vm,it)
                 } ?: CourseRetry(vm)

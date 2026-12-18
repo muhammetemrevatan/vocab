@@ -32,6 +32,9 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
         t("Cümleler","Sentences") to t(
             "Çalıştığın kelimelerin örneklerine Türkçe çeviriler ekleyip onayla. Cümleyi dinle ve İngilizcesini yaz veya söyle. Cevabı göstermek yardım sayılır. Eşleşmeyen çevirini düzeltebilir, AI ile değerlendirebilir veya yanlış kaydedebilirsin.",
             "Approve translations of examples from studied words. Listen and type or dictate the English sentence. Revealing the answer counts as help. Edit a non-match, ask AI to evaluate it or mark it incorrect."),
+        t("Gramer","Grammar") to t(
+            "Zamanları, zorluğu ve soru sayısını seç. AI çalıştığın kelimelerle Türkçe sorular üretir. İngilizce cevabından sonra zaman, doğru örnek ve açıklama görünür. Son turuna dönebilirsin. Diğer çalışma puanların etkilenmez.",
+            "Choose tenses, difficulty and round size. AI creates Turkish prompts using studied words. Answer in English to reveal the tense, reference and explanation. Resume the latest round at any time. Other scores are unaffected."),
         t("Tekrar aşamaları","Review stages") to t(
             "Her çeviri yönü ayrı ilerler. İlk günden sonra günün ilk denemesinde yardımsız doğru cevap aralığı uzatabilir. Yanlış veya destekli cevap o yönü başa alır. Kelimeler → Tekrar aşamaları bölümünde iki yönün tarihlerini görebilirsin.",
             "Each direction progresses separately. After day one, a correct first try without help can extend the interval. A wrong or assisted answer resets that direction. See both dates under Words → Review stages.") + days,

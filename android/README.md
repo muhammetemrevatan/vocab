@@ -2,6 +2,14 @@
 
 Kotlin and Jetpack Compose client for the existing Vocab service. The app requires a network connection and Android 8 or newer. The app uses the production HTTPS endpoint. It contains no service credentials.
 
+## Practice modes
+
+Choose a mode at the top of Today or Stats. Words, Phrases and Sentences use separate daily plans and histories on the same account. Grammar shows only the latest round. The backend owns scheduling and grading across Android and web.
+
+- 0.6.0 adds two-way phrase practice. A hint reveals the translation and a usage example. An automatic transcript that fails the server match waits for confirmation, leaving the active question and history unchanged.
+- 0.7.0 adds sentence practice for studied words with approved example translations. Listen, type or dictate an English sentence. For a non-match, edit the draft, request AI review or explicitly mark it incorrect. Changing an approved translation restarts that sentence's review.
+- 0.8.0 adds grammar rounds. Choose tenses, level and question count, then resume the latest server round from either client. AI checks the English answer before revealing the reference and tense. The server provides explanations in Turkish. Unsent drafts last only in memory for the same question. Microphone input for full sentences always waits for submission.
+
 ## Word statistics
 
 Stats → Overview uses the server's three-calendar-day learning score. Assisted recalls count for half credit. A dash means there are no eligible first reviews. The chart uses all normal answers from the seven most recent study days. Tap a bar or open History for any recorded day. Translation summaries use the direction counters on current words and exclude undirected legacy answers.
