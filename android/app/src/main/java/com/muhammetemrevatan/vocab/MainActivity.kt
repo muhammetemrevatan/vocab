@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun App(vm: Practice, player: Pronunciation, updates: Updates) = with(vm) {
     editor?.let { WordEditDialog(vm, it) } ?: UpdatePrompt(vm, updates)
-    val practicing = card != null || done
+    val practicing = card != null || done || inExercise
     val labels = listOf(t("Bugün","Today"),t("Kelimeler","Words"),t("İstatistik","Stats"),t("Ayarlar","Settings"))
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Star, Icons.Default.Settings)
     var guideOpen by remember(signedIn) { mutableStateOf(false) }
@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
                 !signedIn -> Login(vm)
                 d == null -> if (!loading) Page { Primary(t("Yeniden dene","Try again")) { refresh() }
                     TextButton(onClick={logout()}) { Text(t("Çıkış yap","Log out")) } }
+                sentences.active -> SentenceSession(vm,player)
                 done -> Page {
                     val otherDirection = mode == Mode.Daily && summaryReady && d.locked
                     Title(if (otherDirection) t("Bu yöndeki çalışma bitti","Direction complete")

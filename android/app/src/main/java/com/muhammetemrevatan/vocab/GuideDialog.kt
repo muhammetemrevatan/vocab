@@ -29,6 +29,9 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
         t("Kalıplar","Phrases") to t(
             "Bugün sekmesinden Kalıplar seç. İpucu çeviriyi gösterir ve yardım olarak kaydedilir. Sesli eşleşmeyen cevaplar onayını bekler. Tekrar planı ve istatistikler kelimelerden ayrıdır.",
             "Choose Phrases under Today. A hint reveals the translation and counts as help. Unmatched speech waits for confirmation. Reviews and statistics are separate from words."),
+        t("Cümleler","Sentences") to t(
+            "Çalıştığın kelimelerin örneklerine Türkçe çeviriler ekleyip onayla. Cümleyi dinle ve İngilizcesini yaz veya söyle. Cevabı göstermek yardım sayılır. Eşleşmeyen çevirini düzeltebilir, AI ile değerlendirebilir veya yanlış kaydedebilirsin.",
+            "Approve translations of examples from studied words. Listen and type or dictate the English sentence. Revealing the answer counts as help. Edit a non-match, ask AI to evaluate it or mark it incorrect."),
         t("Tekrar aşamaları","Review stages") to t(
             "Her çeviri yönü ayrı ilerler. İlk günden sonra günün ilk denemesinde yardımsız doğru cevap aralığı uzatabilir. Yanlış veya destekli cevap o yönü başa alır. Kelimeler → Tekrar aşamaları bölümünde iki yönün tarihlerini görebilirsin.",
             "Each direction progresses separately. After day one, a correct first try without help can extend the interval. A wrong or assisted answer resets that direction. See both dates under Words → Review stages.") + days,

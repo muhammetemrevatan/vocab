@@ -55,7 +55,7 @@ internal fun UpdatePrompt(vm: Practice, updates: Updates) = with(vm) {
             onPauseOrDispose { }
         }
     }
-    if (!active || card != null || done || item == null || lifecycle != Lifecycle.State.RESUMED) return@with
+    if (!active || card != null || done || inExercise || sentences.editing != null || item == null || lifecycle != Lifecycle.State.RESUMED) return@with
     if (state == UpdateStatus.Ready) {
         LaunchedEffect(item) {
             try {

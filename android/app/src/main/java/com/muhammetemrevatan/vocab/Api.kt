@@ -53,7 +53,7 @@ class Api(private val token: String? = null) {
             conn.instanceFollowRedirects = false
             conn.useCaches = false
             conn.connectTimeout = 12000
-            conn.readTimeout = 30000
+            conn.readTimeout = if (path.startsWith("wordbox/sentences/")) 60000 else 30000
             token?.let { conn.setRequestProperty("Authorization", it) }
             conn.requestMethod = method
             if (body != null) {
@@ -88,6 +88,7 @@ class Api(private val token: String? = null) {
 
     fun state() = Dashboard(json("wordbox/state"))
     fun next(direction: Direction) = json("wordbox/next",JSONObject().put("direction",direction.key))
+    internal fun sentences(action: String, body: JSONObject? = null) = json("wordbox/sentences/$action",body)
     fun phrases() = Dashboard(json("wordbox/phrases/state"))
     fun phraseNext(direction: Direction) = json("wordbox/phrases/next",JSONObject().put("direction",direction.key))
     fun grade(mode: Mode, attempt: Attempt) = json("wordbox/"+mode.route,attempt.body(mode))
@@ -133,8 +134,8 @@ class Api(private val token: String? = null) {
     fun context(word: Word) = SentenceSupport.choose(json(wordPath(word.id)+"/context",JSONObject()),word.en)
     fun mnemonic(word: Word, text: String?) =
         json(wordPath(word.id)+"/mnemonic",word.mnemonicBody(text)).getString("mnemonic")
-    fun transcribe(card: CardData, clip: VoiceClip): String {
-        val path = "wordbox/transcribe?mode=word&language=" + card.language +
+    fun transcribe(card: CardData?, clip: VoiceClip): String {
+        val path = "wordbox/transcribe?" + (if (card == null) "mode=sentence&language=en" else "mode=word&language=" + card.language) +
             if (clip.speechDetectedLocally) "&capture=local-vad" else ""
         return JSONObject(String(call(path, clip.pcm, "application/octet-stream"), Charsets.UTF_8)).getString("text")
     }

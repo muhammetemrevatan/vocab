@@ -48,8 +48,15 @@ class Practice(app: Application) : AndroidViewModel(app) {
     var phrases by mutableStateOf<Dashboard?>(null)
         private set
 
+    internal var sentences by mutableStateOf(SentencePractice(this))
+        private set
+    internal val inExercise get() = sentences.active
+    private val writing get() = sentences.question?.takeIf { it.result == null }?.draft
+    internal fun courseTask(block: suspend (Api) -> Unit) = runTask { block(api) }
+    internal fun playResult(correct: Boolean) = answerFeedback.answered(correct,answerSounds && !background)
+
     fun selectCourse(selected: Course) = runTask {
-        if (card != null || done) return@runTask
+        if (card != null || done || inExercise) return@runTask
         course = selected
         mode = if (selected == Course.Phrases) Mode.Phrase else Mode.Daily
         loadCourse()
@@ -58,6 +65,10 @@ class Practice(app: Application) : AndroidViewModel(app) {
     private suspend fun loadCourse() {
         val client = api
         val data = when (course) {
+            Course.Sentences -> {
+                sentences.load(client)
+                return
+            }
             Course.Words -> dashboard
             Course.Phrases -> io { client.phrases() }.also { if (api === client) phrases = it }
         } ?: return
@@ -140,7 +151,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+    internal suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
     private fun runTask(block: suspend () -> Unit) {
         if (loading) return
         loading = true
@@ -170,6 +181,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
             return
         }
         error = when {
+            code == 409 && course != Course.Words -> t("Çalışma değişti. Ana sayfaya dönüp tekrar aç.","Practice changed. Return home and reopen it.")
+            code in listOf(502,503,504) && course == Course.Sentences -> t("Servis yanıt vermedi. Tekrar dene.","Service unavailable. Try again.")
             code == 429 -> t("Biraz bekleyip tekrar dene.","Please wait before retrying.")
             e is NoVoice -> t("Mikrofon konuşma algılamadı. Tekrar dene.","No speech detected by the microphone. Try again.")
             code == 422 -> t("Ses kaydedildi ama anlaşılamadı. Tekrar söyle.","Audio recorded, but the words were unclear. Try again.")
@@ -300,6 +313,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         course = Course.Words
         mode = Mode.Daily
         phrases = null
+        sentences = SentencePractice(this)
         daily = null
         error = ""
         tab = 0
@@ -433,6 +447,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         card = null
         queue = emptyList()
         done = false
+        sentences.leave()
         tab = destination
         refresh()
     }
@@ -794,16 +809,19 @@ class Practice(app: Application) : AndroidViewModel(app) {
             if (micPhase == MicPhase.Listening) mic?.finish()
             return
         }
-        val current = card ?: return
+        val current = card
+        val draft = writing
+        if (current == null && draft == null) return
+        fun sameQuestion() = current === card && draft === writing
         if (background || loading || result != null || stale || pending != null || exampleDraft != null || editor != null) return
         retryNotice = false
         val mode = noiseMode
-        val automatic = voice == Voice.Auto
+        val automatic = current != null && voice == Voice.Auto
         noiseFallback = false
         error = ""
         recording = viewModelScope.launch {
             var retries = 0
-            while (isActive && card === current && !background && !stale) {
+            while (isActive && sameQuestion() && !background && !stale) {
                 val device = Mic()
                 mic = device
                 micPhase = MicPhase.Preparing
@@ -820,17 +838,19 @@ class Practice(app: Application) : AndroidViewModel(app) {
                             }
                         }
                     }
-                    if (background || mic !== device || card !== current) return@launch
+                    if (background || mic !== device || !sameQuestion()) return@launch
                     micPhase = MicPhase.Transcribing
                     val text = io { api.transcribe(current, clip) }
                     if (text.isBlank()) throw HttpFailure(422)
-                    if (background || mic !== device || card !== current) return@launch
-                    answer = text
-                    review = null
+                    if (background || mic !== device || !sameQuestion()) return@launch
+                    if (draft != null) draft.edit(text) else {
+                        answer = text
+                        review = null
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (mic !== device || background || card !== current || stale) return@launch
+                    if (mic !== device || background || !sameQuestion() || stale) return@launch
                     val unclear = e is NoVoice || (e as? HttpFailure)?.status == 422
                     if (automatic && unclear && device.stopped) return@launch
                     if (unclear && retrySpeech(automatic, device.stopped, answer, retries)) {
