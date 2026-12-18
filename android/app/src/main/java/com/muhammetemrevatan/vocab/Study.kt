@@ -48,6 +48,9 @@ class Dashboard(data: JSONObject) {
     private val study = data.getJSONObject("study")
     private val progress = data.getJSONObject("progress")
     val date = study.getString("day")
+    val reviewIntervals = data.optJSONObject("rules")?.optJSONArray("reviewIntervals")?.let { days ->
+        List(days.length()) { days.optInt(it) }.takeIf { list -> list.all { it > 0 } }
+    }.orEmpty()
     val sequence = progress.getInt("sequence")
     var words by mutableStateOf(data.optJSONArray("words").objects().map(::Word))
         private set

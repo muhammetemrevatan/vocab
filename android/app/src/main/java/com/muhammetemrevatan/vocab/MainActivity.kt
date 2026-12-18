@@ -312,6 +312,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun Words(vm: Practice,d: Dashboard) = with(vm) {
     var query by remember { mutableStateOf("") }
+    var reviewId by remember { mutableStateOf<String?>(null) }
+    reviewId?.let { id ->
+        val selected = remember(d.words,id) { d.words.find { it.id == id } }
+        if (selected != null) ReviewStagesDialog(vm,selected,d.reviewIntervals) { reviewId = null }
+    }
     val list = remember(d.words,query) { d.words.filter { it.en.contains(query,true) || it.tr.contains(query,true) } }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Title(t("Kelimelerim","My words"))
@@ -323,16 +328,23 @@ class MainActivity : ComponentActivity() {
         LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp)) {
             items(list,key={it.id}) { word ->
                 Panel {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
-                        Text(word.en,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        TextButton(onClick={ openWord(word) },enabled=!d.locked && !loading) {
-                            Icon(Icons.Default.Edit,null,Modifier.size(16.dp))
+                    Text(word.en,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                    Text(word.tr)
+                    if (word.asked>0) Note(t("Doğru ","Correct ")+word.correct+" / "+word.asked)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        FilledTonalButton(onClick={ reviewId=word.id },modifier=Modifier.weight(1.6f),
+                            shape=Small,contentPadding=PaddingValues(6.dp,10.dp)) {
+                            Text(t("Tekrar aşamaları","Review stages"),textAlign=TextAlign.Center)
+                        }
+                        OutlinedButton(onClick={ openWord(word) },enabled=!d.locked && !loading,
+                            modifier=Modifier.weight(1f),shape=Small,contentPadding=PaddingValues(6.dp,10.dp),
+                            colors=ButtonDefaults.outlinedButtonColors(disabledContentColor=colors.onSurfaceVariant)) {
+                            Icon(if (d.locked) Icons.Default.Lock else Icons.Default.Edit,null,Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(t("Düzenle","Edit"))
                         }
                     }
-                    Text(word.tr)
-                    if (word.asked>0) Note(t("Doğru ","Correct ")+word.correct+" / "+word.asked)
                 }
             }
         }
