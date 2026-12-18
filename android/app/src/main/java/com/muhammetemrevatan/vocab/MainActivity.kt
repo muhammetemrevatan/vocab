@@ -308,28 +308,6 @@ class MainActivity : ComponentActivity() {
     Column { Text(value,fontSize=24.sp,fontWeight=FontWeight.Bold); Note(label) }
 }
 
-@Composable private fun Stats(vm: Practice,d: Dashboard) = with(vm) {
-    Page {
-        Title(t("İstatistikler","Statistics"))
-        Panel {
-            Eyebrow(t("Çalışılan kelime","Words studied"))
-            Title(d.studied.toString()+" / "+d.words.size)
-            LinearProgressIndicator(progress={ d.studied.toFloat()/d.words.size.coerceAtLeast(1) },modifier=Modifier.fillMaxWidth())
-            Note(t("Öğrenildi · ","Learned · ")+d.learned)
-        }
-        Title(t("Son çalışmalar","Recent activity"),22)
-        d.days.take(14).forEach { day ->
-            Panel {
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                    Text(day.date,fontWeight=FontWeight.Bold)
-                    Text(day.percent.toString()+"%",color=colors.primary)
-                }
-                Note(day.correct.toString()+t(" doğru · "," correct · ")+day.wrong+t(" yanlış · "," incorrect · ")+day.introduced+t(" yeni"," new"))
-            }
-        }
-    }
-}
-
 @Composable private fun Session(vm: Practice, player: Pronunciation, current: CardData) = with(vm) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle

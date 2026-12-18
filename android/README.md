@@ -2,6 +2,12 @@
 
 Kotlin and Jetpack Compose client for the existing Vocab service. The app requires a network connection and Android 8 or newer. The app uses the production HTTPS endpoint. It contains no service credentials.
 
+## Word statistics
+
+Stats → Overview uses the server's three-calendar-day learning score. Assisted recalls count for half credit. A dash means there are no eligible first reviews. The chart uses all normal answers from the seven most recent study days. Tap a bar or open History for any recorded day. Translation summaries use the direction counters on current words and exclude undirected legacy answers.
+
+History lists the words first studied each day. A check means the learner got the word right without a hint at least once that day. Edit and Delete are available here after today's practice in both directions. Only the original word ID is actionable. When a word has been removed, its historical label and daily totals remain.
+
 ## Profile
 
 Tap the avatar in the top bar or open Settings → My profile. The username is read-only. Android loads the account again when opening the profile or refreshing the dashboard. Saving an avatar updates the same account as the web app. Gradle converts the SVG files in `../web/public/avatars` to Android vector resources at build time.

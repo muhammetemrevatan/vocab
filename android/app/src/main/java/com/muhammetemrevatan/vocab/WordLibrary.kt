@@ -111,7 +111,7 @@ import java.util.Locale
     }
 }
 
-@Composable private fun LibraryConfirmation(vm: Practice,word: Word,action: LibraryAction,close: () -> Unit) = with(vm) {
+@Composable internal fun LibraryConfirmation(vm: Practice,word: Word,action: LibraryAction,close: () -> Unit) = with(vm) {
     val deleting = action == LibraryAction.Delete
     val label = when {
         deleting -> t("Sil","Delete")
