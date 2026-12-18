@@ -173,7 +173,7 @@ import androidx.compose.ui.unit.sp
 }
 
 @Composable private fun DayDetails(vm: Practice,d: Dashboard,day: Day,close: ()->Unit) = with(vm) {
-    val library = remember(d.words) { d.words.associateBy { it.id } }
+    val library = d.byId
     var deleting by remember(day.date,d.words,d.locked) { mutableStateOf<Word?>(null) }
     val editable = !d.locked && !loading
     BackHandler(enabled=editor == null && deleting == null,onBack=close)

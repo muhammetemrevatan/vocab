@@ -96,6 +96,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun App(vm: Practice, player: Pronunciation, updates: Updates) = with(vm) {
     editor?.let { WordEditDialog(vm, it) } ?: UpdatePrompt(vm, updates)
+    // Discard all saved navigation state when this account signs out.
+    val pages = if (signedIn) androidx.compose.runtime.saveable.rememberSaveableStateHolder() else null
     val practicing = card != null || done || inExercise
     val labels = listOf(t("Bugün","Today"),t("Kelimeler","Words"),t("İstatistik","Stats"),t("Ayarlar","Settings"))
     val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Star, Icons.Default.Settings)
@@ -203,8 +205,8 @@ class MainActivity : ComponentActivity() {
                 }
                 card != null -> Session(vm,player,card!!)
                 showProfile -> ProfilePage(vm)
-                tab==0 || tab==2 -> CoursePage(vm,d,tab==2)
-                tab==1 -> Words(vm,d)
+                tab==0 || tab==2 -> CoursePage(vm,d,tab==2,requireNotNull(pages))
+                tab==1 -> requireNotNull(pages).SaveableStateProvider("library") { Words(vm,d) }
                 else -> Page {
                     Title(labels[3])
                     ProfileShortcut(vm,::openProfile)
@@ -537,6 +539,7 @@ class MainActivity : ComponentActivity() {
                     val action = when {
                         stale -> t("Soruyu yenile","Reload question")
                         pending != null && !loading -> t("Tekrar dene","Retry")
+                        result != null && mode == Mode.Phrase -> t("Sonraki kalıp","Next phrase")
                         result != null -> t("Sonraki kelime","Next word")
                         review != null -> t("Cevabı onayla","Confirm answer")
                         else -> t("Kontrol et","Check answer")

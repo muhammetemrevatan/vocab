@@ -21,6 +21,8 @@ internal class Candidate(row: JSONObject) {
     val en = row.getString("en")
     val tr = row.getString("tr")
     val approved = row.getBoolean("approved")
+    private val search = listOf(word.searchKey(),en.searchKey(),tr.searchKey())
+    fun matchesSearch(key: String) = search.any { key in it }
     fun source() = JSONObject().put("wordId",id)
     fun save(translation: String) = source().put("en",en).put("tr",translation.trim())
 }
@@ -28,6 +30,12 @@ internal class Candidate(row: JSONObject) {
 internal class SentenceLibrary(json: JSONObject) {
     val data = Dashboard(json.getJSONObject("data"))
     val candidates = json.optJSONArray("candidates").objects().map(::Candidate).sortedBy { it.approved }
+    val unapproved = candidates.count { !it.approved }
+    fun search(text: String,pendingOnly: Boolean): List<Candidate> {
+        val term = text.trim().searchKey()
+        val source = if (pendingOnly) candidates.subList(0,unapproved) else candidates
+        return if (term.isEmpty()) source else source.filter { it.matchesSearch(term) }
+    }
 }
 
 internal enum class SentenceAction { Check, Evaluate, Incorrect }
@@ -95,7 +103,7 @@ internal class SentencePractice(private val vm: Practice) {
         vm.io { api.sentences("save",body) }
         editing = null
         load(api)
-        vm.dashboard?.words?.find { it.id == item.id && it.sentence == item.en }?.let { word ->
+        vm.dashboard?.byId?.get(item.id)?.takeIf { it.sentence == item.en }?.let { word ->
             vm.dashboard?.replaceWord(ExampleDraft(item.en,body.getString("tr")).applyTo(word))
         }
     }
@@ -104,7 +112,10 @@ internal class SentencePractice(private val vm: Practice) {
         val row = vm.io { api.sentences("next",JSONObject()) }
         question = if (row.isNull("question")) null else SentenceQuestion(row)
         complete = question == null
-        if (complete) load(api)
+        if (complete) {
+            library = null
+            load(api)
+        }
     }
     fun reveal(q: SentenceQuestion) = vm.courseTask { api ->
         q.hint = vm.io { api.sentences("hint",JSONObject().put("wordId",q.id)).getString("hint") }

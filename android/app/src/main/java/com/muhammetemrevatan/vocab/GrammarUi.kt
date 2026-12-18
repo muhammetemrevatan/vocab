@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
     val flow = grammar
     val round = flow.session
     var confirm by remember { mutableStateOf(false) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Page {
         Title(if (stats) t("Gramer · Son tur","Grammar · Last round") else t("Gramer çalışması","Grammar practice"))
         if (round != null) {
@@ -56,13 +57,22 @@ import kotlinx.coroutines.launch
         }
         Panel {
             Title(t("Zamanlar","Tenses") + " · ${flow.selected.size}/${options.tenses.size}",22)
-            Row {
+            val showChoices = expanded || flow.selected.isEmpty()
+            if (!showChoices) {
+                Note(options.tenses.filter { it.id in flow.selected }.joinToString(" · ") { it.name.removeSuffix(" Tense") })
+            }
+            OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth(),
+                enabled=!loading && flow.selected.isNotEmpty()) {
+                Text(if (showChoices) t("Listeyi kapat","Collapse list") else t("Zamanları değiştir","Change tenses"))
+            }
+            if (showChoices) Row {
                 TextButton(onClick={flow.selected=options.ids.toSet()},enabled=!loading) { Text(t("Tümünü seç","Select all")) }
                 TextButton(onClick={flow.selected=emptySet()},enabled=!loading) { Text(t("Temizle","Clear")) }
             }
-            options.tenses.forEach { tense ->
+            if (showChoices) options.tenses.forEach { tense ->
                 val checked = tense.id in flow.selected
                 Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(checked,enabled=!loading,role=Role.Checkbox) {
+                    expanded = true
                     flow.selected = if (it) flow.selected + tense.id else flow.selected - tense.id
                 },verticalAlignment=Alignment.CenterVertically) {
                     Checkbox(checked,onCheckedChange=null,enabled=!loading)

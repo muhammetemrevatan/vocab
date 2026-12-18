@@ -28,13 +28,13 @@ internal fun Set<WordFilter>.toggleFilter(choice: WordFilter): Set<WordFilter> {
     return keep + choice
 }
 
-private fun String.searchKey() = lowercase().replace('ı','i').replace("\u0307","")
+internal fun String.searchKey() = lowercase().replace('ı','i').replace("\u0307","")
 
 internal fun Dashboard.matchingWords(query: String, filters: Set<WordFilter>): List<Word> {
     val text = query.trim().searchKey()
     if (filters.isEmpty() && text.isEmpty()) return words
     return words.filter { word ->
         filters.all { it.matches(word,hardThreshold) } &&
-            (text.isEmpty() || text in word.en.searchKey() || text in word.tr.searchKey())
+            (text.isEmpty() || word.matchesSearch(text))
     }
 }

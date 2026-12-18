@@ -19,6 +19,10 @@ class Word(val raw: JSONObject) {
     val id = raw.getString("id")
     val en = raw.getString("en")
     val tr = raw.getString("tr")
+    // Construct alongside the parsed record, off the UI thread for loaded libraries.
+    private val searchEn = en.searchKey()
+    private val searchTr = tr.searchKey()
+    internal fun matchesSearch(key: String) = key in searchEn || key in searchTr
     val asked = raw.optInt("asked")
     val correct = raw.optInt("correct")
     val learned = raw.optBoolean("learned")
@@ -85,8 +89,9 @@ class Dashboard(data: JSONObject) {
     val today = days.find { it.date == date } ?: Day(JSONObject().put("date",date))
     val speech = data.optBoolean("speechEnabled")
     val locked = data.optBoolean("wordEditingLocked",true)
-    val studied get() = words.count { it.asked > 0 }
-    val learned get() = words.count { it.learned }
+    val studied by derivedStateOf { words.count { it.asked > 0 } }
+    val learned by derivedStateOf { words.count { it.learned } }
+    internal val byId by derivedStateOf { words.associateBy { it.id } }
     private val practice = data.optJSONObject("practice")
     val daily = DailyProgress.from(data)
     val tomorrow = data.optJSONObject("tomorrow")?.let { Forecast(it.getInt("reviewCount"),it.getInt("newLimit")) }

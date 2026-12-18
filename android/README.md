@@ -10,6 +10,8 @@ Choose a mode at the top of Today or Stats. Words, Phrases and Sentences use sep
 - 0.7.0 adds sentence practice for studied words with approved example translations. Listen, type or dictate an English sentence. For a non-match, edit the draft, request AI review or explicitly mark it incorrect. Changing an approved translation restarts that sentence's review.
 - 0.8.0 adds grammar rounds. Choose tenses, level and question count, then resume the latest server round from either client. AI checks the English answer before revealing the reference and tense. The server provides explanations in Turkish. Unsent drafts last only in memory for the same question. Microphone input for full sentences always waits for submission.
 
+- 0.9.0 exposes the four modes directly on Today and Stats. Search and filters survive tab changes within the session. Sentence search can be restricted to translations awaiting approval. Grammar setup shows a compact summary of selected tenses. Completed sessions reuse the summary on exit. Manual refresh and foreground checks still fetch server state.
+
 ## Word statistics
 
 Stats → Overview uses the server's three-calendar-day learning score. Assisted recalls count for half credit. A dash means there are no eligible first reviews. The chart uses all normal answers from the seven most recent study days. Tap a bar or open History for any recorded day. Translation summaries use the direction counters on current words and exclude undirected legacy answers.

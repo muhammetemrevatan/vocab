@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -21,12 +23,11 @@ import kotlinx.coroutines.*
 
 @Composable internal fun SentenceHome(vm: Practice, library: SentenceLibrary) = with(vm) {
     val flow = sentences
-    var search by remember { mutableStateOf("") }
-    val rows = remember(library,search) {
-        val term = search.trim()
-        library.candidates.filter { it.word.contains(term,true) || it.en.contains(term,true) || it.tr.contains(term,true) }
-    }
-    LazyColumn(contentPadding=PaddingValues(20.dp,10.dp,20.dp,24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var pendingOnly by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val rows = remember(library,search,pendingOnly) { library.search(search,pendingOnly) }
+    LazyColumn(state=listState,contentPadding=PaddingValues(20.dp,10.dp,20.dp,24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item { Title(t("Cümle çalışması","Sentence practice")) }
         item { CourseSummary(vm,library.data) }
         item {
@@ -38,8 +39,14 @@ import kotlinx.coroutines.*
                 "Examples from studied words appear here. Approve a Turkish translation to include it in practice."))
         }
         if (library.candidates.isNotEmpty()) item {
-            OutlinedTextField(search,{search=it},singleLine=true,modifier=Modifier.fillMaxWidth(),
-                label={Text(t("Örneklerde ara","Search examples"))})
+            Column(Modifier.fillMaxWidth()) {
+                OutlinedTextField(search,{search=it;listState.requestScrollToItem(0)},singleLine=true,modifier=Modifier.fillMaxWidth(),
+                    label={Text(t("Örneklerde ara","Search examples"))})
+                FilterChip(selected=pendingOnly,onClick={
+                    pendingOnly=!pendingOnly
+                    listState.requestScrollToItem(0)
+                },label={Text(t("Onay bekleyenler","Awaiting approval") + " · " + library.unapproved)})
+            }
         }
         items(rows,key={it.id}) { item ->
             Surface(onClick={flow.open(item)},enabled=!loading,shape=Small,modifier=Modifier.fillMaxWidth()) {

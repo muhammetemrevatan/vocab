@@ -1,6 +1,13 @@
 package com.muhammetemrevatan.vocab
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -17,15 +24,48 @@ enum class Course(val turkish: String, val english: String) {
     Grammar("Gramer","Grammar")
 }
 
-@Composable internal fun CoursePage(vm: Practice, words: Dashboard, stats: Boolean) = with(vm) {
-    Column(Modifier.fillMaxSize()) {
-        val choices = Course.entries
-        val labels = choices.map { t(it.turkish,it.english) }
-        Box(Modifier.padding(horizontal=20.dp,vertical=4.dp)) {
-            Choice(if (stats) t("İstatistik","Statistics") else t("Çalışma","Practice"),
-                t(course.turkish,course.english),labels) { if (!loading) selectCourse(choices[it]) }
+// A completed round already fetched the summary. Grammar returns its latest
+// round on each action. Explicit refresh and foreground verification stay live.
+internal fun needsExitRefresh(course: Course,summaryLoaded: Boolean,sentenceSummaryLoaded: Boolean) =
+    when (course) {
+        Course.Words, Course.Phrases -> !summaryLoaded
+        Course.Sentences -> !sentenceSummaryLoaded
+        Course.Grammar -> false
+    }
+
+@Composable private fun CourseTabs(vm: Practice) = with(vm) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)) {
+        val columns = if (maxWidth.value / LocalDensity.current.fontScale >= 328f) 4 else 2
+        Surface(shape=Small,color=colors.surface) {
+            Column(Modifier.padding(3.dp).selectableGroup()) {
+                Course.entries.chunked(columns).forEach { group ->
+                    Row(Modifier.fillMaxWidth()) {
+                        group.forEach { item ->
+                            val chosen = item == course
+                            Surface(shape=Small,color=if (chosen) colors.primaryContainer else colors.surface,
+                                modifier=Modifier.weight(1f)) {
+                                Box(Modifier.selectable(chosen,role=Role.Tab,enabled=!loading,
+                                    onClick={ if (!chosen) selectCourse(item) })
+                                    .heightIn(min=48.dp).padding(horizontal=3.dp,vertical=6.dp),
+                                    contentAlignment=Alignment.Center) {
+                                    Text(t(item.turkish,item.english),style=MaterialTheme.typography.labelLarge,
+                                        textAlign=TextAlign.Center,fontWeight=if(chosen) FontWeight.Bold else FontWeight.Medium,
+                                        color=if(chosen) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
-        key(course,stats) {
+    }
+}
+
+@Composable internal fun CoursePage(vm: Practice, words: Dashboard, stats: Boolean, state: androidx.compose.runtime.saveable.SaveableStateHolder) = with(vm) {
+    Column(Modifier.fillMaxSize()) {
+        CourseTabs(vm)
+        state.SaveableStateProvider(course.name + if (stats) "-stats" else "-home") {
             when (course) {
                 Course.Words -> if (stats) Stats(vm,words) else Home(vm,words)
                 Course.Grammar -> grammar.options?.let { GrammarHome(vm,it,stats) } ?: CourseRetry(vm)

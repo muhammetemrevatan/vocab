@@ -333,9 +333,9 @@ class Practice(app: Application) : AndroidViewModel(app) {
         verifyOnResume = false
     }
 
-    private suspend fun load() {
+    private suspend fun load(fetchProfile: Boolean = true) {
         val client = api
-        if (card == null) refreshProfile()
+        if (fetchProfile && card == null && !inExercise && !done) refreshProfile()
         val data = io { client.state() }
         if (client !== api) return
         dashboard = data
@@ -425,7 +425,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
             val q = res.optJSONObject("question")
             q?.let {
                 val raw = it.getJSONObject("word")
-                val saved = data.words.firstOrNull { word -> word.id == raw.getString("id") }
+                val saved = data.byId[raw.getString("id")]
                 if (saved?.image == true) raw.put("image","saved")
                 CardData(Word(raw),Direction.entries.first { d -> d.key == q.getString("direction") },
                     res.getJSONObject("study").getString("day"),sequence,q.optBoolean("contextEligible"),q.optBoolean("canEditExample"))
@@ -441,16 +441,28 @@ class Practice(app: Application) : AndroidViewModel(app) {
         mnemonic = next?.word?.mnemonic.orEmpty()
         done = next == null
         summaryReady = false
-        if (done) { stopAudio(); load() } else if (!background) audioTrigger++
+        if (done) {
+            stopAudio()
+            reloadPractice()
+        } else if (!background) audioTrigger++
+    }
+
+    private suspend fun reloadPractice() {
+        if (course == Course.Words) load(fetchProfile=false) else {
+            loadCourse()
+            summaryReady = done
+        }
     }
 
     fun next() = runTask {
-        if (stale) load()
+        if (stale) reloadPractice()
         nextCard()
     }
 
     fun home(destination: Int = 0) {
         if (loading) return
+        val refreshPlan = error.isNotEmpty() || needsExitRefresh(course, done && summaryReady,
+            sentences.complete && sentences.library != null)
         stopAudio()
         resetCard()
         card = null
@@ -459,7 +471,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
         sentences.leave()
         grammar.active = false
         tab = destination
-        refresh()
+        error = ""
+        if (refreshPlan) runTask { reloadPractice() }
     }
 
     fun showHint() = runTask {

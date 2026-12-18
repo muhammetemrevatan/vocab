@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,14 +25,20 @@ import androidx.compose.ui.unit.*
 import java.util.Locale
 
 @Composable internal fun Words(vm: Practice,d: Dashboard) = with(vm) {
-    var query by remember { mutableStateOf("") }
-    var filters by remember { mutableStateOf(emptySet<WordFilter>()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filters by rememberSaveable(stateSaver=listSaver<Set<WordFilter>,String>(
+        save={ filters -> filters.map { it.name } },
+        restore={ names -> WordFilter.entries.filter { it.name in names }.toSet() }
+    )) { mutableStateOf(emptySet()) }
     var filtering by remember { mutableStateOf(false) }
     var reviewId by remember { mutableStateOf<String?>(null) }
     var confirmation by remember(d.words) { mutableStateOf<Pair<Word,LibraryAction>?>(null) }
     val state = rememberLazyListState()
     var previousSize by remember { mutableIntStateOf(d.words.size) }
-    LaunchedEffect(query,filters) { state.scrollToItem(0) }
+    fun filter(next: Set<WordFilter>) {
+        filters = next
+        state.requestScrollToItem(0)
+    }
     LaunchedEffect(d.words.size) {
         if (d.words.size > previousSize) {
             query = ""
@@ -40,7 +48,7 @@ import java.util.Locale
         previousSize = d.words.size
     }
     reviewId?.let { id ->
-        val selected = remember(d.words,id) { d.words.find { it.id == id } }
+        val selected = d.byId[id]
         if (selected != null) ReviewStagesDialog(vm,selected,d.reviewIntervals) { reviewId = null }
     }
     confirmation?.let { (word,action) ->
@@ -55,7 +63,7 @@ import java.util.Locale
                     WordFilter.entries.forEach { item ->
                         val enabled = item != WordFilter.Hard || d.hardThreshold != null
                         Row(Modifier.fillMaxWidth().toggleable(value=item in filters, enabled=enabled,
-                            role=Role.Checkbox, onValueChange={ filters=filters.toggleFilter(item) })
+                            role=Role.Checkbox, onValueChange={ filter(filters.toggleFilter(item)) })
                             .heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
                             Checkbox(checked=item in filters,onCheckedChange=null,enabled=enabled)
                             Spacer(Modifier.width(12.dp))
@@ -67,7 +75,7 @@ import java.util.Locale
             confirmButton={ TextButton(onClick={ filtering=false }) {
                 Text(t("Göster","Show")+" (${list.size})")
             } },
-            dismissButton={ TextButton(onClick={ filters=emptySet() },enabled=filters.isNotEmpty()) {
+            dismissButton={ TextButton(onClick={ filter(emptySet()) },enabled=filters.isNotEmpty()) {
                 Text(t("Filtreleri temizle","Clear filters"))
             } })
     }
@@ -82,16 +90,16 @@ import java.util.Locale
                 Text(t("Ekle","Add"))
             }
         }
-        OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=Small,
+        OutlinedTextField(value=query,onValueChange={query=it;state.requestScrollToItem(0)},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=Small,
             placeholder={Text(t("Kelime veya anlam ara","Search words or meanings"))},leadingIcon={Icon(Icons.Default.Search,null)},
             trailingIcon=if (query.isEmpty()) null else ({
-                IconButton(onClick={ query="" }) { Icon(Icons.Default.Close,t("Aramayı temizle","Clear search")) }
+                IconButton(onClick={ query="";state.requestScrollToItem(0) }) { Icon(Icons.Default.Close,t("Aramayı temizle","Clear search")) }
             }))
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             FilterChip(selected=filters.isNotEmpty(),onClick={ filtering=true },label={
                 Text(t("Filtreler","Filters") + if (filters.isEmpty()) "" else " · ${filters.size}")
             }, trailingIcon={ Icon(Icons.Default.ArrowDropDown,null) })
-            if (filters.isNotEmpty()) IconButton(onClick={ filters=emptySet() }) {
+            if (filters.isNotEmpty()) IconButton(onClick={ filter(emptySet()) }) {
                 Icon(Icons.Default.Close,t("Filtreleri temizle","Clear filters"))
             }
             Spacer(Modifier.weight(1f))

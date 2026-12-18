@@ -23,6 +23,9 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
         t(" Zor kelimelerin zorluk puanı en az ${it.replace('.',',')} olmalı.", " Hard words have a difficulty score of at least $it.")
     }.orEmpty()
     return listOf(
+        t("Çalışma seçimi","Choosing practice") to t(
+            "Bugün ve İstatistik ekranlarının üstünden çalışma türüne dokun. Sekme değiştirirken kelime araman, filtrelerin ve liste konumun korunur. Cümlelerde onay bekleyen çevirileri filtreleyebilirsin.",
+            "Tap a practice type at the top of Today or Stats. The word list keeps your search, filters and position between tabs. In Sentences, filter translations awaiting approval."),
         t("Bugünkü çalışma","Today's practice") to t(
             "Önce zamanı gelen tekrarları yaparsın. Yeni bir kelimeyi ilk seferde yardımsız bilirsen o gün bir yeni kelime hakkı daha açılır. Çalışırken yön seçimini değiştirebilirsin. Seçimin sonraki karttan itibaren geçerli olur.",
             "Due reviews come first. Get a new word right on the very first try without help to unlock another new word today. Change direction during practice to apply it from the next card."),
