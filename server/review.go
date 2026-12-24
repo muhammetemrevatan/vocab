@@ -182,22 +182,24 @@ func tomorrowSummary(words []WordState, days []DailyStats, day string) TomorrowS
 }
 
 type Progress struct {
-	Turn              string `json:"turn,omitempty"`
-	HintsDay          string `json:"hintsDay,omitempty"`
-	Hinted            string `json:"hinted,omitempty"`
-	Supported         string `json:"supported,omitempty"`
-	CompletedDay      string `json:"completedDay,omitempty"`
-	ActiveWordID      string `json:"activeWordId,omitempty"`
-	ActiveDirection   string `json:"activeDirection,omitempty"`
-	ActiveDay         string `json:"activeDay,omitempty"`
-	HintEditWordID    string `json:"hintEditWordId,omitempty"`
-	HintEditDay       string `json:"hintEditDay,omitempty"`
-	HintEditSequence  int    `json:"hintEditSequence,omitempty"`
-	DesktopImportHash string `json:"desktopImportHash,omitempty"`
-	Sequence          int    `json:"sequence"`
-	PairedMisses      int    `json:"pairedMisses,omitempty"`
-	LastWordID        string `json:"lastWordId"`
-	LastDirection     string `json:"lastDirection"`
+	Turn              string    `json:"turn,omitempty"`
+	HintsDay          string    `json:"hintsDay,omitempty"`
+	Hinted            string    `json:"hinted,omitempty"`
+	Supported         string    `json:"supported,omitempty"`
+	CompletedDay      string    `json:"completedDay,omitempty"`
+	ActiveWordID      string    `json:"activeWordId,omitempty"`
+	ActiveDirection   string    `json:"activeDirection,omitempty"`
+	ActiveDay         string    `json:"activeDay,omitempty"`
+	HintEditWordID    string    `json:"hintEditWordId,omitempty"`
+	HintEditDay       string    `json:"hintEditDay,omitempty"`
+	HintEditSequence  int       `json:"hintEditSequence,omitempty"`
+	DesktopImportHash string    `json:"desktopImportHash,omitempty"`
+	Sequence          int       `json:"sequence"`
+	PairedMisses      int       `json:"pairedMisses,omitempty"`
+	LastWordID        string    `json:"lastWordId"`
+	LastDirection     string    `json:"lastDirection"`
+	RecentReviewDay   string    `json:"recentReviewDay,omitempty"`
+	RecentReviewWords [4]string `json:"recentReviewWords,omitzero"`
 }
 
 type Question struct {
@@ -532,6 +534,16 @@ func applyWordAnswer(w *WordState, daily *DailyStats, progress *Progress, name, 
 	if track.SmartStep > 0 {
 		outcome.SmartGap = smartGaps[track.SmartStep-1]
 	}
+	// Remember the card that was shown, including when the first wrong
+	// answer also grades the other direction.
+	progress.LastDirection = name
+	if progress.RecentReviewDay != day {
+		progress.RecentReviewDay = day
+		progress.RecentReviewWords = [4]string{}
+	}
+	recent := progress.RecentReviewWords[:]
+	copy(recent, recent[1:])
+	recent[len(recent)-1] = w.ID
 	outcome.Word = *w
 	return outcome
 }
@@ -820,7 +832,27 @@ func selectQuestion(words []WordState, study Study, progress Progress, filter, d
 	}
 	if len(options) > 0 {
 		chosen := 0
-		if words[options[0].index].ID == progress.LastWordID {
+		if filter == "mixed" && progress.RecentReviewDay == day {
+			// Prefer a word outside the last four cards. If the pool is small,
+			// pick the least recently seen word. For equal recency prefer the
+			// other direction, then use the existing retry/date/priority order.
+			lastSeen := func(id string) int {
+				for i := len(progress.RecentReviewWords) - 1; i >= 0; i-- {
+					if progress.RecentReviewWords[i] == id {
+						return i
+					}
+				}
+				return -1
+			}
+			best := lastSeen(words[options[0].index].ID)
+			for i, entry := range options[1:] {
+				seen := lastSeen(words[entry.index].ID)
+				alternates := entry.name != progress.LastDirection && options[chosen].name == progress.LastDirection
+				if seen < best || (seen == best && alternates) {
+					chosen, best = i+1, seen
+				}
+			}
+		} else if words[options[0].index].ID == progress.LastWordID {
 			for i := 1; i < len(options); i++ {
 				if words[options[i].index].ID != progress.LastWordID {
 					chosen = i

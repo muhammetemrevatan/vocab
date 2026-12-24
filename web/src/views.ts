@@ -443,7 +443,7 @@ export function guide(data?: AppState) {
   const sections = [
     {
       title: translate("1. Günlük çalışma ve soru sırası"),
-      body: html`<p>İngilizce → Türkçe, Türkçe → İngilizce veya karışık yönü seçebilirsin. Her yönün tekrar tarihi ve başarı kaydı ayrıdır. Karışık modda aynı kelime iki yönde de gelebilir; tek yön seçersen yalnız o yöndeki sorular gelir.</p><p>Önce aynı gün yeniden sorulması gerekenler ve zamanı gelen tekrarlar çalışılır. Aynı tarihte zorlanılan yönler öne çıkar; mümkün olduğunda aynı kelime art arda sorulmaz. Sonra günlük limite göre yeni kelime açılır. Cevabı Kontrol et veya Enter ile gönderir, sonucu gördükten sonra aynı düğmeyle sonraki soruya geçersin.</p>`,
+      body: html`<p>İngilizce → Türkçe, Türkçe → İngilizce veya karışık yönü seçebilirsin. Her yönün tekrar tarihi ve başarı kaydı ayrıdır. Karışık modda aynı kelime iki yönde de gelebilir; tek yön seçersen yalnız o yöndeki sorular gelir.</p><p>Önce aynı gün yeniden sorulması gerekenler ve zamanı gelen tekrarlar çalışılır. Karışık modda seçenek varsa soru yönü değişir ve aynı kelimenin iki yönü aralanır. Sonra günlük limite göre yeni kelime açılır. Cevabı Kontrol et veya Enter ile gönderir, sonucu gördükten sonra aynı düğmeyle sonraki soruya geçersin.</p>`,
     },
     {
       title: translate("2. Doğru, yanlış ve tekrar aralıkları"),
