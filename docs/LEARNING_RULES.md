@@ -60,7 +60,7 @@ These are two directional assessments; analytics must not assume the user manual
 3. Mandatory same-day retries still cooling down may come early when no other cards remain. While waiting for a smart retry, an available new word within the allowance can fill the gap.
 4. New items within the allowance. The longer smart checks are only eligible once their full gap has elapsed.
 
-Review candidates sort by oldest review date, then priority. The priority component is `(1 - accuracy) * 10 + min(5, wrongStreak)`. Item ID and direction provide deterministic tie-breaks. The selector avoids repeating the same word when possible; this is unavoidable when only one remains.
+Review candidates sort by oldest review date, then priority. The priority component is `(1 - accuracy) * 10 + min(5, wrongStreak)`. Item ID and direction provide deterministic tie-breaks. Mixed daily word practice prefers items outside the last four answered cards. When only recent words remain, the least recently seen item comes first. With equal recency, the other direction comes first when available, followed by the existing retry, date and priority order. The history resets at the study-day boundary.
 
 New items prioritize already-reserved slots, then `AddedAt`. Mixed includes both directions; a single-direction filter selects that direction only. Finishing one direction does not necessarily finish the daily workload in the other.
 
