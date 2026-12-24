@@ -7,6 +7,11 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
+import org.json.JSONArray
 
 class Practice(app: Application) : AndroidViewModel(app) {
     private val vault = SessionStore(app)
@@ -83,6 +88,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         daily = data.daily
         sequence = data.sequence
         val current = card
+        if (current != null && data.active(current) && support == null && data.assisted(current)) hint = true
         if (current != null && mode in listOf(Mode.Daily,Mode.Phrase) && result == null && pending == null && !data.active(current)) {
             stale = true
             stopAudio()
@@ -143,14 +149,120 @@ class Practice(app: Application) : AndroidViewModel(app) {
     private var verifyOnResume = false
     var initialized by mutableStateOf(false)
 
+    private val draftLock = Mutex()
+    private var saved by mutableStateOf<JSONObject?>(null)
+    val resumeCourse get() = saved?.let(::draftCourse)
+    var draftWarning by mutableStateOf(false)
+        private set
+
+    private fun snapshot(): JSONObject? {
+        val page = JSONObject().put("course",course.name)
+        val current = card
+        if (current != null && !stale) {
+            val content = current.checkpoint(mode,answer,hint,pending,support)
+                .put("result",result).put("feedback",feedback).put("after",sequence)
+                .put("count",count).put("score",score).put("filter",direction.name)
+                .put("queue",JSONArray(queue.map { it.id }))
+            return page.put("card",content)
+        }
+        sentences.question?.let { return page.put("sentence",it.save()) }
+        if (grammar.active) grammar.session?.takeUnless { it.complete }?.let {
+            return page.put("grammar",grammar.saveDraft(it))
+        }
+        return null
+    }
+
+    internal suspend fun saveBeforeSubmit() {
+        if (!signedIn || saved != null) return
+        val binding = vault.binding() ?: return
+        draftLock.withLock {
+            if (!signedIn || saved != null || binding != vault.binding()) return
+            val draft = snapshot()
+            try {
+                io { vault.storeDraft(binding,draft?.toString()) }
+                draftWarning = false
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { draftWarning = true }
+        }
+    }
+
+    fun discardSaved() {
+        saved = null
+        viewModelScope.launch { saveBeforeSubmit() }
+    }
+
+    internal fun changedQuestion() {
+        error = t("Soru değişti. Güncel çalışmayı tekrar aç.","This question changed. Reopen practice to continue.")
+    }
+
+    fun resumeSaved() = runTask {
+        val page = saved ?: return@runTask
+        course = draftCourse(page)
+        mode = if (course == Course.Phrases) Mode.Phrase else Mode.Daily
+        if (course == Course.Words) load(fetchProfile=false) else loadCourse()
+        if (saved !== page) return@runTask
+        val restored = when (course) {
+            Course.Grammar -> grammar.restoreDraft(page.getJSONObject("grammar"))
+            Course.Sentences -> {
+                val item = page.getJSONObject("sentence")
+                val q = SentenceQuestion(item.getJSONObject("row"))
+                val data = sentences.library?.data
+                if (data != null && data.matchesTurn(q.id,q.turn)) {
+                    q.restore(item)
+                    if (data.revealed(q.id)) q.hint = q.audio
+                    sentences.question = q
+                    true
+                } else false
+            }
+            else -> restoreCard(page.getJSONObject("card"))
+        }
+        saved = null
+        if (!restored) changedQuestion()
+    }
+
+    private fun restoreCard(json: JSONObject): Boolean {
+        val data = (if (course == Course.Phrases) phrases else dashboard) ?: return false
+        val value = SavedCard(json)
+        val current = value.restore(data) ?: return false
+        resetCard()
+        mode = value.mode
+        direction = Direction.valueOf(json.getString("filter"))
+        card = current
+        answer = value.text
+        support = value.support
+        hint = value.hint || (support == null && data.assisted(current))
+        pending = value.retry(current)
+        result = if (json.has("result")) json.getBoolean("result") else null
+        feedback = json.optString("feedback")
+        count = json.optInt("count")
+        score = json.optInt("score")
+        mnemonic = current.word.mnemonic
+        mistakeEdit = mode == Mode.Daily && result == false && data.mayEditMistake(current.word.id)
+        val ids = json.getJSONArray("queue")
+        queue = (0 until ids.length()).mapNotNull { data.byId[ids.getString(it)] }
+        if (hint || result != null) revealPicture(current)
+        return true
+    }
+
     fun t(turkish: String, english: String) = if (tr) turkish else english
     fun language() { tr = !tr; prefs.edit().putBoolean("tr",tr).apply() }
     fun theme() { dark = !dark; prefs.edit().putBoolean("dark",dark).apply() }
 
     init {
+        viewModelScope.launch {
+            snapshotFlow { listOf(answer,writing?.text,card,result,hint,review,support,pending,
+                grammar.active,grammar.session,sentences.question,sentences.question?.hint,stale) }
+                .collectLatest {
+                    delay(240)
+                    if (card != null || inExercise) saveBeforeSubmit()
+                }
+        }
         runTask {
             val token = io { vault.read() }
             if (token != null) {
+                saved = io { vault.draft()?.let { raw -> runCatching {
+                    JSONObject(raw).also { draftCourse(it) }
+                }.getOrNull() } }
                 api = Api(token)
                 signedIn = true
                 load()
@@ -168,6 +280,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { failure(e) }
             finally {
+                if (signedIn && (inExercise || card != null || done)) viewModelScope.launch { saveBeforeSubmit() }
                 initialized = true
                 loading = false
                 if (verifyOnResume && !background && signedIn) resume()
@@ -182,12 +295,16 @@ class Practice(app: Application) : AndroidViewModel(app) {
             error = t("Oturum sona erdi. Yeniden giriş yap.","Session expired. Please sign in again.")
             return
         }
-        if (pending != null && code in listOf(400,403,404,409)) {
+        if ((pending != null && code in listOf(400,403,404,409)) || (code == 409 && card != null)) {
             pending = null
             stale = true
             return
         }
         error = when {
+            e is java.io.IOException && pending != null -> t("Bağlantı kesildi. Cevabın burada. Aynı cevabı tekrar gönder.","Connection lost. Your answer is here. Retry the same submission.")
+            e is java.io.IOException && inExercise -> t("Bağlantı kesildi. Cevabını kontrol edip tekrar dene.","Connection lost. Check your answer and retry.")
+            e is java.net.SocketTimeoutException -> t("Sunucu geç yanıt verdi. Tekrar dene.","The server took too long. Try again.")
+            e is java.io.IOException -> t("İnternet bağlantını kontrol edip tekrar dene.","Check your internet connection and retry.")
             code in listOf(502,503,504) && course == Course.Grammar -> t("AI gramer isteğini tamamlayamadı. Tekrar dene.","AI could not complete the grammar request. Try again.")
             code == 409 && course != Course.Words -> t("Çalışma değişti. Ana sayfaya dönüp tekrar aç.","Practice changed. Return home and reopen it.")
             code in listOf(502,503,504) && course == Course.Sentences -> t("Servis yanıt vermedi. Tekrar dene.","Service unavailable. Try again.")
@@ -195,7 +312,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
             e is NoVoice -> t("Mikrofon konuşma algılamadı. Tekrar dene.","No speech detected by the microphone. Try again.")
             code == 422 -> t("Ses kaydedildi ama anlaşılamadı. Tekrar söyle.","Audio recorded, but the words were unclear. Try again.")
             !signedIn && code in listOf(400,401,403) -> t("Giriş bilgilerini ve hesap onayını kontrol et.","Check your credentials and account approval.")
-            e is SecurityException || e is IllegalStateException -> t("Mikrofonu ve izinlerini kontrol et.","Check the microphone and its permission.")
+            speechBusy && (e is SecurityException || e is IllegalStateException) -> t("Mikrofonu ve izinlerini kontrol et.","Check the microphone and its permission.")
             pending != null -> t("Yanıt doğrulanamadı. Aynı gönderimi tekrar dene.","Could not verify the answer. Retry the same submission.")
             else -> t("Bağlantıyı kontrol edip tekrar dene.","Check your connection and try again.")
         }
@@ -313,6 +430,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
         profile = null
         profileNotice = ""
         profileFailure = false
+        saved = null
+        draftWarning = false
         vault.clear()
         api = Api()
         signedIn = false
@@ -353,6 +472,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
     fun refresh() = runTask { load() }
     fun pause() {
         background = true
+        if (card != null || inExercise) viewModelScope.launch { saveBeforeSubmit() }
         answerFeedback.take()
         stopAudio()
         verifyOnResume = signedIn
@@ -419,16 +539,19 @@ class Practice(app: Application) : AndroidViewModel(app) {
 
     private suspend fun nextCard() {
         val data = (if (mode == Mode.Phrase) phrases else dashboard) ?: return
+        var assisted = false
         val next = if (mode == Mode.Daily || mode == Mode.Phrase) {
             val res = io { if (mode == Mode.Phrase) api.phraseNext(direction) else api.next(direction) }
             daily = DailyProgress.from(res,daily)
             val q = res.optJSONObject("question")
             q?.let {
+                assisted = q.optBoolean("hinted") || q.optBoolean("supported")
+                sequence = q.optInt("sequence",sequence)
                 val raw = it.getJSONObject("word")
                 val saved = data.byId[raw.getString("id")]
                 if (saved?.image == true) raw.put("image","saved")
                 CardData(Word(raw),Direction.entries.first { d -> d.key == q.getString("direction") },
-                    res.getJSONObject("study").getString("day"),sequence,q.optBoolean("contextEligible"),q.optBoolean("canEditExample"))
+                    res.getJSONObject("study").getString("day"),sequence,q.optBoolean("contextEligible"),q.optBoolean("canEditExample"),q.optString("turn"))
             }
         } else {
             queue.firstOrNull()?.let {
@@ -438,6 +561,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
         }
         resetCard()
         card = next
+        hint = assisted
+        if (assisted && next?.word?.image == true) revealPicture(next)
         mnemonic = next?.word?.mnemonic.orEmpty()
         done = next == null
         summaryReady = false
@@ -470,6 +595,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         done = false
         sentences.leave()
         grammar.active = false
+        discardSaved()
         tab = destination
         error = ""
         if (refreshPlan) runTask { reloadPractice() }
@@ -478,10 +604,11 @@ class Practice(app: Application) : AndroidViewModel(app) {
     fun showHint() = runTask {
         val current = card ?: return@runTask
         stopRecording()
-        if (mode == Mode.Phrase || current.word.sentence.isNotBlank()) hint = true
-        if (current.word.image) {
-            picture = io { loadPicture(api,current.word.id) }
-            if (picture != null) hint = true
+        val image = if (current.word.image) io { loadPicture(api,current.word.id) } else null
+        if (mode == Mode.Phrase || current.word.sentence.isNotBlank() || image != null) {
+            io { api.markHint(mode,current) }
+            picture = image
+            hint = true
         }
     }
 
@@ -673,14 +800,17 @@ class Practice(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openExample() {
-        val current = card ?: return
-        if (!current.canEditExample || mode != Mode.Daily || stale || loading || pending != null) return
+    fun openExample() = runTask {
+        val current = card ?: return@runTask
+        if (!current.canEditExample || mode != Mode.Daily || stale || pending != null) return@runTask
         advance = false
         stopRecording()
         exampleError = ""
+        if (result == null && (current.word.sentence.isNotBlank() || current.word.translation.isNotBlank())) {
+            io { api.markHint(mode,current) }
+            hint = true
+        }
         exampleDraft = ExampleDraft(current.word.sentence, current.word.translation)
-        if (result == null && (current.word.sentence.isNotBlank() || current.word.translation.isNotBlank())) hint = true
     }
 
     fun updateExample(suggest: Boolean) = runTask {
@@ -691,7 +821,10 @@ class Practice(app: Application) : AndroidViewModel(app) {
         try {
             val saved = io { api.example(current.word, sequence, draft, suggest) }
             if (card !== current || stale) return@runTask
-            if (result == null) hint = true
+            if (result == null) {
+                io { api.markHint(mode,current) }
+                hint = true
+            }
             if (suggest) exampleDraft = saved
             else {
                 card = current.copy(word = saved.applyTo(current.word))
@@ -717,7 +850,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         preparingSentence = true
         sentenceError = ""
         try {
-            val example = io { api.context(current.word) }
+            val example = io { api.context(current.word).also { api.markHint(mode,current,true) } }
             if (card === current) {
                 support = example
                 review = null
@@ -749,6 +882,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
             support = support)
         pending = request
         runTask {
+            saveBeforeSubmit()
             val reply = io { api.grade(mode,request) }
             val reason = request.reviewReason(reply)
             if (reason != null) {

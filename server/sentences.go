@@ -377,7 +377,7 @@ func sentenceNextRoute(e *core.RequestEvent) error {
 					question.Word = words[i]
 				}
 			}
-			progress.ActiveWordID, progress.ActiveDay, progress.ActiveDirection = question.Word.ID, day, "tr2en"
+			progress.issue(question, day)
 			if progress.HintEditWordID == question.Word.ID {
 				hint = question.Word.En
 			}
@@ -419,12 +419,13 @@ func activeSentence(app core.App, owner, id string) (*core.Record, WordState, *c
 		return nil, word, nil, progress, err
 	}
 	if progress.ActiveWordID != id || progress.ActiveDay != today() {
-		return nil, word, nil, progress, errors.New("Aktif cümle değişti. Yeni soruyu aç.")
+		return nil, word, nil, progress, errTurnChanged
 	}
 	return record, word, pr, progress, nil
 }
 func sentenceHintRoute(e *core.RequestEvent) error {
 	var input struct {
+		Turn   string `json:"turn"`
 		WordID string `json:"wordId"`
 	}
 	if decodeBody(e.Request, &input) != nil {
@@ -435,6 +436,9 @@ func sentenceHintRoute(e *core.RequestEvent) error {
 		_, word, record, progress, err := activeSentence(tx, currentUser(e), input.WordID)
 		if err != nil {
 			return err
+		}
+		if input.Turn != "" && input.Turn != progress.Turn {
+			return errTurnChanged
 		}
 		hint = word.En
 		progress.HintEditWordID = word.ID
@@ -454,6 +458,7 @@ func sentenceAnswerRoute(e *core.RequestEvent) error {
 		RequestID string `json:"requestId"`
 		WordID    string `json:"wordId"`
 		Given     string `json:"given"`
+		Turn      string `json:"turn"`
 		Evaluate  bool   `json:"evaluate"`
 		Finish    bool   `json:"finish"`
 		Language  string `json:"language"`
@@ -473,9 +478,12 @@ func sentenceAnswerRoute(e *core.RequestEvent) error {
 		}
 		return replyJSON(http.StatusOK, reply)
 	}
-	record, word, _, _, err := activeSentence(e.App, owner, input.WordID)
+	record, word, _, initial, err := activeSentence(e.App, owner, input.WordID)
 	if err != nil {
 		return wordUpdateError(e, err, "Cümle bulunamadı.")
+	}
+	if input.Turn != "" && initial.Turn != input.Turn {
+		return wordUpdateError(e, errTurnChanged, "")
 	}
 	revision := record.GetString("revision")
 	correct := sentenceKey(input.Given) == sentenceKey(word.En)
@@ -535,6 +543,9 @@ func sentenceAnswerRoute(e *core.RequestEvent) error {
 		record, latest, pr, progress, err := activeSentence(tx, owner, input.WordID)
 		if err != nil {
 			return err
+		}
+		if initial.Turn != progress.Turn {
+			return errTurnChanged
 		}
 		if record.GetString("revision") != revision {
 			return errWordChanged

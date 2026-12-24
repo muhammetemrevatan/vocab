@@ -93,6 +93,8 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.GET("/state", stateRoute)
 	group.POST("/transcribe", transcribeRoute).Bind(apis.BodyLimit(maxSpeechBytes))
 	group.POST("/next", nextRoute)
+	group.POST("/hint", hintRoute(false))
+	group.POST("/phrases/hint", hintRoute(true))
 	group.POST("/desktop-import", desktopImportRoute).Bind(apis.BodyLimit(34 << 20))
 	group.POST("/answer", answerRoute)
 	group.GET("/extra/words", extraWordsRoute)
@@ -265,10 +267,7 @@ func nextRoute(event *core.RequestEvent) error {
 		study = studyFor(words, nil, day)
 		question = selectQuestion(words, study, progress, input.Direction, day)
 		progress.HintEditWordID, progress.HintEditDay = "", ""
-		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
-		if question != nil {
-			progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = question.Word.ID, question.Direction, day
-		}
+		progress.issue(question, day)
 		if input.Direction == "mixed" {
 			editingLocked = progress.CompletedDay != day && question != nil
 		} else {
@@ -341,6 +340,9 @@ func updateOwnedWord(app core.App, owner, id string, mutate func(core.App, *core
 }
 
 func wordUpdateError(event *core.RequestEvent, err error, fallback string) error {
+	if errors.Is(err, errTurnChanged) {
+		return event.JSON(http.StatusConflict, map[string]string{"error": errTurnChanged.Error(), "code": "stale_turn"})
+	}
 	if errors.Is(err, errStudyIncomplete) {
 		return event.JSON(http.StatusForbidden, map[string]string{"error": errStudyIncomplete.Error()})
 	}
@@ -364,6 +366,7 @@ func answerRoute(event *core.RequestEvent) error {
 		Context       bool   `json:"context"`
 		ContextIndex  int    `json:"contextIndex"`
 		MissingHint   bool   `json:"missingHint"`
+		Turn          string `json:"turn"`
 		OnlyIfCorrect bool   `json:"onlyIfCorrect"`
 		CheckSpelling bool   `json:"checkSpelling"`
 	}
@@ -404,6 +407,9 @@ func answerRoute(event *core.RequestEvent) error {
 		if (input.MissingHint || input.OnlyIfCorrect) && (progress.ActiveWordID != word.ID || progress.ActiveDirection != input.Direction || progress.ActiveDay != day) {
 			return errors.New("aktif soru değişti")
 		}
+		if (progress.Turn != "" || input.Turn != "") && !progress.current(word.ID, input.Direction, day, input.Turn) {
+			return errTurnChanged
+		}
 		// Recheck the authoritative word inside the transaction. A mismatched
 		// transcript must not consume an attempt, even after a concurrent edit.
 		if input.OnlyIfCorrect && !correctWordAnswer(word, input.Direction, input.Given, input.Context, input.ContextIndex) {
@@ -436,6 +442,7 @@ func answerRoute(event *core.RequestEvent) error {
 			dailyRecord.Set("day", day)
 		}
 		firstToday := daily.Correct+daily.Incorrect == 0
+		input.Hint = progress.consumeHint(input.Hint, input.Context, day)
 		outcome = applyWordAnswer(&word, &daily, &progress, input.Direction, input.Given, input.Hint, input.Context, input.ContextIndex, day)
 		progress.HintEditWordID, progress.HintEditDay = "", ""
 		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""

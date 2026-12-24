@@ -33,6 +33,11 @@ internal class GrammarRequest {
         }
         return body.put("requestId",id)
     }
+    fun save() = JSONObject().put("previous",previous).put("id",id)
+    fun restore(data: JSONObject) {
+        previous = data.optString("previous")
+        id = data.optString("id")
+    }
     fun clear() { previous = null }
     fun start(selected: Set<String>,count: Int,beginner: Boolean) = withRequestId(JSONObject()
         .put("difficulty",if (beginner) "beginner" else "normal")
@@ -83,6 +88,19 @@ internal class GrammarPractice(private val vm: Practice) {
     private val startRequest = GrammarRequest()
     private val answerRequest = GrammarRequest()
 
+    fun saveDraft(round: GrammarRound) = JSONObject().put("session",round.id)
+        .put("question",round.questionId).put("text",round.draft?.text).put("request",answerRequest.save())
+    fun restoreDraft(saved: JSONObject): Boolean {
+        val round = session ?: return false
+        if (saved.optString("session") != round.id) return false
+        if (round.questionId == saved.optString("question") && round.draft != null) {
+            round.draft.edit(saved.optString("text"))
+            answerRequest.restore(saved.getJSONObject("request"))
+        }
+        active = true
+        return true
+    }
+
     suspend fun load(client: Api) {
         val row = vm.io { client.grammar("state") }
         val config = GrammarOptions(row)
@@ -105,6 +123,7 @@ internal class GrammarPractice(private val vm: Practice) {
     fun answer(round: GrammarRound) = vm.courseTask { client ->
         if (session !== round || round.draft?.valid != true || vm.speechBusy) return@courseTask
         val body = answerRequest.answer(round,vm.tr)
+        vm.saveBeforeSubmit()
         val updated = vm.io { GrammarRound(client.grammar("answer",body)) }
         session = updated
         updated.result?.let { vm.playResult(it.correct) }

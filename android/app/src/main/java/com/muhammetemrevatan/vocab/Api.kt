@@ -26,21 +26,34 @@ class SessionStore(context: Context) {
             generateKey()
         }
     }
-    fun clear() = prefs.edit().clear().apply()
-    fun save(token: String) {
+    @Synchronized fun clear() = prefs.edit().clear().apply()
+    @Synchronized fun save(token: String) {
+        prefs.edit().remove("draft").putString("auth",encrypt(token,null)).apply()
+    }
+    private fun encrypt(token: String, binding: String?): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,key())
+        if (binding != null) cipher.updateAAD(binding.toByteArray())
         val bytes = cipher.iv + cipher.doFinal(token.toByteArray())
-        prefs.edit().putString("auth", Base64.encodeToString(bytes,Base64.NO_WRAP)).apply()
+        return Base64.encodeToString(bytes,Base64.NO_WRAP)
     }
-    fun read(): String? {
-        val value = prefs.getString("auth",null) ?: return null
+    fun read(): String? = decrypt("auth",null)
+    fun binding() = prefs.getString("auth",null)
+    fun draft(): String? = binding()?.let { decrypt("draft",it) }
+    @Synchronized fun storeDraft(binding: String,text: String?) {
+        if (binding != this.binding()) return
+        val value = text?.let { encrypt(it,binding) }
+        check(prefs.edit().putString("draft",value).commit())
+    }
+    private fun decrypt(name: String,binding: String?): String? {
+        val value = prefs.getString(name,null) ?: return null
         return runCatching {
             val bytes = Base64.decode(value,Base64.NO_WRAP)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE,key(), GCMParameterSpec(128,bytes,0,12))
+            if (binding != null) cipher.updateAAD(binding.toByteArray())
             String(cipher.doFinal(bytes,12,bytes.size-12),Charsets.UTF_8)
-        }.getOrElse { clear(); null }
+        }.getOrElse { if (name == "auth") clear() else prefs.edit().remove(name).apply(); null }
     }
 }
 
@@ -92,6 +105,11 @@ class Api(private val token: String? = null) {
     internal fun sentences(action: String, body: JSONObject? = null) = json("wordbox/sentences/$action",body)
     fun phrases() = Dashboard(json("wordbox/phrases/state"))
     fun phraseNext(direction: Direction) = json("wordbox/phrases/next",JSONObject().put("direction",direction.key))
+    fun markHint(mode: Mode, card: CardData,context: Boolean = false) {
+        if (card.turn.isBlank() || mode !in listOf(Mode.Daily,Mode.Phrase)) return
+        val path = if (mode == Mode.Phrase) "phrases/hint" else "hint"
+        json("wordbox/$path",card.hintBody(context))
+    }
     fun grade(mode: Mode, attempt: Attempt) = json("wordbox/"+mode.route,attempt.body(mode))
     fun extraIds(): Set<String> {
         val ids = json("wordbox/extra/words").getJSONArray("ids")

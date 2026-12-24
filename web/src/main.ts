@@ -224,7 +224,7 @@ async function nextPhrase() {
     if (session !== phrases) return;
     phrases.result = null;
     phrases.given = "";
-    phrases.hint = false;
+    phrases.hint = !!result.question?.hinted;
     phrases.ready = true;
     phraseRequest = null;
     phrases.question = result.question;
@@ -258,6 +258,7 @@ async function submitPhrase() {
       input: {
         requestId: crypto.randomUUID(),
         wordId: phrases.question.word.id,
+        turn: phrases.question.turn,
         direction: phrases.question.direction,
         given,
         hint: phrases.hint,
@@ -723,6 +724,8 @@ async function next() {
       view.data.wordEditingLocked = result.wordEditingLocked;
       view.question = result.question;
       if (view.question) {
+        view.hint = !!view.question.hinted;
+        if (view.question.sequence !== undefined) view.data.progress.sequence = view.question.sequence;
         const saved = view.data.words.find(
           (word) => word.id === view!.question!.word.id,
         );
@@ -768,6 +771,7 @@ async function checkAnswer(confirmSpelling = false, automatic = false) {
       input: {
         requestId: crypto.randomUUID(),
         wordId: view.question.word.id,
+        turn: view.question.turn,
         direction: view.question.direction,
         given,
         hint: view.hint,
@@ -1017,7 +1021,10 @@ function editCardExample() {
         example: { sentence: en.value.trim(), sentenceTr: tr.value.trim() },
       });
       if (view !== session || session.question !== question) return;
-      if (!session.result) session.hint = true;
+      if (!session.result) {
+        await api.rememberHint(question);
+        session.hint = true;
+      }
       en.value = saved.sentence;
       tr.value = saved.sentenceTr;
       notice.textContent = "";
@@ -1055,7 +1062,13 @@ async function action(button: HTMLButtonElement) {
   const name = button.dataset.action;
   const id = button.dataset.id;
   try {
-    if (name === "card-example") return editCardExample();
+    if (name === "card-example") {
+      const card = view.question;
+      if (!card || view.extra || !card.canEditExample) return;
+      if (!view.result && (card.word.sentence || card.word.sentenceTr)) await api.rememberHint(card);
+      if (view?.question === card) editCardExample();
+      return;
+    }
     if (name?.startsWith("mnemonic-")) return await mnemonicAction(name);
     if (name?.startsWith("grammar-")) {
       await grammar.action(name);
@@ -1117,6 +1130,9 @@ async function action(button: HTMLButtonElement) {
       !phrases.result &&
       !phrases.busy
     ) {
+      const card = phrases.question;
+      await api.rememberHint(card, true);
+      if (phrases.question !== card || phrases.result) return;
       phrases.hint = true;
       render();
       return;
@@ -1192,6 +1208,7 @@ async function action(button: HTMLButtonElement) {
               input: {
                 requestId: crypto.randomUUID(),
                 wordId: word.id,
+                turn: view.question.turn,
                 direction: view.question.direction,
                 given: "",
                 hint: false,
@@ -1236,6 +1253,9 @@ async function action(button: HTMLButtonElement) {
         render();
         return;
       }
+      const card = view.question;
+      if (!view.extra && !view.result) await api.rememberHint(card);
+      if (view?.question !== card) return;
       view.hint = true;
       render();
       if (view.question.direction === "en2tr" && word.sentence)
@@ -1275,6 +1295,9 @@ async function action(button: HTMLButtonElement) {
       try {
         const context = await api.generateContext(questionId);
         if (view.question.word.id !== questionId) return;
+        const card = view.question;
+        await api.rememberHint(card, false, true);
+        if (view?.question !== card || view.result) return;
         view.context = context;
         view.contextIndex = Math.floor(Math.random() * context.examples.length);
         view.contextError = "";

@@ -36,6 +36,7 @@ Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word ret
 | POST | `/grammar/answer` | `{requestId, sessionId, questionId, given, language}` | `GrammarSession` with assessed result |
 | POST | `/grammar/next` | `{sessionId, questionId}` | `GrammarSession` |
 | GET | `/state` | Full word-domain state | `State` |
+| POST | `/hint`, `/phrases/hint` | `{wordId, direction, turn, context?}` before showing help. Context is words only. | `{saved: true}` |
 | POST | `/next` | `{direction}` | `{question, study, wordEditingLocked, practice}` |
 | POST | `/answer` | Word answer; contract below | `AnswerOutcome` or `{needsConfirmation: true}` in automatic speaking mode |
 | GET | `/extra/words` | Requires completed daily word practice | `{ids: string[]}` for the current owner |
@@ -44,7 +45,7 @@ Paths below omit `/api/wordbox`. Normal success is HTTP 200; creating a word ret
 | POST | `/hard/answer` | Answer for studied word with difficulty ≥ 2.3 | `{correct, expected, word}`; no writes |
 | GET | `/phrases/state` | Initialize user catalog if needed | `State` |
 | POST | `/phrases/next` | `{direction}` | `{question, study}` |
-| POST | `/phrases/answer` | `{requestId, wordId, direction, given, hint}` | `AnswerOutcome` |
+| POST | `/phrases/answer` | `{requestId, wordId, direction, given, hint, turn}` | `AnswerOutcome` |
 | GET | `/sentences/state` | Synchronize source sentences; may write | `{data: State, candidates}` |
 | POST | `/sentences/prepare` | `{wordId}` source word for AI translation draft | `{tr}` |
 | POST | `/sentences/save` | `{wordId, en, tr}` approve source word's sentence pair | `{saved: true}` |
@@ -237,6 +238,8 @@ Application errors generally use `{"error":"..."}`; PocketBase middleware uses i
 The general client timeout is 60 seconds; login uses 30 seconds. Normal word/phrase answers and sentence answers with `evaluate: false` use an **8-second attempt timeout and one automatic retry for network failures only**, preserving body/requestId. HTTP 4xx/5xx are not automatically retried. AI assessment, extra/hard, and other mutations do not share this short-timeout retry policy. Grammar round creation has its own bounded network retry described below.
 
 A missing response does not prove a failed commit. Sending the same answer with a new requestId before resolving its status can count twice. Completed receipt IDs return their stored result; do not assign a new meaning to an ID after changing content or day.
+
+For daily words, phrases and sentences, echo the question's `turn` in answers and hint requests. The same active question shares one turn across clients. A stale turn returns 409. Reload the current question before submitting a fresh answer. Retry an interrupted submission with its original request ID and payload to retrieve an existing receipt. Daily word and phrase hints are scoped to day, item and direction until the first graded answer. Extra and hard practice remain ungraded.
 
 Successful word `POST /next` and `POST /answer` responses and sentence answer responses using `replyJSON` include `Server-Timing: app;dur=...`. The value reports milliseconds from handler entry through transaction completion and response preparation. Compare it with the browser’s request duration to distinguish handler time from time outside the handler. Diagnose request IDs, status, Timing, and asset hashes. Do not put tokens or private user sentences in public issue reports.
 

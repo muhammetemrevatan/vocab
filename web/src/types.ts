@@ -63,6 +63,10 @@ export type Study = {
   introduced: number;
 };
 export type Question = {
+  turn?: string;
+  sequence?: number;
+  hinted?: boolean;
+  supported?: boolean;
   canEditExample?: boolean;
   word: Word;
   direction: Direction;
@@ -91,6 +95,7 @@ export type AppState = {
   };
 };
 export type AnswerInput = {
+  turn?: string;
   missingHint?: boolean;
   requestId: string;
   wordId: string;

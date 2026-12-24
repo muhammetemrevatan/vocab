@@ -4,11 +4,13 @@ Kotlin and Jetpack Compose client for the existing Vocab service. The app requir
 
 ## Practice modes
 
+- 1.0.0 offers to resume the last exercise after reopening the app. A local draft is encrypted with Android Keystore and bound to the current login. Signing out clears it. Resume checks the server and keeps the microphone off. If a submission response was lost, retry the same answer to recover its receipt. A connection is still required.
+
 Choose a mode at the top of Today or Stats. Words, Phrases and Sentences use separate daily plans and histories on the same account. Grammar shows only the latest round. The backend owns scheduling and grading across Android and web.
 
 - 0.6.0 adds two-way phrase practice. A hint reveals the translation and a usage example. An automatic transcript that fails the server match waits for confirmation, leaving the active question and history unchanged.
 - 0.7.0 adds sentence practice for studied words with approved example translations. Listen, type or dictate an English sentence. For a non-match, edit the draft, request AI review or explicitly mark it incorrect. Changing an approved translation restarts that sentence's review.
-- 0.8.0 adds grammar rounds. Choose tenses, level and question count, then resume the latest server round from either client. AI checks the English answer before revealing the reference and tense. The server provides explanations in Turkish. Unsent drafts last only in memory for the same question. Microphone input for full sentences always waits for submission.
+- 0.8.0 adds grammar rounds. Choose tenses, level and question count, then resume the latest server round from either client. AI checks the English answer before revealing the reference and tense. The server provides explanations in Turkish. Microphone input for full sentences always waits for submission.
 
 - 0.9.0 exposes the four modes directly on Today and Stats. Search and filters survive tab changes within the session. Sentence search can be restricted to translations awaiting approval. Grammar setup shows a compact summary of selected tenses. Completed sessions reuse the summary on exit. Manual refresh and foreground checks still fetch server state.
 
@@ -80,7 +82,7 @@ Deploy the shared Go API before distributing Android 0.2.0. It supplies the rema
 - My words → Edit becomes available after completing both directions for the day. During daily practice, new cards retain the example-only editor before answering. After a wrong answer, the server grants full editing for that word until the next question. Save a sentence or image for the hint. In extra and hard practice the editor is available after an answer while editing is unlocked.
 - The editor previews AI suggestions before applying them to the draft. Save sends only the word, meanings and both sentence fields. An optional image (JPEG, PNG or WebP up to 5 MiB) is uploaded separately. If it fails, retry with Save. Text that was already saved remains on the server.
 - Settings → Voice practice → Answer sounds controls short ascending and descending tones on final answers. Spelling checks and speech mismatches awaiting review stay silent. Microphone cues use a separate setting-independent sound.
-- After a foreground refresh, the client checks the active word, direction, study day and sequence. Avoid working the same daily session simultaneously on multiple devices. The existing web API does not provide an atomic version check for manual answers.
+- After a foreground refresh, the client checks the active word, direction, study day and sequence. Web and Android share a server-issued turn. A second submission for the same turn with another request ID returns 409. Refresh before continuing.
 - Local tests use synthetic data. Use a dedicated test account for device acceptance. Check both directions, both voice modes, network interruption, a repeated request, and cross-device refresh. Never use a real learner's daily progress as a test fixture.
 
 ### Speech checks before publishing

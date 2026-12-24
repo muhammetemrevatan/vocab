@@ -1,0 +1,83 @@
+package com.muhammetemrevatan.vocab
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+@Composable internal fun WelcomeLoading(vm: Practice) = with(vm) {
+    Column(Modifier.widthIn(max=320.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Image(painterResource(R.drawable.ic_vocab),null,Modifier.size(72.dp))
+        Title("Vocab",34)
+        Note(t("Çalışman hazırlanıyor…","Getting your practice ready…"))
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable internal fun ResumePrompt(vm: Practice) = with(vm) {
+    val track = resumeCourse ?: return@with
+    AlertDialog(onDismissRequest={},title={Text(t("Kaldığın yerden devam et","Resume practice"))},
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Eyebrow(t(track.turkish,track.english))
+            Text(t("Yarım kalan çalışman bulundu. Sorunun güncelliğini kontrol edeceğiz. Mikrofon kapalı kalacak.",
+                "We found your unfinished practice. We will check the current question. The microphone will stay off."))
+            if (error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
+            if (loading) LinearProgressIndicator()
+        }},confirmButton={Button(onClick={resumeSaved()},enabled=!loading) {Text(t("Devam et","Resume"))}},
+        dismissButton={TextButton(onClick={discardSaved()},enabled=!loading) {Text(t("Taslağı sil","Discard draft"))}})
+}
+
+@Composable internal fun DailyVictory(vm: Practice,day: Day) = with(vm) {
+    val ink = Color(if(dark) 0xffadf3d0 else 0xff105737)
+    Surface(color=Color(if(dark) 0xff15382f else 0xffd9f7e7),shape=RoundedCornerShape(24.dp),
+        modifier=Modifier.fillMaxWidth(),contentColor=ink) {
+        Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Icon(Icons.Default.Check,null,Modifier.size(32.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(t("GÜNLÜK HEDEF","DAILY GOAL"),fontWeight=FontWeight.Bold)
+            }
+            Title(t("Bugünlük tamam!","Done for today!"),28)
+            Text(t("${day.distinct} kelime çalıştın. ${day.correct} cevabın doğru.",
+                "You studied ${day.distinct} words and got ${day.correct} answers right."))
+            LinearProgressIndicator(progress={1f},modifier=Modifier.fillMaxWidth(),color=ink)
+        }
+    }
+}
+
+@Composable internal fun ReleaseNotes(vm: Practice) = with(vm) {
+    var visible by remember { mutableStateOf(false) }
+    TextButton(onClick={visible=true}) { Text(t("Sürüm geçmişi","Version history")) }
+    if (visible) {
+        val versions = listOf(
+            "1.0.0" to t("Şifreli taslaklar, cihazlar arası cevap kontrolü, kalıcı ipuçları ve yeni günlük özet.",
+                "Encrypted drafts, cross-device answer checks, persistent hints and a new daily recap."),
+            "0.9.0" to t("Hızlı arama ve çalışma sekmeleri.","Faster search and practice tabs."),
+            "0.8.0" to t("Gramer turları ve açıklamalar.","Grammar rounds and feedback."),
+            "0.7.0" to t("Cümle çevirisi ve değerlendirme.","Sentence translation and assessment."),
+            "0.6.0" to t("İki yönlü kalıp çalışması.","Two-way phrase practice."),
+            "0.5.0" to t("Üyelik ve şifre yenileme talepleri.","Registration and recovery requests."),
+            "0.4.x" to t("Ses, kelime yönetimi ve istatistikler.","Speech, word management and statistics."),
+            "0.3.0" to t("İmzalı güncellemeler.","Signed updates."))
+        AlertDialog(onDismissRequest={visible=false},title={Text(t("Sürüm geçmişi","Version history"))},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                versions.forEach { (version,notes) ->
+                    Text(version,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+                    Text(notes)
+                    HorizontalDivider()
+                }
+            }},confirmButton={TextButton(onClick={visible=false}){Text(t("Kapat","Close"))}})
+    }
+}

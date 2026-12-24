@@ -224,7 +224,12 @@ export const phraseNext = (direction: string) =>
     "POST",
     { direction },
   );
+export const rememberHint = (q: Question, phrase = false, context = false) =>
+  q.turn ? request(phrase ? "/phrases/hint" : "/hint", "POST", {
+    wordId: q.word.id, direction: q.direction, turn: q.turn, context,
+  }, fastAnswer) : Promise.resolve();
 export const phraseAnswer = (input: {
+  turn?: string;
   requestId: string;
   wordId: string;
   direction: string;
@@ -312,14 +317,15 @@ export const sentenceNext = () =>
     hint: string;
     audio?: string;
   }>("/sentences/next", "POST");
-export const sentenceHint = (wordId: string) =>
-  request<{ hint: string }>("/sentences/hint", "POST", { wordId });
+export const sentenceHint = (wordId: string, turn?: string) =>
+  request<{ hint: string }>("/sentences/hint", "POST", { wordId, turn });
 export const sentenceSave = (wordId: string, en: string, tr: string) =>
   request("/sentences/save", "POST", { wordId, en, tr });
 export const sentencePrepare = (wordId: string) =>
   request<{ tr: string }>("/sentences/prepare", "POST", { wordId });
 export const sentenceAnswer = (
   input: {
+    turn?: string;
     wordId: string;
     requestId: string;
     given: string;

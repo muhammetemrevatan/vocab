@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"unicode"
@@ -208,10 +207,7 @@ func phraseNextRoute(event *core.RequestEvent) error {
 				}
 			}
 		}
-		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
-		if question != nil {
-			progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = question.Word.ID, question.Direction, day
-		}
+		progress.issue(question, day)
 		study = studyFor(words, nil, day)
 		return savePhraseProgress(tx, owner, record, progress)
 	})
@@ -231,6 +227,7 @@ func phraseAnswerRoute(event *core.RequestEvent) error {
 		Direction     string `json:"direction"`
 		Given         string `json:"given"`
 		Hint          bool   `json:"hint"`
+		Turn          string `json:"turn"`
 		OnlyIfCorrect bool   `json:"onlyIfCorrect,omitempty"`
 	}
 	if err := decodeBody(event.Request, &input); err != nil || len(input.RequestID) < 16 || len(input.RequestID) > 80 || len(input.Given) > 2000 || strings.TrimSpace(input.Given) == "" || (input.Direction != "en2tr" && input.Direction != "tr2en") {
@@ -260,8 +257,8 @@ func phraseAnswerRoute(event *core.RequestEvent) error {
 			return err
 		}
 		day := today()
-		if progress.ActiveWordID != word.ID || progress.ActiveDirection != input.Direction || progress.ActiveDay != day {
-			return fmt.Errorf("aktif kalıp değişti")
+		if !progress.current(word.ID, input.Direction, day, input.Turn) {
+			return errTurnChanged
 		}
 		correct := matchesPhrase(word, input.Direction, input.Given)
 		if input.OnlyIfCorrect && !correct {
@@ -297,6 +294,7 @@ func phraseAnswerRoute(event *core.RequestEvent) error {
 				given = meanings(word.Tr)[0]
 			}
 		}
+		input.Hint = progress.consumeHint(input.Hint, false, day)
 		outcome = applyAnswer(&word, &daily, &progress, input.Direction, given, input.Hint, false, 0, day)
 		progress.ActiveWordID, progress.ActiveDirection, progress.ActiveDay = "", "", ""
 		record.Set("state", word)

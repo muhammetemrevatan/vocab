@@ -102,13 +102,25 @@ class Dashboard(data: JSONObject) {
         Mode.Extra -> practice?.optBoolean("canStartExtra") == true
         Mode.Hard -> practice?.optBoolean("canStartHard") == true
     }
-    fun active(card: CardData) = progress.optString("activeWordId") == card.word.id &&
+    val turn = progress.optString("turn")
+    fun revealed(id: String) = progress.optString("hintEditWordId") == id
+    fun matchesTurn(id: String, expected: String) = expected.isNotBlank() && turn == expected &&
+        progress.optString("activeWordId") == id && progress.optString("activeDay") == date
+    fun assisted(card: CardData): Boolean {
+        val key = "|${card.word.id}/${card.direction.key}|"
+        return progress.optString("hintsDay") == date &&
+            (progress.optString("hinted").contains(key) || progress.optString("supported").contains(key))
+    }
+    fun active(card: CardData) = (card.turn.isBlank() || turn == card.turn) && progress.optString("activeWordId") == card.word.id &&
         progress.optString("activeDirection") == card.direction.key &&
         date == card.day && sequence == card.sequence && progress.optString("activeDay") == date
 }
 
 data class CardData(val word: Word, val direction: Direction, val day: String, val sequence: Int,
-                    val contextEligible: Boolean = false, val canEditExample: Boolean = false) {
+                    val contextEligible: Boolean = false, val canEditExample: Boolean = false,
+                    val turn: String = "") {
+    fun hintBody(context: Boolean) = JSONObject().put("wordId",word.id).put("direction",direction.key)
+        .put("turn",turn).put("context",context)
     val englishAnswer get() = direction == Direction.English
     val supportsContext get() = contextEligible && direction == Direction.Turkish
     fun visibleSentence(hint: Boolean, answered: Boolean, support: SentenceSupport?): String = when {
@@ -143,6 +155,7 @@ data class Attempt(val card: CardData, val text: String, val hint: Boolean, val 
         put("direction", card.direction.key)
         put("given", text)
         put("hint", hint)
+        if (card.turn.isNotBlank() && (mode == Mode.Daily || mode == Mode.Phrase)) put("turn",card.turn)
         if (mode == Mode.Phrase) {
             if (automatic) put("onlyIfCorrect",true)
             return@apply

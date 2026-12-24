@@ -90,12 +90,29 @@ class MainActivity : ComponentActivity() {
     }
 }
 @Composable internal fun Page(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp,10.dp,20.dp,24.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=if (LocalConfiguration.current.screenWidthDp < 380 || LocalDensity.current.fontScale > 1.15f) 12.dp else 20.dp).padding(top=10.dp,bottom=24.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp), content=content)
 }
 
 @Composable private fun App(vm: Practice, player: Pronunciation, updates: Updates) = with(vm) {
-    editor?.let { WordEditDialog(vm, it) } ?: UpdatePrompt(vm, updates)
+    if (resumeCourse == null) editor?.let { WordEditDialog(vm, it) } ?: UpdatePrompt(vm, updates)
+    if (dashboard != null && resumeCourse != null) ResumePrompt(vm)
+    var leaving by remember(signedIn) { mutableStateOf(false) }
+    fun requestExit() {
+        if (loading) return
+        if (done || sentences.complete || grammar.active && grammar.session?.complete == true) home()
+        else {
+            player.stop()
+            stopAudio()
+            leaving = true
+        }
+    }
+    if (leaving) AlertDialog(onDismissRequest={leaving=false},
+        title={Text(t("Çalışmayı bitir?","Finish practice?"))},
+        text={Text(t("Kaydedilen cevapların korunur. Gönderilmemiş taslağın silinir. Ara vermek için uygulamayı arka plana alabilirsin.",
+            "Saved answers are kept. An unsent draft will be discarded. To pause instead, put the app in the background."))},
+        confirmButton={TextButton(onClick={leaving=false;home()},enabled=!loading) {Text(t("Bitir","Finish"))}},
+        dismissButton={Button(onClick={leaving=false}) {Text(t("Devam et","Keep practising"))}})
     // Discard all saved navigation state when this account signs out.
     val pages = if (signedIn) androidx.compose.runtime.saveable.rememberSaveableStateHolder() else null
     val practicing = card != null || done || inExercise
@@ -118,7 +135,7 @@ class MainActivity : ComponentActivity() {
     }
     BackHandler(enabled=practicing || showProfile || tab != 0) {
         when {
-            practicing -> if (!loading) home()
+            practicing -> requestExit()
             showProfile -> closeProfile()
             else -> tab = 0
         }
@@ -132,7 +149,7 @@ class MainActivity : ComponentActivity() {
                     Title("Vocab",25)
                     Spacer(Modifier.weight(1f))
                     when {
-                        practicing -> TextButton(onClick={ home() }, enabled=!loading) { Text(t("Bitir","Finish")) }
+                        practicing -> TextButton(onClick=::requestExit, enabled=!loading) { Text(t("Bitir","Finish")) }
                         !signedIn -> TextButton(onClick={ language() }) { Text(if(tr) "English" else "Türkçe") }
                         showProfile -> TextButton(onClick=::closeProfile, enabled=!loading) { Text(t("Geri","Back")) }
                         else -> {
@@ -144,6 +161,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp)) else Spacer(Modifier.height(3.dp))
+                if (draftWarning && practicing) Note(t("Taslak bu cihazda saklanamadı. Cevabını göndermeden kapatma.",
+                    "Could not save this draft on this device. Submit before closing."))
                 if (error.isNotBlank()) Surface(color=colors.errorContainer,shape=Small,modifier=Modifier.fillMaxWidth().padding(14.dp,4.dp)) {
                     Text(error,Modifier.padding(12.dp),color=colors.onErrorContainer,fontSize=14.sp)
                 }
@@ -152,14 +171,14 @@ class MainActivity : ComponentActivity() {
             if (signedIn && !practicing && !showProfile && dashboard != null) NavigationBar(containerColor=colors.surface) {
                 labels.forEachIndexed { i, label ->
                     NavigationBarItem(selected=tab==i,onClick={ if (!loading) tab=i },icon={ Icon(icons[i],null) },
-                        label={ Text(label,maxLines=1,fontSize=12.sp) })
+                        label={ Text(label,maxLines=2,fontSize=12.sp,textAlign=TextAlign.Center) })
                 }
             }
         }) { pad ->
         Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize(), contentAlignment=Alignment.Center) {
             val d = dashboard
             when {
-                !initialized -> CircularProgressIndicator()
+                !initialized || (signedIn && d == null && loading) -> WelcomeLoading(vm)
                 !signedIn && accountScreen != AccountScreen.Login -> AccountRequestPage(vm)
                 !signedIn -> Login(vm)
                 d == null -> if (!loading) Page { Primary(t("Yeniden dene","Try again")) { refresh() }
@@ -168,7 +187,9 @@ class MainActivity : ComponentActivity() {
                 sentences.active -> SentenceSession(vm,player)
                 done -> Page {
                     val otherDirection = mode == Mode.Daily && summaryReady && d.locked
-                    Title(if (otherDirection) t("Bu yöndeki çalışma bitti","Direction complete")
+                    if (mode == Mode.Daily && summaryReady && !otherDirection && d.today.total > 0)
+                        DailyVictory(vm,d.today)
+                    else Title(if (otherDirection) t("Bu yöndeki çalışma bitti","Direction complete")
                         else t("Çalışma tamamlandı","Practice complete"))
                     Panel {
                         Eyebrow(t("Bu oturum","This session"))
@@ -242,7 +263,7 @@ class MainActivity : ComponentActivity() {
                             "Speaking mode waits for you without a silence timeout on each card. Cloudflare transcribes short clips. Correct answers advance automatically. Other answers wait for confirmation. Listening stops when you leave the app."))
                     }
                     OutlinedButton(onClick={logout()}, enabled=!loading, modifier=Modifier.fillMaxWidth()) { Text(t("Çıkış yap","Log out")) }
-                    Panel { UpdateSettings(vm, updates) }
+                    Panel { UpdateSettings(vm, updates); ReleaseNotes(vm) }
                 }
             }
         }

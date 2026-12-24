@@ -447,7 +447,9 @@ func TestRoutesConcurrentEditingAndLearningPreserveAnswerCounts(t *testing.T) {
 		{"POST", "/api/wordbox/answer", answerPayload(word.ID, "mixed-write-answer-003", "yanlış")},
 		{"PATCH", "/api/wordbox/words/" + word.ID, map[string]string{"en": "miss", "tr": "özlemek / kaçırmak", "sentence": "I miss my family."}},
 		{"POST", "/api/wordbox/words/" + word.ID + "/learned", map[string]bool{"learned": true}},
-		{"POST", "/api/wordbox/next", map[string]string{"direction": "mixed"}},
+		// These are legacy, independent answers. Issuing a shared turn here
+		// would instead require rejecting all but one (covered in turn_test).
+		{"GET", "/api/wordbox/state", nil},
 	}
 	var wg sync.WaitGroup
 	responses := make(chan *httptest.ResponseRecorder, len(operations))

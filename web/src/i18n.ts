@@ -107,6 +107,8 @@ registerTranslations({
   "Son yedi gün": "Last seven days",
   "Günlük hedefin": "Daily goal",
   tamamlandı: "complete",
+  "Soru başka bir cihazda cevaplandı veya değişti. Güncel soruyu aç.":
+    "This question changed or was answered on another device. Reload to continue.",
   "Soru yönü": "Question direction",
   Karışık: "Mixed",
   "İngilizce → Türkçe": "English → Turkish",

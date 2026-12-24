@@ -182,6 +182,10 @@ func tomorrowSummary(words []WordState, days []DailyStats, day string) TomorrowS
 }
 
 type Progress struct {
+	Turn              string `json:"turn,omitempty"`
+	HintsDay          string `json:"hintsDay,omitempty"`
+	Hinted            string `json:"hinted,omitempty"`
+	Supported         string `json:"supported,omitempty"`
 	CompletedDay      string `json:"completedDay,omitempty"`
 	ActiveWordID      string `json:"activeWordId,omitempty"`
 	ActiveDirection   string `json:"activeDirection,omitempty"`
@@ -197,6 +201,10 @@ type Progress struct {
 }
 
 type Question struct {
+	Turn            string    `json:"turn,omitempty"`
+	Sequence        int       `json:"sequence"`
+	Hinted          bool      `json:"hinted,omitempty"`
+	Supported       bool      `json:"supported,omitempty"`
 	CanEditExample  bool      `json:"canEditExample,omitempty"`
 	Word            WordState `json:"word"`
 	Direction       string    `json:"direction"`

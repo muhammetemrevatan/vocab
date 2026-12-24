@@ -23,6 +23,9 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
         t(" Zor kelimelerin zorluk puanı en az ${it.replace('.',',')} olmalı.", " Hard words have a difficulty score of at least $it.")
     }.orEmpty()
     return listOf(
+        t("Ara verme ve bağlantı","Pauses and connection") to t(
+            "Ara vermek için uygulamayı arka plana al. Cevap taslağın bu cihazda şifreli saklanır. Yeniden açtığında aynı soru hâlâ geçerliyse devam edebilirsin. Bitir veya çıkış yap taslağı siler. İpucu soru tekrar açılınca da sayılır. Bağlantı koparsa aynı cevabı yeniden gönder.",
+            "Put the app in the background to pause. An encrypted draft stays on this device for the same question. Finish or sign out to clear it. Hints still count after reopening. If interrupted, retry the same answer."),
         t("Çalışma seçimi","Choosing practice") to t(
             "Bugün ve İstatistik ekranlarının üstünden çalışma türüne dokun. Sekme değiştirirken kelime araman, filtrelerin ve liste konumun korunur. Cümlelerde onay bekleyen çevirileri filtreleyebilirsin.",
             "Tap a practice type at the top of Today or Stats. The word list keeps your search, filters and position between tabs. In Sentences, filter translations awaiting approval."),

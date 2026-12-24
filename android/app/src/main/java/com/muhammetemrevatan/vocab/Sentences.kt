@@ -40,7 +40,8 @@ internal class SentenceLibrary(json: JSONObject) {
 
 internal enum class SentenceAction { Check, Evaluate, Incorrect }
 
-internal class SentenceQuestion(row: JSONObject) {
+internal class SentenceQuestion(val row: JSONObject) {
+    val turn = row.getJSONObject("question").optString("turn")
     private val word = row.getJSONObject("question").getJSONObject("word")
     val id = word.getString("id")
     val prompt = word.getString("tr")
@@ -58,12 +59,26 @@ internal class SentenceQuestion(row: JSONObject) {
         val input = JSONObject().put("wordId",id).put("given",draft.text.trim())
             .put("evaluate",action == SentenceAction.Evaluate).put("finish",action == SentenceAction.Incorrect)
             .put("language",if (tr) "tr" else "en")
+        if (turn.isNotEmpty()) input.put("turn",turn)
         val serialized = input.toString()
         if (lastBody != serialized) {
             lastBody = serialized
             requestId = UUID.randomUUID().toString()
         }
         return input.put("requestId",requestId)
+    }
+    fun save() = JSONObject().put("row",row).put("hint",hint).put("text",draft.text)
+        .put("unmatched",draft.unmatched).put("request",requestId).put("body",lastBody)
+        .put("correct",result).put("expected",expected).put("feedback",feedback)
+    fun restore(saved: JSONObject) {
+        hint = saved.optString("hint")
+        draft.edit(saved.optString("text"))
+        draft.unmatched = saved.optBoolean("unmatched")
+        requestId = saved.optString("request")
+        lastBody = saved.optString("body")
+        if (saved.has("correct")) result = saved.getBoolean("correct")
+        expected = saved.optString("expected")
+        feedback = saved.optString("feedback")
     }
     fun accept(reply: JSONObject) {
         draft.unmatched = reply.optBoolean("pending")
@@ -83,7 +98,14 @@ internal class SentencePractice(private val vm: Practice) {
     var translation by mutableStateOf("")
 
     suspend fun load(client: Api) {
-        library = vm.io { SentenceLibrary(client.sentences("state")) }
+        val data = vm.io { SentenceLibrary(client.sentences("state")) }
+        library = data
+        val current = question
+        if (current != null && current.result == null && !data.data.matchesTurn(current.id,current.turn)) {
+            vm.stopAudio()
+            question = null
+            vm.changedQuestion()
+        }
     }
     fun leave() {
         question = null
@@ -118,11 +140,12 @@ internal class SentencePractice(private val vm: Practice) {
         }
     }
     fun reveal(q: SentenceQuestion) = vm.courseTask { api ->
-        q.hint = vm.io { api.sentences("hint",JSONObject().put("wordId",q.id)).getString("hint") }
+        q.hint = vm.io { api.sentences("hint",JSONObject().put("wordId",q.id).put("turn",q.turn)).getString("hint") }
     }
     fun submit(q: SentenceQuestion,action: SentenceAction) = vm.courseTask { api ->
         if (q !== question || q.result != null || vm.speechBusy || !q.draft.valid) return@courseTask
         val body = q.body(action,vm.tr)
+        vm.saveBeforeSubmit()
         q.accept(vm.io { api.sentences("answer",body) })
         q.result?.let { vm.playResult(it) }
     }

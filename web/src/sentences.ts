@@ -191,6 +191,7 @@ export class SentencePractice {
       this.request = { key, id: crypto.randomUUID() };
     const input = {
       wordId: this.question.word.id,
+      turn: this.question.turn,
       requestId: this.request.id,
       given: this.given.trim(),
       evaluate,
@@ -256,10 +257,10 @@ export class SentencePractice {
       return;
     }
     if (name === "sentence-hint" && this.question) {
-      const id = this.question.word.id;
+      const { turn, word: { id } } = this.question;
       await this.run(async () => {
         const generation = this.generation;
-        const result = await api.sentenceHint(id);
+        const result = await api.sentenceHint(id, turn);
         if (generation === this.generation) this.hint = result.hint;
       });
       return;
