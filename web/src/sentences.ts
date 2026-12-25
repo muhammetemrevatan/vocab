@@ -344,7 +344,7 @@ export function sentencePractice(view: SentencePractice): string {
   const summary = html`<section class="stat-summary"><article class="summary-tile"><span>Hazır cümle</span><strong>${view.data.words.length}</strong></article><article class="summary-tile"><span>Başarı</span><strong>${percent(
     view.data.words.reduce((s, w) => s + w.correct, 0),
     view.data.words.reduce((s, w) => s + w.asked, 0),
-  )}</strong></article><article class="summary-tile"><span>Yeni cümle</span><strong>${view.data.study.introduced} / ${view.data.study.newLimit}</strong></article><article class="summary-tile"><span>Son 3 gün öğrenme</span><strong>${Math.round(view.data.study.rate * 100)}%</strong></article></section>`;
+  )}</strong></article><article class="summary-tile"><span>Yeni cümle</span><strong>${view.data.study.introduced} / ${view.data.study.newLimit}</strong></article></section>`;
   if (view.managing || !view.data.words.length) {
     const page = paginate(view.candidates, view.page);
     view.page = page.page;

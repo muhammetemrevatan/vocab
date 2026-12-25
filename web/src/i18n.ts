@@ -54,7 +54,6 @@ registerTranslations({
   "Eksikleri AI ile öner": "Suggest missing fields with AI",
   kelime: "words",
   başarı: "accuracy",
-  "3 günlük öğrenme": "3-day learning",
   "Vocab ana sayfa": "Vocab home",
   "Açık temaya geç": "Switch to light mode",
   "Koyu temaya geç": "Switch to dark mode",
@@ -88,7 +87,7 @@ registerTranslations({
   Başarı: "Accuracy",
   "Yeni kelime": "New words",
   "Yeni kelime sınırı:": "New word limit:",
-  "/gün · Üç günlük öğrenme puanı:": "/day · Three-day learning score:",
+  "/gün": "/day",
   "Ek çalışmaya başla": "Start extra practice",
   "✓ Doğru!": "✓ Correct!",
   "✕ Yanlış. Doğrusu:": "✕ Incorrect. Correct answer:",
@@ -131,8 +130,8 @@ registerTranslations({
     "You've found this word difficult. Add sentence support?",
   "↻ Tekrar dene": "↻ Try again",
   "Cümle desteği ekle": "Add sentence support",
-  "Cümle desteğiyle doğru cevap öğrenme puanında yarım sayılır.":
-    "A correct answer with sentence support earns half a point toward your learning score.",
+  "Cümle desteğiyle doğru cevap destekli olarak kaydedilir.":
+    "A correct answer with sentence support is recorded as assisted.",
   görseli: "image",
   "🔊 Cümleyi dinle": "🔊 Listen to the sentence",
   "Cevabı açıklamamak için seslendirme, cevap verdikten sonra açılır.":
@@ -228,11 +227,10 @@ registerTranslations({
   "Genel başarı": "Overall accuracy",
   "İlk tekrar": "First recall",
   "Desteksiz / Destekli / Yanlış": "Unaided / Supported / Incorrect",
-  "Ek çalışma ve yönü bilinmeyen eski masaüstü cevapları bu yön toplamlarına dahil değildir. Bu sayılar tüm kayıtlı geçmişi kapsar; üstteki üç günlük öğrenme puanı ayrı hesaplanır.":
-    "Extra practice and old desktop answers with an unknown direction are excluded. These totals cover your entire recorded history; the three-day learning score is calculated separately.",
+  "Ek çalışma ve yönü bilinmeyen eski masaüstü cevapları bu yön toplamlarına dahil değildir. Bu sayılar tüm kayıtlı geçmişi kapsar.":
+    "Extra practice and old desktop answers with an unknown direction are excluded. These totals cover your entire recorded history.",
   "Günlük çalışma ve kalıcı öğrenme ilerlemen.":
     "Your daily practice and long-term learning progress.",
-  "Son 3 gün öğrenme": "3-day learning",
   "Toplam çalışma günü": "Total practice days",
   "Bugünkü yeni kelime sınırı": "Today's new word limit",
   "Günlük çalışma": "Daily practice",
@@ -246,8 +244,8 @@ registerTranslations({
   "farklı kelime": "different words",
   Kelimeler: "Words",
   "Henüz çalışma kaydı yok.": "No practice records yet.",
-  "Genel başarı tüm cevapları içerir. Üç günlük öğrenme puanı, her yönün günlük ilk denemesini esas alır. Ek çalışma kayıtları değiştirmez.":
-    "Overall accuracy includes all answers. The three-day learning score uses each direction's first recall attempt of the day. Extra practice does not change these records.",
+  "Genel başarı tüm normal çalışma cevaplarını içerir. Ek çalışma kayıtları değiştirmez.":
+    "Overall accuracy includes all regular practice answers. Extra practice does not change these records.",
   "Yeni kelimeler": "New words",
   "Listede yok": "Not in list",
   "“{word}” kelimesini listenden silmek istiyor musun? Günlük çalışma geçmişin korunur.":
@@ -256,20 +254,14 @@ registerTranslations({
     "In Statistics, open Words for a day and select the pencil to edit a word. Save or Cancel returns you to that day. Select the trash icon and confirm to remove a word from your list. The entry and totals for that day stay in your history.",
   Kapat: "Close",
   "Bu gün yeni kelime çalışılmadı.": "No new words were studied on this day.",
-  "SON 3 TAKVİM GÜNÜ": "LAST 3 CALENDAR DAYS",
-  "Güncel öğrenme puanın": "Your current learning score",
-  "% öğrenme puanı": "% learning score",
-  "ölçülebilir ilk deneme · Bugün": "measured first attempts · Today",
   "yeni kelime": "new words",
-  "Bu puan bugün, dün ve önceki gün ilk denemede ne kadarını hatırladığını gösterir. Günlük yeni kelime limitini veya tekrar tarihlerini değiştirmez. Genel başarı ise normal çalışmadaki tüm cevaplarını kapsar.":
-    "This score shows how much you recalled on your first try today and over the previous two days. It does not change your daily new word limit or review dates. Overall accuracy includes every regular practice answer.",
   "Vocab nasıl çalışır?": "How does Vocab work?",
   "Günlük planın, tekrar kuralları ve çalışma araçları.":
     "Your daily plan, review rules and study tools.",
   "1. Günlük çalışma ve soru sırası": "1. Daily practice and question order",
   "2. Doğru, yanlış ve tekrar aralıkları": "2. Answers and review intervals",
-  "3. Öğrenme puanı ve yeni kelime limiti":
-    "3. Learning score and new word limit",
+  "3. Yeni kelime limiti":
+    "3. New word limit",
   "4. İpucu ve ipucu ekleme": "4. Using and adding hints",
   "5. İsteğe bağlı cümle desteği": "5. Optional sentence support",
   "6. Anlamlar ve cevap kontrolü": "6. Meanings and answer checking",
@@ -294,7 +286,6 @@ registerTranslations({
   "9. İstatistikler, özet ve Öğrenildi yıldızı":
     "9. Statistics, summary and the Learned star",
   "10. Kelimeler, AI ve hesabın": "10. Words, AI and your account",
-  "Öğrenme puanı": "Learning score",
   "Günlük yeni kelime": "Daily new words",
   "%70 altı": "Below 70%",
   "%70–79": "70–79%",
@@ -340,20 +331,14 @@ registerTranslations({
     "Could not create a memory hook. Try again or write your own.",
   "Çağrışım kaydedilemedi.":
     "Could not save your memory hook.",
-  "Son üç takvim gününde her kelimenin her yöndeki günlük ilk kalıcılık denemesi sayılır. İlk öğrenme günündeki cevaplar bu ölçüme girmez. Desteksiz doğru 1 puan, ipucu veya cümle desteğiyle doğru 0,5 puan, yanlış 0 puandır. Aynı cevapta iki desteği kullanmak puanı ikinci kez düşürmez.":
-    "The score uses each word's first daily retention attempt in each direction over the last three calendar days. Answers on the initial learning day are excluded. An unaided correct answer earns 1 point, a supported correct answer earns 0.5 and an incorrect answer earns 0. Using both kinds of support does not reduce the score twice.",
-  "Öğrenme puanı = ilk denemelerden kazanılan puan ÷ ölçülen ilk deneme sayısı × 100.":
-    "Learning score = points earned on first attempts ÷ measured first attempts × 100.",
-  "Günlük sonraki cevaplar genel başarıyı ve çalışma kayıtlarını etkiler; öğrenme puanını değiştirmez.":
-    "Later answers on the same day affect overall accuracy and practice records, but not the learning score.",
   "Güne 5 yeni kelime hakkıyla başlarsın. Bir kelimeye ilk karşılaşmanda ipucu veya cümle desteği kullanmadan doğru cevap verirsen o gün bir yeni kelime hakkı daha açılır. İlk 5 kelimenin 3’ünü böyle bilirsen listende kelime olduğu sürece en az 8 farklı kelime görebilirsin. Yanlış veya destekli ilk cevap bir hakkı kullanır. Aynı kelimenin tekrarı ikinci bir hak açmaz. Zamanı gelen tekrarlar önceliklidir. Kalıp ve cümle alıştırmalarının ayrı günlük sınırları 5’tir.":
     "You start each day with 5 new word slots. Answer a word correctly on your first encounter without a hint or sentence support to earn another slot that day. If you already know 3 of the first 5, you can see at least 8 different words, provided your list has enough. An incorrect or assisted first answer uses a slot. Reviewing the same word cannot earn another slot. Due reviews come first. Phrase and sentence practice each have a separate daily limit of 5.",
   "İlk denemede desteksiz bildin. Bugün bir yeni kelime hakkı daha kazandın.":
     "You knew this word on your first try without help. You earned another new word slot today.",
   "İpucu göster, kelimeye kaydedilmiş resmi ve İngilizce örnek cümleyi açar. İkisi de yoksa önce mevcut cevap yanlış olarak kaydedilir, ardından yalnızca o kelimenin düzenleme ekranı açılır. Kaydetmek veya vazgeçmek kaydedilen yanlışı geri almaz; soruya döndüğünde sonraki kelimeye geçebilirsin. Yanlış cevap sonrasında Resim veya cümle ekle bağlantısıyla da yalnızca o kelimeyi düzenleyebilirsin. Düzenleme ekranını açmak aynı cevap için ikinci bir yanlış oluşturmaz. Ek çalışmada yanlış sonucu gösterilir ama kayıtlı istatistikler değişmez.":
     "Show hint reveals the word's saved image and English example sentence. If neither exists, the current answer is first recorded as incorrect, then editing opens for that word only. Saving or cancelling does not undo the incorrect answer; you can continue to the next word when you return. After an incorrect answer, Add image or sentence also lets you edit only that word. Opening the editor does not count a second incorrect answer. Extra practice shows the incorrect result without changing saved statistics.",
-  "Görseli dosyadan seçebilir, sürükleyebilir veya panodan yapıştırabilirsin. İngilizce cümle doğrudan yazılabilir. İpucu ile doğru bilmek günlük doğru sayılır ama kalıcılık ilk denemesinde yarım puan getirir ve o yön kısa aralıkla yeniden sorulur.":
-    "Choose an image file, drag it in or paste it from the clipboard. You can type an English sentence directly. A supported correct answer counts as correct in daily records, but earns half a point on a first retention attempt and schedules that direction sooner.",
+  "Görseli dosyadan seçebilir, sürükleyebilir veya panodan yapıştırabilirsin. İngilizce cümle doğrudan yazılabilir. İpucuyla verilen doğru cevap, günlük özette doğru ve destekli olarak kaydedilir. O yön kısa aralıkla yeniden sorulur.":
+    "Choose an image file, drag it in or paste it from the clipboard. You can type an English sentence directly. A supported answer counts as correct and assisted in the daily records. That direction is scheduled sooner.",
   "İngilizce → Türkçe yönünde en az iki yanlış birikmiş ve o yöndeki ağırlıklı başarı %70'in altındaysa cümle desteği teklif edilir. İki yanlışın art arda olması gerekmez. Teklifi kabul etmeden AI isteği gönderilmez ve cümle sorusu açılmaz.":
     "Sentence support is offered in English → Turkish when that direction has at least two incorrect answers and weighted accuracy below 70%. The incorrect answers need not be consecutive. No AI request or sentence question starts until you accept.",
   "Kayıtlı iki örnek varsa yeniden kullanılır; yoksa AI iki kısa İngilizce örnek üretip kelimeye kaydeder. Farklı anlamlar örneklenebilir. Cümle gerçekten gösterilirse cevap destekli sayılır; teklifi görmek veya AI hatası almak sayılmaz. İki cümle destekli sorunun ardından en az bir cümlesiz soru gelir.":
@@ -368,8 +353,8 @@ registerTranslations({
     "For Turkish → English, the English word and sentence are silent before your answer, and the target word is hidden in the example sentence. The English word is read after you answer.",
   "Günlük çalışma bittikten sonra daha önce cevapladığın kelimelerle serbest pratik yapabilirsin. Kelimeler karıştırılır; tur bitince yeni karışık tur başlar. İstediğin zaman Ek çalışmayı bitir ile çıkabilirsin.":
     "After daily practice, you can freely practise previously answered words. Words are shuffled, and a new shuffled round starts when the current one ends. Leave at any time with Finish extra practice.",
-  "Ek çalışma yeni kelime açmaz. Doğru, yanlış ve ipucu cevapları; kayıtlı başarıyı, öğrenme puanını, zorluğu, tekrar tarihlerini veya günlük istatistikleri değiştirmez.":
-    "Extra practice introduces no new words. Correct, incorrect and supported answers do not change saved accuracy, learning score, difficulty, review dates or daily statistics.",
+  "Ek çalışma yeni kelime açmaz. Doğru, yanlış ve ipucu cevapları; kayıtlı başarıyı, zorluğu, tekrar tarihlerini veya günlük istatistikleri değiştirmez.":
+    "Extra practice introduces no new words. Correct, incorrect and supported answers do not change saved accuracy, difficulty, review dates or daily statistics.",
   "İstatistik ekranı İngilizce → Türkçe ve Türkçe → İngilizce yönleri için tüm kayıtlı cevapların doğru/yanlış toplamını, genel başarısını ve ilk tekrar sonuçlarını ayrı gösterir. Yönü bilinmeyen eski masaüstü cevapları bu yön toplamına girmez. Günlük tablo her günün yeni kelime, eski tekrar cevabı, doğru, yanlış, başarı ve ipucu sayılarını gösterir. Eski tekrar, cevap sayısıdır; farklı kelime sayısı ayrıca yazılır. Günlük “öğrenilen”, o gün yeni gelenlerden en az bir kez desteksiz doğru bildiklerindir; kalıcı öğrenme garantisi değildir.":
     "Statistics show correct/incorrect totals, overall accuracy and first recall results separately for English → Turkish and Turkish → English. Old desktop answers with an unknown direction are excluded from direction totals. The daily table shows new words, review answers, correct and incorrect answers, accuracy and hints. Reviews count answers; distinct words are shown separately. Daily “learned” counts new words answered correctly unaided at least once that day; it does not guarantee long-term retention.",
   "Kelimelerim'deki yıldızla bir kelimeyi Öğrenildi olarak işaretlersen iki yönü 14 gün sonrasına planlanır; işareti kaldırırsan bugüne alınır. Çalışma sonunda bugünün sonuçları ve yarının tahmini tekrar/yeni kelime sayısı gösterilir. Tahmin gelecekteki cevaplarına göre değişebilir.":
@@ -385,11 +370,11 @@ registerTranslations({
   "11. Zor kelime alıştırması": "11. Hard word practice",
   "Günlük kelime çalışmasını iki yönde tamamladıktan sonra zorluk skoru {threshold} veya daha yüksek olan, daha önce çalışılmış kelimelerle pratik yapabilirsin. Uygun kelimeler karışık gelir. İstediğin zaman bitirebilirsin.":
     "After completing daily word practice in both directions, practise previously studied words with a difficulty score of {threshold} or higher. Eligible words are shuffled. You can finish at any time.",
-  "Bu alıştırma ek çalışma gibi çalışır: cevapların öğrenme puanını, zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru için ilk öğrenme günü dahil her gün her yöndeki ilk cevabın sayılır. İki yönden toplam son 20 ilk deneme kullanılır. Yakın tarihli denemeler daha fazla ağırlık taşır. Desteksiz doğru 1, ipucu veya cümle desteğiyle doğru 0,5, yanlış 0 puan kazandırır. Başarı arttıkça zorluk azalır. Aynı gün aynı yöndeki tekrarlar genel başarıya katılır ama zorluk skorunu değiştirmez.":
-    "This works like extra practice: answers do not change your learning score, difficulty, review schedule or saved statistics. Difficulty counts your first answer of the day in each direction, including the first day you learn a word. It uses the latest 20 first attempts across both directions and gives more weight to recent days. An unaided correct answer earns 1 point, a correct answer with a hint or sentence support earns 0.5, and a miss earns 0. Higher accuracy lowers difficulty. Same-day retries in the same direction count towards overall accuracy but leave difficulty unchanged.",
+  "Bu alıştırma ek çalışma gibi çalışır: cevapların zorluk skorunu, tekrar planını ve kayıtlı istatistiklerini değiştirmez. Zorluk skoru için ilk öğrenme günü dahil her gün her yöndeki ilk cevabın sayılır. İki yönden toplam son 20 ilk deneme kullanılır. Yakın tarihli denemeler daha fazla ağırlık taşır. Desteksiz doğru 1, ipucu veya cümle desteğiyle doğru 0,5, yanlış 0 puan kazandırır. Başarı arttıkça zorluk azalır. Aynı gün aynı yöndeki tekrarlar genel başarıya katılır ama zorluk skorunu değiştirmez.":
+    "This works like extra practice: answers do not change your difficulty, review schedule or saved statistics. Difficulty counts your first answer of the day in each direction, including the first day you learn a word. It uses the latest 20 first attempts across both directions and gives more weight to recent days. An unaided correct answer earns 1 point, a correct answer with a hint or sentence support earns 0.5, and a miss earns 0. Higher accuracy lowers difficulty. Same-day retries in the same direction count towards overall accuracy but leave difficulty unchanged.",
   "12. Kalıp alıştırması": "12. Phrase practice",
-  "Kalıp alıştırması, günlük kelime çalışmasından bağımsızdır. İngilizce → Türkçe, Türkçe → İngilizce veya karışık çalışabilirsin. Kalıpların kendi günlük planı, yeni kalıp limiti, tekrar tarihleri ve öğrenme puanı vardır; kelimelerle aynı öğrenme kuralları uygulanır.":
-    "Phrase practice is independent of daily word practice. Choose English → Turkish, Turkish → English or mixed directions. Phrases have their own daily plan, new phrase limit, review dates and learning score, using the same learning rules as words.",
+  "Kalıp alıştırması, günlük kelime çalışmasından bağımsızdır. İngilizce → Türkçe, Türkçe → İngilizce veya karışık çalışabilirsin. Kalıpların kendi günlük planı, yeni kalıp limiti, tekrar tarihleri ve istatistikleri vardır; kelimelerle aynı öğrenme kuralları uygulanır.":
+    "Phrase practice is independent of daily word practice. Choose English → Turkish, Turkish → English or mixed directions. Phrases have their own daily plan, new phrase limit, review dates and statistics, using the same learning rules as words.",
   "Kalıplar, cevaplar ve ilerleme ayrı veritabanı kayıtlarında tutulur; kelime puanını veya tekrar planını etkilemez. İstatistik sayfasının sağ üstündeki listeden Kelimeler veya Kalıplar seçerek ilgili kayıtları görebilirsin.":
     "Phrases, answers and progress are stored in separate database records and do not affect word scores or review schedules. Select Words or Phrases at the top right of Statistics to view the corresponding records.",
   "13. Arayüz dili": "13. Interface language",
@@ -579,6 +564,6 @@ registerTranslations({
   "Henüz çalışılmayan kalıplar:": "Phrases not yet started:",
   "En az bir kez cevapladığın kayıtlar sayılır. İki yönde çalışmak aynı kaydı iki kez saymaz; bu sayı öğrenildiği anlamına gelmez.":
     "Counts items answered at least once. Practising both directions counts each item once; started does not mean learned.",
-  "Kelime ve kalıp istatistiklerinde çalışmaya başlanan / toplam sayısı gösterilir. En az bir kayıtlı cevabı olan her kelime veya kalıp, doğru ya da yanlış olmasına ve yönüne bakılmadan bir kez sayılır. Henüz cevaplanmayan kayıtlar ayrıca gösterilir. Bu sayı, Öğrenildi işaretinden ve başarı oranından bağımsızdır. Üst çubukta toplam kelime ve genel başarı gösterilir; üç günlük öğrenme puanı istatistiklerde kalır.":
-    "Word and phrase statistics show started / total items. Each word or phrase with at least one recorded answer is counted once, regardless of correctness or translation direction. Items not yet answered are shown separately. This count is independent of the Learned marker and accuracy. The top bar shows total words and overall accuracy; the three-day learning score remains in Statistics.",
+  "Kelime ve kalıp istatistiklerinde çalışmaya başlanan / toplam sayısı gösterilir. En az bir kayıtlı cevabı olan her kelime veya kalıp, doğru ya da yanlış olmasına ve yönüne bakılmadan bir kez sayılır. Henüz cevaplanmayan kayıtlar ayrıca gösterilir. Bu sayı, Öğrenildi işaretinden ve başarı oranından bağımsızdır. Üst çubukta toplam kelime ve genel başarı gösterilir.":
+    "Word and phrase statistics show started / total items. Each word or phrase with at least one recorded answer is counted once, regardless of correctness or translation direction. Items not yet answered are shown separately. This count is independent of the Learned marker and accuracy. The top bar shows total words and overall accuracy.",
 });

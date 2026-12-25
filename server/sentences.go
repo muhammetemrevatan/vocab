@@ -255,7 +255,7 @@ func sentenceStateRoute(e *core.RequestEvent) error {
 	for _, word := range words {
 		views = append(views, wordView{WordState: word})
 	}
-	return e.JSON(http.StatusOK, map[string]any{"data": stateResponse{Words: views, DailyStats: days, Study: studyFor(words, nil, today()), Progress: progress, Tomorrow: tomorrowSummary(words, nil, today())}, "candidates": candidates})
+	return e.JSON(http.StatusOK, map[string]any{"data": stateResponse{Words: views, DailyStats: days, Study: studyFor(words, today()), Progress: progress, Tomorrow: tomorrowSummary(words, today())}, "candidates": candidates})
 }
 func sentenceSaveRoute(e *core.RequestEvent) error {
 	var input struct {
@@ -361,7 +361,7 @@ func sentenceNextRoute(e *core.RequestEvent) error {
 			}
 		}
 		if question == nil {
-			question = selectQuestion(words, studyFor(words, nil, day), progress, "tr2en", day)
+			question = selectQuestion(words, studyFor(words, day), progress, "tr2en", day)
 			progress.HintEditWordID = ""
 		}
 		if question != nil {
@@ -390,7 +390,7 @@ func sentenceNextRoute(e *core.RequestEvent) error {
 			progress.ActiveDay = ""
 			progress.ActiveDirection = ""
 		}
-		study = studyFor(words, nil, day)
+		study = studyFor(words, day)
 		return saveSentenceProgress(tx, currentUser(e), record, progress)
 	})
 	if err != nil {

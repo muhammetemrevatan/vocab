@@ -167,7 +167,7 @@ func phraseStateRoute(event *core.RequestEvent) error {
 		views = append(views, wordView{WordState: word})
 	}
 	day := today()
-	return event.JSON(http.StatusOK, stateResponse{Words: views, DailyStats: days, Study: studyFor(words, days, day), Progress: progress, Tomorrow: tomorrowSummary(words, days, day)})
+	return event.JSON(http.StatusOK, stateResponse{Words: views, DailyStats: days, Study: studyFor(words, day), Progress: progress, Tomorrow: tomorrowSummary(words, day)})
 }
 
 func phraseNextRoute(event *core.RequestEvent) error {
@@ -189,7 +189,7 @@ func phraseNextRoute(event *core.RequestEvent) error {
 			return err
 		}
 		day := today()
-		study = studyFor(words, nil, day)
+		study = studyFor(words, day)
 		question = selectQuestion(words, study, progress, input.Direction, day)
 		if question != nil {
 			question.ContextEligible = false
@@ -208,7 +208,7 @@ func phraseNextRoute(event *core.RequestEvent) error {
 			}
 		}
 		progress.issue(question, day)
-		study = studyFor(words, nil, day)
+		study = studyFor(words, day)
 		return savePhraseProgress(tx, owner, record, progress)
 	})
 	if err != nil {

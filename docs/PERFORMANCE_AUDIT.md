@@ -56,7 +56,7 @@ Do not interpret a cache HIT as proof that the intended application revision is 
 Sources: `server/routes.go`, `server/review.go`, `server/phrases.go`, `server/sentences.go`.
 
 - `stateRoute()` calls `loadAll()` to decode WordState for every record, then `wordAsView()` decodes those same records again. Reuse decoded values and attach image filenames from the matching records.
-- `nextRoute()` loads every historical daily record through `loadAll()`, although the current `studyFor()` derives the retention score from directional first-attempt arrays and does not use its daily-history parameter. Build an explicit scheduling loader rather than paying to fetch/decode historical statistics on every next request. Audit callers before changing shared helpers.
+- `nextRoute()` loads every historical daily record through `loadAll()`, although the scheduling code only needs word states and progress. Build an explicit scheduling loader rather than paying to fetch/decode historical statistics on every next request. Audit callers before changing shared helpers.
 - Next fetches progress again after loadAll already fetched it. Return/use the record and decoded state together.
 - Study calculations and selection run repeatedly for completion/locking/response summaries. Compute request-local derived results once where their input state is identical; do not reuse a pre-mutation result after reserving a new item or recording an answer.
 - Answer returns a small payload, but `answerWordStates()` still loads all words to recompute editing lock, study and tomorrow. First remove duplicate processing; optimizing this scan requires explicit summary/state design, not simply caching a stale score.

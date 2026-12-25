@@ -15,14 +15,13 @@ registerTranslations({
   "Kelime alıştırmasına dön": "Back to word practice",
   "Toplam kalıp": "Total phrases",
   "Yeni kalıplar": "New phrases",
-  "3 günlük kalıp puanı": "3-day phrase score",
   "Kalıp yönü": "Phrase direction",
   "Sonraki kalıp": "Next phrase",
   "Türkçe anlamını yaz…": "Type the Turkish meaning…",
   "İngilizce kalıbı yaz…": "Type the English phrase…",
   "Kalıbı dinle": "Listen to the phrase",
-  "İpucu gösterildi. Doğru cevabın bu yöndeki ilk kalıcılık denemesinde yarım puan sayılır.":
-    "Hint shown. A correct first retention attempt in this direction earns half a point.",
+  "İpucu gösterildi. Doğru cevabın destekli olarak kaydedilir.":
+    "Hint shown. A correct answer is recorded as assisted.",
   "Kalıp cevapların kelime puanını, kelime istatistiklerini veya kelime tekrar planını değiştirmez.":
     "Phrase answers do not change your word score, word statistics or word review schedule.",
   "İstatistik türü": "Statistics for",
@@ -53,7 +52,7 @@ export function phrasePractice(view: PhraseViewState): string {
   const summary = html`<section class="stat-summary phrase-summary"><article class="summary-tile"><span>Toplam kalıp</span><strong>${words.length.toLocaleString(locale())}</strong></article><article class="summary-tile"><span>Başarı</span><strong>${percent(
     words.reduce((sum, word) => sum + word.correct, 0),
     words.reduce((sum, word) => sum + word.asked, 0),
-  )}</strong></article><article class="summary-tile"><span>Yeni kalıplar</span><strong>${study.introduced} / ${study.newLimit}</strong></article><article class="summary-tile"><span>3 günlük kalıp puanı</span><strong>${Math.round(study.rate * 100)}%</strong></article></section>`;
+  )}</strong></article><article class="summary-tile"><span>Yeni kalıplar</span><strong>${study.introduced} / ${study.newLimit}</strong></article></section>`;
   const toolbar = html`<div class="work-toolbar"><span class="direction-toggle">EN ⇄ TR</span><select id="phraseDirection" class="filter-button" aria-label="Kalıp yönü" ${view.busy ? "disabled" : ""}><option value="mixed" ${view.direction === "mixed" ? "selected" : ""}>Karışık</option><option value="en2tr" ${view.direction === "en2tr" ? "selected" : ""}>İngilizce → Türkçe</option><option value="tr2en" ${view.direction === "tr2en" ? "selected" : ""}>Türkçe → İngilizce</option></select></div>`;
   if (!view.question)
     return (
@@ -70,7 +69,7 @@ export function phrasePractice(view: PhraseViewState): string {
     : "";
   const hint =
     view.hint && !result
-      ? html`<aside class="sentence phrase-hint"><p>${escape(english ? question.word.tr : question.word.en)}</p><small>İpucu gösterildi. Doğru cevabın bu yöndeki ilk kalıcılık denemesinde yarım puan sayılır.</small></aside>`
+      ? html`<aside class="sentence phrase-hint"><p>${escape(english ? question.word.tr : question.word.en)}</p><small>İpucu gösterildi. Doğru cevabın destekli olarak kaydedilir.</small></aside>`
       : "";
   return (
     intro +

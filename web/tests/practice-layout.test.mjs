@@ -15,7 +15,7 @@ test("all four practice pages use the same heading structure in both languages",
         extra: false,
         data: {
           dailyStats: [],
-          study: { day: "2026-10-27", newLimit: 5, rate: 0 },
+          study: { day: "2026-10-27", newLimit: 5 },
           words: [],
           wordEditingLocked: false,
         },

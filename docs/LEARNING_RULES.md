@@ -80,27 +80,15 @@ The default retry target is the answer sequence plus 3. Normal word practice ena
 
 After a miss, the daily word card offers a personal or AI-generated Turkish memory hook. The learner can edit the saved text. Later misses display it automatically, including in read-only extra practice. Hooks stay hidden before grading and never affect scoring. Editing the English word or Turkish meanings clears the hook.
 
-## 7. Accuracy, retention score, and difficulty differ
+## 7. Accuracy and difficulty
 
 ### Overall accuracy
 
 Total correct / total answers. This includes same-day retries and supported correct answers during normal practice. A paired initial word failure contributes both directional failures. Word, phrase, and sentence totals are separate. Extra/hard practice is excluded.
 
-### Three-calendar-day learning score
-
-`studyFor()` takes each item's first **retention** attempt per direction per day across today and the previous two calendar days. Initial-learning attempts and those marked `Learning` are excluded, as are invalid/future dates and duplicate entries for the same direction/day.
-
-- Unaided correct: 1 point.
-- Correct with hint/context: 0.5 points.
-- Incorrect: 0 points.
-
-`Rate = points earned / measured attempts`. The frontend multiplies by 100 and rounds for display. With no measurable attempts, `Rate=0` and `Total=0`; the new-item allowance remains five.
-
-Example: two unaided correct answers, one supported correct answer, and one incorrect answer yield `2.5 / 4 = 62.5%`. Five later correct retries that day do not change the first-attempt score, although overall accuracy may change.
-
 ### Weighted directional accuracy
 
-`trackAccuracy()` skips learning entries and weights the remaining first attempts from oldest to newest by `1,2,...`. Supported correct results earn half weight. The result is `(score + 1) / (weight + 2)`, or 0.5 with no history. It affects review priority and interval caps. The three-day percentage is calculated on demand from the same first-attempt history for display only. It does not control the new word limit, review intervals or hard practice eligibility.
+`trackAccuracy()` skips learning entries and weights the remaining first attempts from oldest to newest by `1,2,...`. Supported correct results earn half weight. The result is `(score + 1) / (weight + 2)`, or 0.5 with no history. It affects review priority and interval caps.
 
 ### Word difficulty
 
@@ -221,4 +209,4 @@ Grammar has no first-retention history, new-item daily allowance, paired-word fa
 
 ## 15. Started vocabulary coverage
 
-Word and phrase Statistics show started / total records and the number not yet started for the selected domain. Started means `asked > 0`: at least one saved answer, correct or incorrect, in either direction. Each current record counts once, even if both directions have answers or a new word's initial failure records two incorrect answers. A Learned marker or future review date alone does not count as a first answer. Legacy imported answer counts are included. Deleted records are excluded from both numerator and denominator. This is a coverage count, not mastery or accuracy, and does not change scheduling or scoring. The top bar displays total words and overall accuracy; the three-day learning score remains available in Statistics.
+Word and phrase Statistics show started / total records and the number not yet started for the selected domain. Started means `asked > 0`: at least one saved answer, correct or incorrect, in either direction. Each current record counts once, even if both directions have answers or a new word's initial failure records two incorrect answers. A Learned marker or future review date alone does not count as a first answer. Legacy imported answer counts are included. Deleted records are excluded from both numerator and denominator. This is a coverage count, not mastery or accuracy, and does not change scheduling or scoring. The top bar displays total words and overall accuracy.

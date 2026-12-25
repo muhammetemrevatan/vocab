@@ -47,9 +47,9 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
         t("Akıllı tekrar ve zorluk","Smart reviews and difficulty") to t(
             "Yanlış veya destekli cevaptan sonra genellikle araya 3 cevap girer. Yeni veya zor kelimeleri ardından yardımsız doğru bilirsen yeterli soru kaldığında 10 ve 25 cevap sonra tekrar görebilirsin. Aynı günkü tekrarlar zorluk puanını düşürmez.",
             "A wrong or assisted answer usually returns after 3 other answers. For new or hard words, subsequent unaided successes can trigger reviews after 10 and 25 answers if enough questions remain. Same-day repeats do not lower difficulty.") + threshold,
-        t("Öğrenme puanı ve başarı","Learning score and accuracy") to t(
-            "Öğrenme puanı son 3 takvim gününü kapsar. İlk öğrenme günü hariç her kelimenin her yöndeki günlük ilk denemesi sayılır. Yardımsız doğru 1, destekli doğru 0,5, yanlış 0 puandır. Günlük başarı ise tüm günlük cevapları kapsar.",
-            "The learning score covers 3 calendar days. After the first study day, only the first daily attempt per word and direction counts. Correct earns 1 point, assisted correct 0.5, incorrect 0. Daily accuracy includes every daily answer."),
+        t("Günlük başarı","Daily accuracy") to t(
+            "Günlük başarı tüm cevapları kapsar. İstatistikler İngilizce → Türkçe ve Türkçe → İngilizce yönlerindeki ilk deneme sonuçlarını ayrıca gösterir.",
+            "Daily accuracy includes every daily answer. Stats show first-try results separately for English → Turkish and Turkish → English."),
         t("İpuçları ve hafıza çağrışımı","Hints and memory cues") to t(
             "İpucu düğmesi kayıtlı resim veya örnek varsa görünür. Cevap öncesi mevcut örneği açmak veya yeni bir örnek kaydetmek ipucu sayılır. Yanlış cevap sonrası kısa bir çağrışım yazabilir veya yapay zekâdan öneri alabilirsin.",
             "The hint button appears when a picture or example is available. Viewing an existing example or saving a new one before answering counts as help. After a mistake, write a memory cue or ask AI for one."),
@@ -66,8 +66,8 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
             "Kelimelerim ekranında bir kelimeye veya Detaylar düğmesine dokun. Telaffuzu, anlamı, örnek cümleyi, varsa görseli ve tekrar aşamalarını aynı ekranda görürsün. Günlük çalışmayı iki yönde bitirdiğinde Düzenle düğmesi açılır.",
             "Tap a word or Details in My words to see pronunciation, meaning, an example, any image and review stages together. Finish today's practice in both directions to unlock Edit."),
         t("Kelime filtreleri ve yıldız","Word filters and the star") to t(
-            "Kelimeler ekranında arama ve filtreleri birleştir. Örneğin yalnızca resmi olmayan zor kelimeleri bulabilirsin. Filtreler planını değiştirmez. Yıldız, kelimeyi öğrenildi olarak işaretleyip iki yönü de 14 gün sonraya taşır. Yıldızı kaldırınca iki yön de bugün sorulabilir.",
-            "Combine filters and search in Words to find, for example, hard words without images. Filters leave your schedule unchanged. The star marks a word as learned and moves both reviews out 14 days. Removing it makes both directions due today.")
+            "Kelimeler ekranında arama ve filtreleri A–Z, son çalışılanlar, tekrar tarihi veya zorluk sırasıyla kullan. Detaydan dönünce liste konumun korunur. Örneğin yalnızca resmi olmayan zor kelimeleri bulabilirsin. Filtreler planını değiştirmez. Yıldız, kelimeyi öğrenildi olarak işaretleyip iki yönü de 14 gün sonraya taşır. Yıldızı kaldırınca iki yön de bugün sorulabilir.",
+            "Use search and filters with A–Z, last studied, next review or difficulty in Words. Returning from word details restores your place. For example, filter for hard words without images. Filters leave your schedule unchanged. The star marks a word as learned and moves both reviews out 14 days. Removing it makes both directions due today.")
     )
 }
 

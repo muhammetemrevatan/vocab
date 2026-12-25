@@ -30,10 +30,10 @@ internal fun Set<WordFilter>.toggleFilter(choice: WordFilter): Set<WordFilter> {
 
 internal fun String.searchKey() = lowercase().replace('ı','i').replace("\u0307","")
 
-internal fun Dashboard.matchingWords(query: String, filters: Set<WordFilter>): List<Word> {
+internal fun Dashboard.matchingWords(query: String, filters: Set<WordFilter>, source: List<Word> = words): List<Word> {
     val text = query.trim().searchKey()
-    if (filters.isEmpty() && text.isEmpty()) return words
-    return words.filter { word ->
+    if (filters.isEmpty() && text.isEmpty()) return source
+    return source.filter { word ->
         filters.all { it.matches(word,hardThreshold) } &&
             (text.isEmpty() || word.matchesSearch(text))
     }

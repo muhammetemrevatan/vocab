@@ -25,7 +25,7 @@ func TestSmartReviewSpacingAndCalendar(t *testing.T) {
 		p.Sequence += gap - 1
 		p.LastWordID = fresh.ID
 		words := []WordState{w, fresh}
-		study := studyFor(words, nil, day)
+		study := studyFor(words, day)
 		if q := selectQuestion(words, study, p, "en2tr", day); q == nil || q.Word.ID != fresh.ID {
 			t.Fatalf("step %d came too early", i+1)
 		}
@@ -90,7 +90,7 @@ func TestSmartReviewSkipsKnownWordsAndOtherPractice(t *testing.T) {
 	w := testWord()
 	d, p := DailyStats{Date: day}, Progress{}
 	result := applyWordAnswer(&w, &d, &p, "en2tr", "özlemek", false, false, 0, day)
-	if !w.KnownOnFirstAnswer || result.SmartGap != 0 || studyFor([]WordState{w}, nil, day).NewLimit != 6 {
+	if !w.KnownOnFirstAnswer || result.SmartGap != 0 || studyFor([]WordState{w}, day).NewLimit != 6 {
 		t.Fatal("a known word should still earn a slot, without extra retries")
 	}
 	phrase := testWord()

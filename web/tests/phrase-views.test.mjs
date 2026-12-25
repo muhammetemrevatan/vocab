@@ -13,7 +13,7 @@ const word = {
 };
 const data = {
   words: [word],
-  study: { day: "2026-10-15", newLimit: 1, introduced: 1, rate: 0, total: 0 },
+  study: { day: "2026-10-15", newLimit: 1, introduced: 1 },
 };
 const base = {
   data,
@@ -47,12 +47,13 @@ test("Turkish to English phrases keep answer audio hidden until an answer is che
   );
 });
 
-test("phrase hints reveal only the selected phrase and explain supported scoring", () => {
+test("phrase hints reveal only the selected phrase and explain assisted answers", () => {
   setLanguage("tr");
   const markup = phrasePractice({ ...base, hint: true });
   assert.match(markup, /phrase-hint/);
   assert.match(markup, />Naber</);
-  assert.match(markup, /yarım puan/);
+  assert.match(markup, /destekli olarak kaydedilir/);
+  assert.doesNotMatch(markup, /3 günlük kalıp puanı|NaN%/);
   assert.doesNotMatch(markup, /edit-current|wordForm/);
 });
 

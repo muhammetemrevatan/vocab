@@ -81,7 +81,7 @@ Each direction stores:
 - `FirstAttempts`: `date`, `result` (`correct`, `supported`, `wrong`), `learning`.
 - `RecentAnswers`: `date`, `correct`, `hint`, `context`.
 
-First-attempt and recent-answer arrays retain the last **20** entries. Do not reset cumulative counters to their lengths. Misinterpreting `StartedDate`/`Learning` can inflate retention scores with initial learning answers.
+First-attempt and recent-answer arrays retain the last **20** entries. Do not reset cumulative counters to their lengths. Misinterpreting `StartedDate`/`Learning` can include initial learning answers in directional recall totals.
 
 Sentences reuse WordState. Their unused EN→TR direction is scheduled at `9999-12-31`; sentence statistics display TR→EN only. A word's ContextPack and an independent sentence-practice record are different features.
 
