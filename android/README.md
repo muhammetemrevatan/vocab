@@ -2,6 +2,10 @@
 
 Kotlin and Jetpack Compose client for the existing Vocab service. The app requires a network connection and Android 8 or newer. The app uses the production HTTPS endpoint. It contains no service credentials.
 
+## Practice controls
+
+Android 1.3.0 keeps the microphone and primary answer action in a bar below the scrollable word or phrase card. The existing keyboard insets lift both controls above the keyboard. The bar reports microphone preparation, listening and transcription, and keeps the same rules for sending, confirming, retrying or advancing a card. Keyboard submission follows the same availability rules as tapping the primary button.
+
 ## Today and startup
 
 Android 1.2.0 opens with the Vocab mark while restoring the account. Today shows the server's remaining word count and distinguishes a fresh session, an ongoing session, a local draft, a completed day, an empty library, and a day with no reviews due. Resume opens the saved card through the existing server validation. The completed card puts results and available free practice together. A failed first load shows Retry.

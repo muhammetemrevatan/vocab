@@ -54,8 +54,8 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
             "İpucu düğmesi kayıtlı resim veya örnek varsa görünür. Cevap öncesi mevcut örneği açmak veya yeni bir örnek kaydetmek ipucu sayılır. Yanlış cevap sonrası kısa bir çağrışım yazabilir veya yapay zekâdan öneri alabilirsin.",
             "The hint button appears when a picture or example is available. Viewing an existing example or saving a new one before answering counts as help. After a mistake, write a memory cue or ask AI for one."),
         t("Konuşma modu","Speaking mode") to t(
-            "Yükselen seste konuş, alçalan ses kaydın bittiğini bildirir. Cloudflare kısa kaydı yazıya çevirir. Konuşma modu doğru cevapta ilerler. Diğer cevapları düzenleyip onaylayabilirsin.",
-            "Start speaking at the rising tones. Falling tones mean recording has stopped. Cloudflare transcribes the clip. Speaking mode advances on correct answers and lets you edit or confirm other answers."),
+            "Mikrofon ve cevap düğmesi ekranın altında durur. Yükselen seste konuş, alçalan ses kaydın bittiğini bildirir. Cloudflare kısa kaydı yazıya çevirir. Konuşma modu doğru cevapta ilerler. Diğer cevapları düzenleyip onaylayabilirsin.",
+            "Find the microphone and answer button at the bottom of the screen. Start speaking at the rising tones. Falling tones mean recording has stopped. Cloudflare transcribes the clip. Speaking mode advances on correct answers and lets you edit or confirm other answers."),
         t("Serbest çalışma","Free practice") to t(
             "Günlük soruları iki yönde de bitirince çalıştığın kelimelerden ek çalışma veya zor kelime turu açabilirsin. Turdaki cevapların günlük puanını ve tekrar tarihlerini değiştirmez.",
             "Finish both daily directions to start an extra or hard round with words you have studied. These answers leave your daily score and review dates unchanged."),
