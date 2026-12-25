@@ -442,6 +442,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
         saved = null
         draftWarning = false
         vault.clear()
+        val app = getApplication<Application>()
+        DailyReminder.configure(app, DailyReminder.preference(app).copy(enabled = false))
         api = Api()
         signedIn = false
         accountScreen = AccountScreen.Login
@@ -467,6 +469,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         val data = io { client.state() }
         if (client !== api) return
         dashboard = data
+        if (!data.locked) DailyReminder.dismiss(getApplication<Application>())
         editor?.let { edit ->
             if (edit.conflictsWith(data)) {
                 edit.conflict = true

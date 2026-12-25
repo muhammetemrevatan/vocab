@@ -2,6 +2,10 @@
 
 Kotlin and Jetpack Compose client for the existing Vocab service. The app requires a network connection and Android 8 or newer. The app uses the production HTTPS endpoint. It contains no service credentials.
 
+## Daily practice reminder
+
+Android 1.6.0 adds a device-local reminder in Settings. It starts off, uses the selected local time and asks for notification permission when enabled. Android can defer delivery. The app checks the signed-in account through the read-only daily word status endpoint before posting. It skips the notification if the account has finished today's words on web or Android, no words are due, or the check cannot be confirmed. Tap the notification to open Today. Signing out turns the reminder off.
+
 ## Word library sorting
 
 Android 1.5.0 adds A–Z, Last studied, Next review, and Difficulty. Search and filters work with each order. The earliest valid review date across the two directions comes first, with unstudied words and words without a scheduled review at the end. Returning from details restores the first visible word and its scroll offset when it remains in the filtered list.

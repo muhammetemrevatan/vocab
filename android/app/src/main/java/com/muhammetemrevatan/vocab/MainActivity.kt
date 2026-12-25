@@ -54,11 +54,12 @@ class MainActivity : ComponentActivity() {
     private val vm by viewModels<Practice>()
     private val updates by viewModels<Updates>()
     private lateinit var player: Pronunciation
+    private var reminderRequested by mutableStateOf(false)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         player = Pronunciation(this)
-        if (savedInstanceState == null) handleImageShare(intent)
+        if (savedInstanceState == null) handleIncomingIntent(intent)
         setContent {
             val darkBars = vm.dark || appLanding(vm.initialized, vm.signedIn, vm.dashboard != null, vm.loading) == AppLanding.Loading
             LaunchedEffect(darkBars) {
@@ -76,15 +77,18 @@ class MainActivity : ComponentActivity() {
                 background = Color(0xfff3f5fc), surface = Color.White, onSurface = Ink,
                 onBackground = Ink, surfaceVariant = Color(0xffe9edf7),
                 primaryContainer = Color(0xffe2e6ff), onPrimaryContainer = Color(0xff243caa))
-            MaterialTheme(colorScheme = scheme) { App(vm, player, updates) }
+            MaterialTheme(colorScheme = scheme) {
+                App(vm, player, updates, reminderRequested) { reminderRequested = false }
+            }
         }
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleImageShare(intent)
+        handleIncomingIntent(intent)
     }
 
-    private fun handleImageShare(input: Intent) {
+    private fun handleIncomingIntent(input: Intent) {
+        if (input.action == DailyReminder.openToday) reminderRequested = true
         if (input.action != Intent.ACTION_SEND) return
         val uri = runCatching { sharedImageUri(this, input) }.getOrNull()
         vm.receiveImageShare(uri)
@@ -92,7 +96,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() { vm.stopAudio(); player.stop(); super.onPause() }
     override fun onStop() { vm.pause(); super.onStop() }
-    override fun onStart() { super.onStart(); vm.resume() }
+    override fun onStart() {
+        super.onStart()
+        DailyReminder.restore(this)
+        vm.resume()
+    }
     override fun onDestroy() { player.close(); super.onDestroy() }
 }
 
@@ -121,7 +129,9 @@ class MainActivity : ComponentActivity() {
         verticalArrangement=Arrangement.spacedBy(16.dp), content=content)
 }
 
-@Composable private fun App(vm: Practice, player: Pronunciation, updates: Updates) = with(vm) {
+@Composable private fun App(
+    vm: Practice, player: Pronunciation, updates: Updates, reminderRequested: Boolean, consumeReminder: () -> Unit
+) = with(vm) {
     val landing = appLanding(initialized, signedIn, dashboard != null, loading)
     if (landing == AppLanding.Loading) {
         WelcomeLoading(vm)
@@ -153,6 +163,18 @@ class MainActivity : ComponentActivity() {
     var guideOpen by remember(signedIn) { mutableStateOf(false) }
     if (guideOpen) dashboard?.let { GuideDialog(vm,it) { guideOpen=false } }
     var showProfile by remember(signedIn) { mutableStateOf(false) }
+    LaunchedEffect(reminderRequested, landing, loading) {
+        if (reminderRequested && !loading) {
+            consumeReminder()
+            if (landing == AppLanding.Ready && !practicing && editor == null) {
+                showProfile = false
+                guideOpen = false
+                closeWordDetail()
+                tab = 0
+                if (course != Course.Words && !awaitingResume) selectCourse(Course.Words)
+            }
+        }
+    }
     val detailId = detailWordId?.takeIf { signedIn && tab == 1 && !practicing && !awaitingResume && !showProfile }
     fun openProfile() {
         error = ""
@@ -280,6 +302,7 @@ class MainActivity : ComponentActivity() {
                 else -> Page {
                     Title(labels[3])
                     ProfileShortcut(vm,::openProfile)
+                    ReminderSettings(vm)
                     OutlinedButton(onClick={guideOpen=true},modifier=Modifier.fillMaxWidth(),shape=Small) {
                         Text(t("Nasıl çalışır?","How it works"))
                     }

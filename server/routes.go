@@ -91,6 +91,7 @@ func registerRoutes(router *router.Router[*core.RequestEvent]) {
 	group.POST("/grammar/answer", grammarAnswerRoute)
 	group.POST("/grammar/next", grammarNextRoute)
 	group.GET("/state", stateRoute)
+	group.GET("/reminder-status", reminderStatusRoute)
 	group.POST("/transcribe", transcribeRoute).Bind(apis.BodyLimit(maxSpeechBytes))
 	group.POST("/next", nextRoute)
 	group.POST("/hint", hintRoute(false))
