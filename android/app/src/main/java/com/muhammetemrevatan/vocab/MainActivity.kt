@@ -13,6 +13,8 @@ import androidx.activity.viewModels
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,7 +24,10 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -422,10 +427,18 @@ class MainActivity : ComponentActivity() {
         Mode.Extra -> t("Ek çalışma","Extra practice")
         Mode.Hard -> t("Zor kelimeler","Hard words")
     }
-    val keyPress = {
-        when {
-            result != null || stale -> next()
-            else -> submit()
+    val actions = practiceActions(
+        speech = speech, phase = micPhase, loading = loading, modalOpen = editor != null || exampleDraft != null,
+        stale = stale, graded = result != null, pending = pending != null,
+        needsConfirmation = review != null, hasAnswer = answer.isNotBlank()
+    )
+    val keyPress: () -> Unit = {
+        if (actions.primaryEnabled) {
+            when (actions.primary) {
+                PracticePrimary.Reload, PracticePrimary.Next -> next()
+                PracticePrimary.Retry, PracticePrimary.Confirm, PracticePrimary.Check -> submit()
+                PracticePrimary.Checking -> Unit
+            }
         }
     }
     exampleDraft?.let { draft ->
@@ -454,8 +467,20 @@ class MainActivity : ComponentActivity() {
             dismissButton = { TextButton(onClick = { exampleDraft = null },enabled = !loading) { Text(t("Vazgeç","Cancel")) } }
         )
     }
-    key(current) {
-        Page {
+    PracticeCardLayout(
+        card = current,
+        controls = {
+            PracticeActionBar(vm, current, actions, onPrimary = keyPress, onMic = {
+                if (micPhase == MicPhase.Listening) record() else speakMode(null)
+            })
+        },
+        content = {
+            val input = remember { BringIntoViewRequester() }
+            var inputFocused by remember { mutableStateOf(false) }
+            val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            LaunchedEffect(inputFocused, keyboardVisible) {
+                if (inputFocused && keyboardVisible) input.bringIntoView()
+            }
             val progress = daily
             if (mode == Mode.Daily && progress != null) DailyHeader(progress)
             else if (mode == Mode.Phrase) {
@@ -475,6 +500,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.weight(1f).padding(end=10.dp)) {
                         Text(t("Konuşma modu","Speaking mode"),fontWeight=FontWeight.Medium)
                         Note(t("Dinle ve doğru cevapta otomatik geç","Listen and advance on correct answers"))
+                        Note(t("Sesini Cloudflare yazıya çevirir.","Cloudflare transcribes your audio."))
                     }
                     val label = t("Konuşma modu","Speaking mode")
                     Switch(checked = voice == Voice.Auto,
@@ -497,14 +523,18 @@ class MainActivity : ComponentActivity() {
                             Example(sentence,current.word.en,!current.englishAnswer) { listen(sentence) }
                         else if (hint && current.example.isNotBlank()) Text(current.example,fontSize=16.sp)
                     }
-                    OutlinedTextField(value=answer,onValueChange={edit(it)},modifier=Modifier.fillMaxWidth(),
+                    OutlinedTextField(value=answer,onValueChange={edit(it)},
+                        modifier=Modifier.fillMaxWidth().bringIntoViewRequester(input)
+                            .onFocusChanged { inputFocused = it.isFocused },
                         singleLine=true, readOnly=!canRespond,shape=Small,keyboardOptions=KeyboardOptions(
                             autoCorrectEnabled=false,imeAction=ImeAction.Done),
                         keyboardActions=KeyboardActions(onDone={keyPress()}),
                         label={ Text(if(current.englishAnswer) t("İngilizce cevap","English answer") else t("Türkçe cevap","Turkish answer")) })
                     if (stale) Text(t("Soru değişti. Güncel soruyu yükle.","Question changed. Load the current question."))
                     else if (result != null) {
-                        Text(if (result == true) t("✓ Doğru!","✓ Correct!") else t("✕ Yanlış","✕ Incorrect"),fontSize=21.sp,fontWeight=FontWeight.Bold)
+                        Text(if (result == true) t("✓ Doğru!","✓ Correct!") else t("✕ Yanlış","✕ Incorrect"),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            fontSize=21.sp,fontWeight=FontWeight.Bold)
                         Text(feedback,textAlign=TextAlign.Center)
                         if (example != null) Note(t("Bu cümlede · ","In this sentence · ") + example.meanings)
                         notices?.let { AnswerNotes(it) }
@@ -514,36 +544,6 @@ class MainActivity : ComponentActivity() {
                             "Possible typo. Nothing saved yet. Edit or confirm your answer."),color=colors.primary)
                     } else if (review == ReviewReason.Speech) Text(t("Eşleşmedi. Kaydedilmedi. Düzeltebilir veya tekrar söyleyebilirsin.",
                         "No match. Nothing saved. Edit or speak again."),color=colors.primary)
-                    if (speech && result==null && !stale && pending == null) {
-                        FilledTonalButton(onClick={ if(speechBusy) record() else speakMode(null) },
-                            enabled=!loading && (!speechBusy || micPhase == MicPhase.Listening),
-                            shape=Small,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
-                            Canvas(Modifier.size(24.dp)) {
-                                val paint = if (micPhase == MicPhase.Listening) Color(0xffeb6565) else if (dark) Color(0xffbbc5ff) else Indigo
-                                drawRoundRect(paint,androidx.compose.ui.geometry.Offset(8.dp.toPx(),1.dp.toPx()),
-                                    androidx.compose.ui.geometry.Size(8.dp.toPx(),13.dp.toPx()),androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
-                                drawArc(paint,0f,180f,false,androidx.compose.ui.geometry.Offset(4.dp.toPx(),3.dp.toPx()),
-                                    androidx.compose.ui.geometry.Size(16.dp.toPx(),15.dp.toPx()),style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
-                                drawLine(paint,androidx.compose.ui.geometry.Offset(center.x,18.dp.toPx()),androidx.compose.ui.geometry.Offset(center.x,22.dp.toPx()),2.dp.toPx())
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Text(if(speechBusy) audioStatus else if(current.englishAnswer) t("İngilizce söyle","Speak English") else t("Türkçe söyle","Speak Turkish"))
-                        }
-                        if (retryNotice) Note(t("Ses net değil. Tekrar konuşmak için mikrofona dokun.",
-                            "Audio unclear. Tap the microphone to speak again."))
-                        if (noiseFallback) Note(t("GTCRN açılamadı. Standart mod kullanılıyor.",
-                            "GTCRN unavailable. Using Standard mode."))
-                        Note(t("Sesini Cloudflare yazıya çevirir.","Cloudflare transcribes your audio."))
-                    }
-                    val action = when {
-                        stale -> t("Soruyu yenile","Reload question")
-                        pending != null && !loading -> t("Tekrar dene","Retry")
-                        result != null && mode == Mode.Phrase -> t("Sonraki kalıp","Next phrase")
-                        result != null -> t("Sonraki kelime","Next word")
-                        review != null -> t("Cevabı onayla","Confirm answer")
-                        else -> t("Kontrol et","Check answer")
-                    }
-                    Primary(action,!loading && !speechBusy && (stale || result != null || answer.isNotBlank())) { keyPress() }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
                         if(!current.englishAnswer || result != null) TextButton(onClick={
                             listen(current.word.en)
@@ -597,5 +597,5 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
+    )
 }

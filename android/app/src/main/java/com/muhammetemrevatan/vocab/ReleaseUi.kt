@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
     TextButton(onClick={visible=true}) { Text(t("Sürüm geçmişi","Version history")) }
     if (visible) {
         val versions = listOf(
+            "1.3.0" to t("Mikrofon ve cevap düğmesi kartın altında. Klavye açıkken ve uzun ipuçlarında da düğmelere ulaş.",
+                "The microphone and answer button stay below the card. Reach them while the keyboard or long hints are open."),
             "1.2.0" to t("Yenilenen açılış ve Bugün ekranı. Kaldığın çalışmaya ana karttan dön, günlük sonuçları ve serbest çalışmayı aynı yerde gör.",
                 "A refreshed launch and Today screen. Resume from the main card and find daily results and free practice together."),
             "1.1.0" to t("Kelime düzenleyicisinden Google'da görsel ara. Android'in Paylaş menüsünden Vocab'a gelen resmi önizleyip kaydet.",
