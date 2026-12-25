@@ -1,6 +1,5 @@
 package com.muhammetemrevatan.vocab
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,32 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-
-@Composable internal fun WelcomeLoading(vm: Practice) = with(vm) {
-    Column(Modifier.widthIn(max=320.dp).verticalScroll(rememberScrollState()).padding(24.dp),
-        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        Image(painterResource(R.drawable.ic_vocab),null,Modifier.size(72.dp))
-        Title("Vocab",34)
-        Note(t("Çalışman hazırlanıyor…","Getting your practice ready…"))
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-    }
-}
-
-@Composable internal fun ResumePrompt(vm: Practice) = with(vm) {
-    val track = resumeCourse ?: return@with
-    AlertDialog(onDismissRequest={},title={Text(t("Kaldığın yerden devam et","Resume practice"))},
-        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Eyebrow(t(track.turkish,track.english))
-            Text(t("Yarım kalan çalışman bulundu. Sorunun güncelliğini kontrol edeceğiz. Mikrofon kapalı kalacak.",
-                "We found your unfinished practice. We will check the current question. The microphone will stay off."))
-            if (error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
-            if (loading) LinearProgressIndicator()
-        }},confirmButton={Button(onClick={resumeSaved()},enabled=!loading) {Text(t("Devam et","Resume"))}},
-        dismissButton={TextButton(onClick={discardSaved()},enabled=!loading) {Text(t("Taslağı sil","Discard draft"))}})
-}
 
 @Composable internal fun DailyVictory(vm: Practice,day: Day) = with(vm) {
     val ink = Color(if(dark) 0xffadf3d0 else 0xff105737)
@@ -62,6 +37,8 @@ import androidx.compose.ui.unit.dp
     TextButton(onClick={visible=true}) { Text(t("Sürüm geçmişi","Version history")) }
     if (visible) {
         val versions = listOf(
+            "1.2.0" to t("Yenilenen açılış ve Bugün ekranı. Kaldığın çalışmaya ana karttan dön, günlük sonuçları ve serbest çalışmayı aynı yerde gör.",
+                "A refreshed launch and Today screen. Resume from the main card and find daily results and free practice together."),
             "1.1.0" to t("Kelime düzenleyicisinden Google'da görsel ara. Android'in Paylaş menüsünden Vocab'a gelen resmi önizleyip kaydet.",
                 "Search Google Images from the word editor. Preview and save images shared to Vocab from Android."),
             "1.0.0" to t("Şifreli taslaklar, cihazlar arası cevap kontrolü, kalıcı ipuçları ve yeni günlük özet.",

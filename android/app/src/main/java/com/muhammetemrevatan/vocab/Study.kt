@@ -103,6 +103,7 @@ class Dashboard(data: JSONObject) {
         Mode.Hard -> practice?.optBoolean("canStartHard") == true
     }
     val turn = progress.optString("turn")
+    internal val hasActiveCard = progress.optString("activeDay") == date && progress.optString("activeWordId").isNotBlank()
     fun revealed(id: String) = progress.optString("hintEditWordId") == id
     fun matchesTurn(id: String, expected: String) = expected.isNotBlank() && turn == expected &&
         progress.optString("activeWordId") == id && progress.optString("activeDay") == date

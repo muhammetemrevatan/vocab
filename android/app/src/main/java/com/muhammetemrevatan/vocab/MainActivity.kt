@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +54,13 @@ class MainActivity : ComponentActivity() {
         player = Pronunciation(this)
         if (savedInstanceState == null) handleImageShare(intent)
         setContent {
+            val darkBars = vm.dark || appLanding(vm.initialized, vm.signedIn, vm.dashboard != null, vm.loading) == AppLanding.Loading
+            LaunchedEffect(darkBars) {
+                val transparent = android.graphics.Color.TRANSPARENT
+                val style = if (darkBars) SystemBarStyle.dark(transparent)
+                    else SystemBarStyle.light(transparent, 0xff111625.toInt())
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
             val scheme = if (vm.dark) darkColorScheme(
                 primary = Color(0xffaebaff), onPrimary = Color(0xff172277),
                 background = Color(0xff0d1018), surface = Color(0xff191e2b),
@@ -108,8 +116,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun App(vm: Practice, player: Pronunciation, updates: Updates) = with(vm) {
-    if (resumeCourse == null) editor?.let { WordEditDialog(vm, it) } ?: UpdatePrompt(vm, updates)
-    if (dashboard != null && resumeCourse != null) ResumePrompt(vm)
+    val landing = appLanding(initialized, signedIn, dashboard != null, loading)
+    if (landing == AppLanding.Loading) {
+        WelcomeLoading(vm)
+        return@with
+    }
+    val awaitingResume = resumeCourse != null && dashboard != null
+    if (!awaitingResume) editor?.let { WordEditDialog(vm, it) } ?: UpdatePrompt(vm, updates)
     var leaving by remember(signedIn) { mutableStateOf(false) }
     fun requestExit() {
         if (loading) return
@@ -167,7 +180,7 @@ class MainActivity : ComponentActivity() {
                         showProfile -> TextButton(onClick=::closeProfile, enabled=!loading) { Text(t("Geri","Back")) }
                         else -> {
                             IconButton(onClick={ refresh() }, enabled=!loading) { Icon(Icons.Default.Refresh,t("Yenile","Refresh")) }
-                            if (dashboard != null) IconButton(onClick=::openProfile, enabled=!loading) {
+                            if (dashboard != null && !awaitingResume) IconButton(onClick=::openProfile, enabled=!loading) {
                                 ProfileIcon(vm,36,t("Profilim","My profile"))
                             }
                         }
@@ -187,7 +200,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }, bottomBar={
-            if (signedIn && !practicing && !showProfile && dashboard != null) NavigationBar(containerColor=colors.surface) {
+            if (signedIn && !practicing && !showProfile && !awaitingResume && dashboard != null) NavigationBar(containerColor=colors.surface) {
                 labels.forEachIndexed { i, label ->
                     NavigationBarItem(selected=tab==i,onClick={ if (!loading) tab=i },icon={ Icon(icons[i],null) },
                         label={ Text(label,maxLines=2,fontSize=12.sp,textAlign=TextAlign.Center) })
@@ -197,11 +210,10 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize(), contentAlignment=Alignment.Center) {
             val d = dashboard
             when {
-                !initialized || (signedIn && d == null && loading) -> WelcomeLoading(vm)
-                !signedIn && accountScreen != AccountScreen.Login -> AccountRequestPage(vm)
-                !signedIn -> Login(vm)
-                d == null -> if (!loading) Page { Primary(t("Yeniden dene","Try again")) { refresh() }
-                    TextButton(onClick={logout()}) { Text(t("Çıkış yap","Log out")) } }
+                landing == AppLanding.SignIn && accountScreen != AccountScreen.Login -> AccountRequestPage(vm)
+                landing == AppLanding.SignIn -> Login(vm)
+                d == null -> StartupRetry(vm)
+                awaitingResume -> Home(vm, d)
                 grammar.active -> GrammarSessionPage(vm,player)
                 sentences.active -> SentenceSession(vm,player)
                 done -> Page {
@@ -337,59 +349,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-}
-
-@Composable internal fun Home(vm: Practice,d: Dashboard) = with(vm) {
-    Page {
-        Eyebrow(t("Bugün","Today")+"  ·  "+d.date)
-        Title(t("Kelime çalışması","Word practice"))
-        Box(Modifier.fillMaxWidth().clip(Round).background(Brush.linearGradient(
-            listOf(Color(0xff3846bd),Color(0xff6158e9))))) {
-            Canvas(Modifier.matchParentSize()) {
-                for (i in 0..3) drawCircle(Color.White.copy(alpha=.10f),radius=(42+i*21).dp.toPx(),
-                    center=androidx.compose.ui.geometry.Offset(size.width*.93f,size.height*.18f),style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
-            }
-            Column(Modifier.padding(21.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text(t("KALAN KELİME","WORDS LEFT"),color=Color.White,letterSpacing=1.4.sp,fontSize=12.sp)
-                Text(d.remaining?.toString() ?: "—",color=Color.White,fontSize=54.sp,fontWeight=FontWeight.Bold)
-                Text(if(!d.locked) t("Günlük çalışman tamamlandı.","Daily practice complete.")
-                    else t("Bugün " + d.today.total + " cevap verdin.","You answered " + d.today.total + " times today."),color=Color.White)
-                Button(onClick={start(Mode.Daily)},enabled=!loading,shape=Small,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
-                    colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Indigo)) {
-                    Icon(Icons.Default.PlayArrow,null); Text(t("Günlük çalışmayı aç","Open daily practice"),fontWeight=FontWeight.Bold)
-                }
-            }
-        }
-        Panel {
-            val directions = listOf(t("Karışık","Mixed"),"EN → TR","TR → EN")
-            Choice(t("Soru yönü","Direction"),directions[direction.ordinal],directions) { if(!loading) direction = Direction.entries[it] }
-            HorizontalDivider()
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                Metric(t("Doğru","Correct"),d.today.correct.toString())
-                Metric(t("Yanlış","Incorrect"),d.today.wrong.toString())
-                Metric(t("Başarı","Accuracy"),if (d.today.total>0) d.today.percent.toString()+"%" else "—")
-            }
-        }
-        WeekPanel(vm,d)
-        Title(t("Serbest çalışma","Free practice"),23)
-        FreePracticeButtons(vm,d)
-        Note(if (!d.supportsReview) t("Serbest çalışma için sunucu güncellemesi gerekiyor.", "Free practice requires a server update.")
-            else if (d.locked) t("İki yöndeki günlük sorular bitince açılır.","Finish daily practice in both directions to unlock.")
-            else t("Serbest çalışma puanını ve tekrar tarihlerini etkilemez.","Free practice keeps your score and review dates unchanged."))
-    }
-}
-
-@Composable private fun FreePracticeButtons(vm: Practice,d: Dashboard) = with(vm) {
-        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            listOf(t("Ek çalışma","Extra practice"),t("Zor kelimeler","Hard words")).forEachIndexed { i,label ->
-                OutlinedButton(onClick={ start(if(i==0) Mode.Extra else Mode.Hard) },
-                    enabled=!loading && d.canStart(if (i == 0) Mode.Extra else Mode.Hard),modifier=Modifier.weight(1f).heightIn(min=52.dp),shape=Small) { Text(label) }
-            }
-        }
-}
-
-@Composable private fun Metric(label: String,value: String) {
-    Column { Text(value,fontSize=24.sp,fontWeight=FontWeight.Bold); Note(label) }
 }
 
 @Composable private fun Session(vm: Practice, player: Pronunciation, current: CardData) = with(vm) {

@@ -1,0 +1,7 @@
+<resources>
+    <style name="VocabTheme" parent="VocabBaseTheme">
+        <item name="android:windowBackground">@color/vocab_launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/vocab_launch_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_vocab</item>
+    </style>
+</resources>
