@@ -32,6 +32,12 @@ class WordEditor(word: Word? = null, val mistake: Boolean = false) {
     var readingImage by mutableStateOf(false)
     var conflict by mutableStateOf(false)
     var error by mutableStateOf("")
+    internal fun usePicture(picture: WordImagePreview) {
+        image = picture.image
+        preview = picture.bitmap
+        error = ""
+    }
+
     val needsHint get() = mistake && draft.sentence.isBlank() && saved?.image != true && image == null
     val canSave get() = draft.valid && !needsHint && !readingImage && !conflict && proposal == null &&
         (textChanged || image != null)
@@ -73,6 +79,8 @@ fun JSONObject.canEditMistake(id: String): Boolean {
         progress.optString("hintEditDay").isNotBlank() &&
         progress.optString("hintEditDay") == optJSONObject("study")?.optString("day")
 }
+
+internal data class WordImagePreview(val image: WordImage, val bitmap: Bitmap)
 
 class WordImage(val bytes: ByteArray, val mime: String) {
     companion object {

@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
     TextButton(onClick={visible=true}) { Text(t("Sürüm geçmişi","Version history")) }
     if (visible) {
         val versions = listOf(
+            "1.1.0" to t("Kelime düzenleyicisinden Google'da görsel ara. Android'in Paylaş menüsünden Vocab'a gelen resmi önizleyip kaydet.",
+                "Search Google Images from the word editor. Preview and save images shared to Vocab from Android."),
             "1.0.0" to t("Şifreli taslaklar, cihazlar arası cevap kontrolü, kalıcı ipuçları ve yeni günlük özet.",
                 "Encrypted drafts, cross-device answer checks, persistent hints and a new daily recap."),
             "0.9.0" to t("Hızlı arama ve çalışma sekmeleri.","Faster search and practice tabs."),

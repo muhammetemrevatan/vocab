@@ -1,6 +1,7 @@
 package com.muhammetemrevatan.vocab
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         player = Pronunciation(this)
+        if (savedInstanceState == null) handleImageShare(intent)
         setContent {
             val scheme = if (vm.dark) darkColorScheme(
                 primary = Color(0xffaebaff), onPrimary = Color(0xff172277),
@@ -63,6 +65,17 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = scheme) { App(vm, player, updates) }
         }
     }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleImageShare(intent)
+    }
+
+    private fun handleImageShare(input: Intent) {
+        if (input.action != Intent.ACTION_SEND) return
+        val uri = runCatching { sharedImageUri(this, input) }.getOrNull()
+        vm.receiveImageShare(uri)
+    }
+
     override fun onPause() { vm.stopAudio(); player.stop(); super.onPause() }
     override fun onStop() { vm.pause(); super.onStop() }
     override fun onStart() { super.onStart(); vm.resume() }
@@ -163,6 +176,12 @@ class MainActivity : ComponentActivity() {
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp)) else Spacer(Modifier.height(3.dp))
                 if (draftWarning && practicing) Note(t("Taslak bu cihazda saklanamadı. Cevabını göndermeden kapatma.",
                     "Could not save this draft on this device. Submit before closing."))
+                if (editor == null) SharedImageNotice(vm, canChooseWord =
+                    signedIn && dashboard?.locked == false && resumeCourse == null && !practicing && !loading
+                ) {
+                    showProfile = false
+                    tab = 1
+                }
                 if (error.isNotBlank()) Surface(color=colors.errorContainer,shape=Small,modifier=Modifier.fillMaxWidth().padding(14.dp,4.dp)) {
                     Text(error,Modifier.padding(12.dp),color=colors.onErrorContainer,fontSize=14.sp)
                 }

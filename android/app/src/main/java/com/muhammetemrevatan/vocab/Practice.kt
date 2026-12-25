@@ -115,6 +115,11 @@ class Practice(app: Application) : AndroidViewModel(app) {
     var editor by mutableStateOf<WordEditor?>(null)
         private set
     private var editorPicture: Job? = null
+    private var sharedImageJob: Job? = null
+    internal var sharedImage by mutableStateOf<WordImagePreview?>(null)
+        private set
+    internal var sharedImageIssue by mutableStateOf(false)
+        private set
     var mistakeEdit by mutableStateOf(false)
         private set
     var exampleDraft by mutableStateOf<ExampleDraft?>(null)
@@ -424,6 +429,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         stopAudio()
+        discardImageShare()
         profileJob?.cancel()
         profileJob = null
         fetchingProfile = false
@@ -707,6 +713,46 @@ class Practice(app: Application) : AndroidViewModel(app) {
         editor = null
     }
 
+    private fun imagePreview(uri: android.net.Uri): WordImagePreview {
+        val resolver = getApplication<Application>().contentResolver
+        val bytes = requireNotNull(resolver.openInputStream(uri)).use(WordImage::read)
+        val options = BitmapFactory.Options()
+        val bitmap = requireNotNull(decodePicture(bytes, options))
+        return WordImagePreview(WordImage(bytes, options.outMimeType.orEmpty()), bitmap)
+    }
+
+    internal fun receiveImageShare(uri: android.net.Uri?) {
+        if (uri == null) {
+            sharedImageIssue = true
+            return
+        }
+        if (sharedImageJob?.isActive == true) return
+        sharedImageIssue = false
+        sharedImageJob = viewModelScope.launch {
+            try {
+                sharedImage = io { imagePreview(uri) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                sharedImageIssue = true
+            }
+        }
+    }
+
+    internal fun useImageShare(edit: WordEditor) {
+        if (editor !== edit || loading || edit.conflict || edit.readingImage || edit.proposal != null) return
+        val shared = sharedImage ?: return
+        edit.usePicture(shared)
+        discardImageShare()
+    }
+
+    internal fun discardImageShare() {
+        sharedImageJob?.cancel()
+        sharedImageJob = null
+        sharedImage = null
+        sharedImageIssue = false
+    }
+
     fun pickImage(uri: android.net.Uri) {
         val edit = editor ?: return
         if (uri.scheme != "content" || edit.readingImage) return
@@ -714,15 +760,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
         edit.error = ""
         viewModelScope.launch {
             try {
-                val (image, preview) = io {
-                    val resolver = getApplication<Application>().contentResolver
-                    val bytes = requireNotNull(resolver.openInputStream(uri)).use { WordImage.read(it) }
-                    val opts = BitmapFactory.Options()
-                    val bitmap = requireNotNull(decodePicture(bytes, opts))
-                    WordImage(bytes, opts.outMimeType.orEmpty()) to bitmap
-                }
-                edit.image = image
-                edit.preview = preview
+                val preview = io { imagePreview(uri) }
+                if (editor === edit) edit.usePicture(preview)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 edit.error = t("En fazla 5 MB boyutunda bir JPG, PNG veya WebP seç.",

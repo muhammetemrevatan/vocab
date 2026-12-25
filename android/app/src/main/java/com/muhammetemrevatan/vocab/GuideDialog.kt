@@ -59,6 +59,9 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
         t("Serbest çalışma","Free practice") to t(
             "Günlük soruları iki yönde de bitirince çalıştığın kelimelerden ek çalışma veya zor kelime turu açabilirsin. Turdaki cevapların günlük puanını ve tekrar tarihlerini değiştirmez.",
             "Finish both daily directions to start an extra or hard round with words you have studied. These answers leave your daily score and review dates unchanged."),
+        t("Kelime görselleri","Word images") to t(
+            "Kelime düzenleyicisinden Google Görsel Ara'yı aç. Tarayıcıda resmi paylaşırken Vocab'ı seç. Düzenleyicide Paylaşılan görseli kullan'a dokun ve önizlemeyi kontrol edip kaydet. Düzenleyici açık değilse önce bir kelime seç. Dosyadan görsel de seçebilirsin.",
+            "Open Search Google Images from the word editor. Share the image from your browser to Vocab. Tap Use shared image in the editor, check the preview and save. If the editor is closed, choose a word first. You can still pick a file."),
         t("Kelime filtreleri ve yıldız","Word filters and the star") to t(
             "Kelimeler ekranında arama ve filtreleri birleştir. Örneğin yalnızca resmi olmayan zor kelimeleri bulabilirsin. Filtreler planını değiştirmez. Yıldız, kelimeyi öğrenildi olarak işaretleyip iki yönü de 14 gün sonraya taşır. Yıldızı kaldırınca iki yön de bugün sorulabilir.",
             "Combine filters and search in Words to find, for example, hard words without images. Filters leave your schedule unchanged. The star marks a word as learned and moves both reviews out 14 days. Removing it makes both directions due today.")

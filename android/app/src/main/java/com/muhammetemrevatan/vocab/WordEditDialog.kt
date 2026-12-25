@@ -1,5 +1,8 @@
 package com.muhammetemrevatan.vocab
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -14,10 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @Composable internal fun WordEditDialog(vm: Practice, edit: WordEditor) = with(vm) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && editor === edit) pickImage(uri)
     }
@@ -75,6 +80,37 @@ import androidx.compose.ui.unit.dp
                                 modifier = Modifier.fillMaxWidth(), minLines = 2, enabled = enabled, shape = Small)
                             Panel {
                                 Eyebrow(t("Kelime görseli","Word image"))
+                                val searchUrl = wordImageSearchUrl(draft.en)
+                                OutlinedButton(
+                                    onClick = {
+                                        val uri = Uri.parse(searchUrl ?: return@OutlinedButton)
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                        } catch (_: ActivityNotFoundException) {
+                                            edit.error = t("Görsel araması için tarayıcı bulunamadı.",
+                                                "No browser found for image search.")
+                                        }
+                                    },
+                                    enabled = enabled && searchUrl != null,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(t("Google Görsel Ara","Search Google Images")) }
+                                if (searchUrl != null) Note(t(
+                                    "Tarayıcıda resmi aç ve Paylaş menüsünden Vocab'ı seç.",
+                                    "Open the image in your browser and choose Vocab from Share."
+                                ))
+                                if (sharedImageIssue) {
+                                    Text(t("Görsel açılamadı. En fazla 5 MB boyutunda bir JPG, PNG veya WebP paylaş.",
+                                        "Could not open the image. Share a JPG, PNG or WebP up to 5 MB."),
+                                        color = colors.error)
+                                }
+                                if (sharedImage != null || sharedImageIssue) {
+                                    if (sharedImage != null) OutlinedButton(
+                                        onClick = { useImageShare(edit) },
+                                        enabled = enabled,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(t("Paylaşılan görseli kullan","Use shared image")) }
+                                    TextButton(onClick = { discardImageShare() }) { Text(t("Paylaşımı sil","Discard share")) }
+                                }
                                 val image = edit.preview ?: edit.originalPicture
                                 if (image != null) Image(image.asImageBitmap(),draft.en,
                                     Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(Small))
