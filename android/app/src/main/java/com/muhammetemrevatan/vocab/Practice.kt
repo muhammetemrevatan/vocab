@@ -48,6 +48,8 @@ class Practice(app: Application) : AndroidViewModel(app) {
     var dashboard by mutableStateOf<Dashboard?>(null)
     var error by mutableStateOf("")
     var tab by mutableIntStateOf(0)
+    internal var detailWordId by mutableStateOf<String?>(null)
+        private set
     var course by mutableStateOf(Course.Words)
         private set
     var phrases by mutableStateOf<Dashboard?>(null)
@@ -430,6 +432,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
     fun logout() {
         stopAudio()
         discardImageShare()
+        closeWordDetail()
         profileJob?.cancel()
         profileJob = null
         fetchingProfile = false
@@ -603,6 +606,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         grammar.active = false
         discardSaved()
         tab = destination
+        closeWordDetail()
         error = ""
         if (refreshPlan) runTask { reloadPractice() }
     }
@@ -679,6 +683,34 @@ class Practice(app: Application) : AndroidViewModel(app) {
             if ((e as? HttpFailure)?.status == 401) throw e
             error = t("Liste güncellendi. Günlük planı almak için yenile.",
                 "List updated. Refresh to reload today's practice plan.")
+        }
+    }
+
+    internal fun showWordDetail(id: String) {
+        if (!signedIn || tab != 1 || card != null || done || inExercise || editor != null) return
+        if (dashboard?.byId?.containsKey(id) == true) {
+            error = ""
+            detailWordId = id
+        }
+    }
+
+    internal fun closeWordDetail() {
+        detailWordId = null
+    }
+
+    internal suspend fun loadDetailPicture(id: String): Bitmap? {
+        if (detailWordId != id || dashboard?.byId?.get(id)?.image != true) return null
+        val client = api
+        fun current() = api === client && detailWordId == id
+        return try {
+            io { loadPicture(client, id) }.takeIf { current() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpFailure) {
+            if (e.status == 401 && current()) failure(e)
+            null
+        } catch (_: java.io.IOException) {
+            null
         }
     }
 

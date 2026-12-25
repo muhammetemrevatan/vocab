@@ -1,5 +1,6 @@
 package com.muhammetemrevatan.vocab
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,7 +32,6 @@ import java.util.Locale
         restore={ names -> WordFilter.entries.filter { it.name in names }.toSet() }
     )) { mutableStateOf(emptySet()) }
     var filtering by remember { mutableStateOf(false) }
-    var reviewId by remember { mutableStateOf<String?>(null) }
     var confirmation by remember(d.words) { mutableStateOf<Pair<Word,LibraryAction>?>(null) }
     val state = rememberLazyListState()
     var previousSize by remember { mutableIntStateOf(d.words.size) }
@@ -46,10 +46,6 @@ import java.util.Locale
             state.scrollToItem(0)
         }
         previousSize = d.words.size
-    }
-    reviewId?.let { id ->
-        val selected = d.byId[id]
-        if (selected != null) ReviewStagesDialog(vm,selected,d.reviewIntervals) { reviewId = null }
     }
     confirmation?.let { (word,action) ->
         LibraryConfirmation(vm,word,action) { confirmation = null }
@@ -118,7 +114,9 @@ import java.util.Locale
                 Panel {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(word.en,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                            Text(word.en, fontSize=20.sp, fontWeight=FontWeight.Bold,
+                                modifier=Modifier.clickable(onClickLabel=t("Kelime detayını aç","Open word details"),
+                                    role=Role.Button) { showWordDetail(word.id) })
                             if (word.learned) Note(t("Öğrenildi","Learned"))
                         }
                         val mark = if (word.learned) t("Öğrenildi işaretini kaldır","Unmark learned")
@@ -142,9 +140,9 @@ import java.util.Locale
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp),
                         verticalAlignment=Alignment.CenterVertically) {
-                        FilledTonalButton(onClick={ reviewId=word.id },modifier=Modifier.weight(1.6f),
+                        FilledTonalButton(onClick={ showWordDetail(word.id) },modifier=Modifier.weight(1.6f),
                             shape=Small,contentPadding=PaddingValues(6.dp,10.dp)) {
-                            Text(t("Tekrar aşamaları","Review stages"),textAlign=TextAlign.Center)
+                            Text(t("Detaylar","Details"),textAlign=TextAlign.Center)
                         }
                         OutlinedButton(onClick={ openWord(word) },enabled=!d.locked && !loading,
                             modifier=Modifier.weight(1f),shape=Small,contentPadding=PaddingValues(6.dp,10.dp),

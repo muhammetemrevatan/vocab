@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -152,6 +153,7 @@ class MainActivity : ComponentActivity() {
     var guideOpen by remember(signedIn) { mutableStateOf(false) }
     if (guideOpen) dashboard?.let { GuideDialog(vm,it) { guideOpen=false } }
     var showProfile by remember(signedIn) { mutableStateOf(false) }
+    val detailId = detailWordId?.takeIf { signedIn && tab == 1 && !practicing && !awaitingResume && !showProfile }
     fun openProfile() {
         error = ""
         profileNotice = ""
@@ -166,6 +168,7 @@ class MainActivity : ComponentActivity() {
     }
     BackHandler(enabled=practicing || showProfile || tab != 0) {
         when {
+            detailId != null -> closeWordDetail()
             practicing -> requestExit()
             showProfile -> closeProfile()
             else -> tab = 0
@@ -175,11 +178,19 @@ class MainActivity : ComponentActivity() {
         topBar = {
             Column(Modifier.statusBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.ic_vocab),null,Modifier.size(34.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Title("Vocab",25)
+                    if (detailId != null) {
+                        IconButton(onClick = { closeWordDetail() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Kelimelere dön", "Back to words"))
+                        }
+                        Text(t("Kelime detayı", "Word details"), style = MaterialTheme.typography.titleLarge)
+                    } else {
+                        Image(painterResource(R.drawable.ic_vocab),null,Modifier.size(34.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Title("Vocab",25)
+                    }
                     Spacer(Modifier.weight(1f))
                     when {
+                        detailId != null -> Unit
                         practicing -> TextButton(onClick=::requestExit, enabled=!loading) { Text(t("Bitir","Finish")) }
                         !signedIn -> TextButton(onClick={ language() }) { Text(if(tr) "English" else "Türkçe") }
                         showProfile -> TextButton(onClick=::closeProfile, enabled=!loading) { Text(t("Geri","Back")) }
@@ -198,6 +209,7 @@ class MainActivity : ComponentActivity() {
                     signedIn && dashboard?.locked == false && resumeCourse == null && !practicing && !loading
                 ) {
                     showProfile = false
+                    closeWordDetail()
                     tab = 1
                 }
                 if (error.isNotBlank()) Surface(color=colors.errorContainer,shape=Small,modifier=Modifier.fillMaxWidth().padding(14.dp,4.dp)) {
@@ -205,7 +217,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }, bottomBar={
-            if (signedIn && !practicing && !showProfile && !awaitingResume && dashboard != null) NavigationBar(containerColor=colors.surface) {
+            if (signedIn && !practicing && !showProfile && !awaitingResume && detailId == null && dashboard != null) NavigationBar(containerColor=colors.surface) {
                 labels.forEachIndexed { i, label ->
                     NavigationBarItem(selected=tab==i,onClick={ if (!loading) tab=i },icon={ Icon(icons[i],null) },
                         label={ Text(label,maxLines=2,fontSize=12.sp,textAlign=TextAlign.Center) })
@@ -263,6 +275,7 @@ class MainActivity : ComponentActivity() {
                 card != null -> Session(vm,player,card!!)
                 showProfile -> ProfilePage(vm)
                 tab==0 || tab==2 -> CoursePage(vm,d,tab==2,requireNotNull(pages))
+                detailId != null -> WordDetailPage(vm, d, detailId, player)
                 tab==1 -> requireNotNull(pages).SaveableStateProvider("library") { Words(vm,d) }
                 else -> Page {
                     Title(labels[3])

@@ -2,6 +2,10 @@
 
 Kotlin and Jetpack Compose client for the existing Vocab service. The app requires a network connection and Android 8 or newer. The app uses the production HTTPS endpoint. It contains no service credentials.
 
+## Word details
+
+Android 1.4.0 opens a detail page when you tap a word or Details in My words. It shows the English pronunciation, Turkish meanings, the example and its translation, any saved image, and each direction's review stage and next due date. Edit uses the existing editor and daily editing lock. The detail page reflects saved edits and returning to the library keeps the search, filters and scroll position. Imported answers with no direction keep their overall review history.
+
 ## Practice controls
 
 Android 1.3.0 keeps the microphone and primary answer action in a bar below the scrollable word or phrase card. The existing keyboard insets lift both controls above the keyboard. The bar reports microphone preparation, listening and transcription, and keeps the same rules for sending, confirming, retrying or advancing a card. Keyboard submission follows the same availability rules as tapping the primary button.
