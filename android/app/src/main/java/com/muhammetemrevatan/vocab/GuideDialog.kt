@@ -47,6 +47,9 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
         t("Akıllı tekrar ve zorluk","Smart reviews and difficulty") to t(
             "Yanlış veya destekli cevaptan sonra genellikle araya 3 cevap girer. Yeni veya zor kelimeleri ardından yardımsız doğru bilirsen yeterli soru kaldığında 10 ve 25 cevap sonra tekrar görebilirsin. Aynı günkü tekrarlar zorluk puanını düşürmez.",
             "A wrong or assisted answer usually returns after 3 other answers. For new or hard words, subsequent unaided successes can trigger reviews after 10 and 25 answers if enough questions remain. Same-day repeats do not lower difficulty.") + threshold,
+        t("Günlük çalışma hatırlatıcısı","Daily practice reminder") to t(
+            "Ayarlar’dan hatırlatıcıyı açıp saatini seçebilirsin. Bildirimden önce bugünkü kelime çalışması hesabından kontrol edilir. Web’de veya telefonda tamamladıysan bildirim gelmez.",
+            "Enable the reminder in Settings and pick a time. The app checks today’s word practice on your account before notifying you. Finishing on web or Android skips the reminder."),
         t("Günlük başarı","Daily accuracy") to t(
             "Günlük başarı tüm cevapları kapsar. İstatistikler İngilizce → Türkçe ve Türkçe → İngilizce yönlerindeki ilk deneme sonuçlarını ayrıca gösterir.",
             "Daily accuracy includes every daily answer. Stats show first-try results separately for English → Turkish and Turkish → English."),

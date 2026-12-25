@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
     TextButton(onClick={visible=true}) { Text(t("Sürüm geçmişi","Version history")) }
     if (visible) {
         val versions = listOf(
+            "1.6.0" to t("Ayarlardan günlük çalışma hatırlatıcısını açıp saatini seç. Günlük kelime çalışmasını web’de veya telefonda tamamladıysan bildirim gelmez.",
+                "Enable the daily reminder in Settings and choose a time. Finishing your daily words on web or Android skips the notification."),
             "1.5.0" to t("Kelimelerini dört farklı sırada göster. Arama ve filtreler detaydan dönünce liste konumuyla birlikte korunur.",
                 "Sort your words four ways. Returning from details preserves the search, filters and list position."),
             "1.4.0" to t("Kelime detayında telaffuzu dinle, anlamı, örneği, görseli ve iki yönün tekrar aşamalarını gör. Aynı ekrandan düzenle.",

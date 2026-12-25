@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
+import java.time.LocalDate
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -37,7 +38,7 @@ class SessionStore(context: Context) {
         val bytes = cipher.iv + cipher.doFinal(token.toByteArray())
         return Base64.encodeToString(bytes,Base64.NO_WRAP)
     }
-    fun read(): String? = decrypt("auth",null)
+    fun read(clearInvalid: Boolean = true): String? = decrypt("auth",null,clearInvalid)
     fun binding() = prefs.getString("auth",null)
     fun draft(): String? = binding()?.let { decrypt("draft",it) }
     @Synchronized fun storeDraft(binding: String,text: String?) {
@@ -45,7 +46,7 @@ class SessionStore(context: Context) {
         val value = text?.let { encrypt(it,binding) }
         check(prefs.edit().putString("draft",value).commit())
     }
-    private fun decrypt(name: String,binding: String?): String? {
+    private fun decrypt(name: String,binding: String?,clearInvalid: Boolean = true): String? {
         val value = prefs.getString(name,null) ?: return null
         return runCatching {
             val bytes = Base64.decode(value,Base64.NO_WRAP)
@@ -53,7 +54,12 @@ class SessionStore(context: Context) {
             cipher.init(Cipher.DECRYPT_MODE,key(), GCMParameterSpec(128,bytes,0,12))
             if (binding != null) cipher.updateAAD(binding.toByteArray())
             String(cipher.doFinal(bytes,12,bytes.size-12),Charsets.UTF_8)
-        }.getOrElse { if (name == "auth") clear() else prefs.edit().remove(name).apply(); null }
+        }.getOrElse {
+            if (clearInvalid) {
+                if (name == "auth") clear() else prefs.edit().remove(name).apply()
+            }
+            null
+        }
     }
 }
 
@@ -100,6 +106,9 @@ class Api(private val token: String? = null) {
     }
 
     fun state() = Dashboard(json("wordbox/state"))
+    internal fun reminderStatus() = json("wordbox/reminder-status").let {
+        ReminderStatus(LocalDate.parse(it.getString("day")), it.getBoolean("pending"))
+    }
     fun next(direction: Direction) = json("wordbox/next",JSONObject().put("direction",direction.key))
     internal fun grammar(action: String, body: JSONObject? = null) = json("wordbox/grammar/$action",body)
     internal fun sentences(action: String, body: JSONObject? = null) = json("wordbox/sentences/$action",body)
