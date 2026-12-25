@@ -30,9 +30,9 @@ const fixture = () => ({
     },
   ],
   dailyStats: [],
-  study: { day: "2026-10-22", newLimit: 5, introduced: 0, rate: 0, total: 0 },
+  study: { day: "2026-10-22", newLimit: 5, introduced: 0 },
   progress: { sequence: 0 },
-  tomorrow: { day: "2026-10-23", newLimit: 0, rate: 0, reviewCount: 0 },
+  tomorrow: { day: "2026-10-23", newLimit: 0, reviewCount: 0 },
 });
 const controller = () =>
   new SentencePractice(

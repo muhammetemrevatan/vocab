@@ -72,7 +72,7 @@ test("word and phrase daily statistics are paginated without changing summary to
       {
         words,
         dailyStats: days,
-        study: { rate: 0.8, introduced: 1, newLimit: 3 },
+        study: { introduced: 1, newLimit: 3 },
       },
       kind,
     );

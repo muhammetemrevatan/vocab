@@ -39,11 +39,11 @@ var errWordNotFound = errors.New("kelime bulunamadı")
 var errWordChanged = errors.New("kelime değiştirildi")
 var errStudyIncomplete = errors.New("Kelime eklemek veya düzenlemek için önce günlük alıştırmayı iki yönde tamamla.")
 
-func studyIncomplete(words []WordState, days []DailyStats, progress Progress, day string) bool {
+func studyIncomplete(words []WordState, progress Progress, day string) bool {
 	if progress.CompletedDay == day {
 		return false
 	}
-	return studyIncompleteWithStudy(words, studyFor(words, days, day), progress, day)
+	return studyIncompleteWithStudy(words, studyFor(words, day), progress, day)
 }
 
 func requireWordEditing(app core.App, owner, id string) error {
@@ -52,7 +52,7 @@ func requireWordEditing(app core.App, owner, id string) error {
 		return err
 	}
 	day := today()
-	if !studyIncomplete(words, nil, progress, day) {
+	if !studyIncomplete(words, progress, day) {
 		return nil
 	}
 	if id != "" && progress.HintEditWordID == id && progress.HintEditDay == day && progress.HintEditSequence == progress.Sequence {
@@ -197,7 +197,7 @@ func saveProgress(app core.App, owner string, record *core.Record, state Progres
 }
 
 func answerUpdate(words []WordState, progress Progress, day string, locked bool) *AnswerUpdate {
-	return answerUpdateWithStudy(words, studyFor(words, nil, day), progress, day, locked)
+	return answerUpdateWithStudy(words, studyFor(words, day), progress, day, locked)
 }
 
 func loadAll(app core.App, owner string) ([]*core.Record, []WordState, []DailyStats, Progress, error) {
@@ -228,13 +228,13 @@ func stateRoute(event *core.RequestEvent) error {
 		return err
 	}
 	day := today()
-	study := studyFor(words, days, day)
+	study := studyFor(words, day)
 	locked := studyIncompleteWithStudy(words, study, progress, day)
 	return event.JSON(http.StatusOK, stateResponse{
 		Practice: practiceSummary(words, study, progress, locked), Rules: practiceRules(),
 		LearningStreak: learningStreak(days, day), SpeechEnabled: speechConfigured(),
 		Words: wordViews(records, words), DailyStats: days, Study: study, Progress: progress,
-		Tomorrow: tomorrowSummary(words, days, day), WordEditingLocked: locked,
+		Tomorrow: tomorrowSummary(words, day), WordEditingLocked: locked,
 	})
 }
 
@@ -264,7 +264,7 @@ func nextRoute(event *core.RequestEvent) error {
 		if err != nil {
 			return err
 		}
-		study = studyFor(words, nil, day)
+		study = studyFor(words, day)
 		question = selectQuestion(words, study, progress, input.Direction, day)
 		progress.HintEditWordID, progress.HintEditDay = "", ""
 		progress.issue(question, day)
@@ -461,7 +461,7 @@ func answerRoute(event *core.RequestEvent) error {
 		if err != nil {
 			return err
 		}
-		study := studyFor(allWords, nil, day)
+		study := studyFor(allWords, day)
 		locked := studyIncompleteWithStudy(allWords, study, progress, day)
 		if !locked {
 			progress.CompletedDay = day

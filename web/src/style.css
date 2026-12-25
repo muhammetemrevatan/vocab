@@ -1256,7 +1256,7 @@ td small {
 }
 .stat-summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin: 26px 0;
 }
@@ -2257,7 +2257,7 @@ td small {
 }
 .stat-summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin: 22px 0;
 }
@@ -2937,32 +2937,6 @@ button:disabled {
   color: var(--text);
 }
 
-.guide-score {
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--surface);
-}
-.guide-score > span {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-.guide-score strong {
-  display: block;
-  color: var(--text);
-  font-size: clamp(20px, 3vw, 28px);
-  line-height: 1.25;
-}
-.guide-score p {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.5;
-}
 .guide-copy strong {
   color: var(--text);
 }

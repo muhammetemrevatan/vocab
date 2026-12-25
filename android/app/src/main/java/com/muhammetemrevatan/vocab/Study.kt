@@ -65,9 +65,6 @@ class Dashboard(data: JSONObject) {
     private val study = data.getJSONObject("study")
     private val progress = data.getJSONObject("progress")
     val date = study.getString("day")
-    // The backend applies the calendar window and the partial credit for supported recalls.
-    val learningPercent = study.optDouble("rate").takeIf { it.isFinite() && study.optInt("total") > 0 }
-        ?.let { Math.round(it.coerceIn(0.0,1.0) * 100).toInt() }
     val hardThreshold = data.optJSONObject("rules")?.optDouble("hardThreshold")?.takeIf { it.isFinite() && it > 0 }
     val reviewIntervals = data.optJSONObject("rules")?.optJSONArray("reviewIntervals")?.let { days ->
         List(days.length()) { days.optInt(it) }.takeIf { list -> list.all { it > 0 } }

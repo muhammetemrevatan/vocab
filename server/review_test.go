@@ -15,7 +15,7 @@ func establishedWord(day string) WordState {
 	return w
 }
 
-func TestLearningScoreUsesFirstRecallNotDailyRetries(t *testing.T) {
+func TestDirectionalRecallUsesFirstAttemptAndDailyCountsIncludeRetries(t *testing.T) {
 	day := "2026-10-12"
 	w := establishedWord(day)
 	progress := Progress{}
@@ -28,9 +28,10 @@ func TestLearningScoreUsesFirstRecallNotDailyRetries(t *testing.T) {
 		applyAnswer(&w, &daily, &progress, "en2tr", "özlemek", false, false, 0, day)
 	}
 	applyAnswer(&w, &daily, &progress, "tr2en", "MISS", true, false, 0, day)
-	study := studyFor([]WordState{w}, []DailyStats{daily}, day)
-	if study.Total != 2 || study.Rate != .25 {
-		t.Fatalf("First recall score: %+v", study)
+	study := studyFor([]WordState{w}, day)
+	tr, en := w.DirectionReview.EnToTr, w.DirectionReview.TrToEn
+	if tr.RecallAsked != 1 || tr.RecallWrong != 1 || en.RecallAsked != 1 || en.RecallSupported != 1 {
+		t.Fatalf("Directional first attempts: EN->TR %+v, TR->EN %+v", tr, en)
 	}
 	if daily.Correct != 11 || daily.Incorrect != 1 {
 		t.Fatalf("Daily workload must include retries: %+v", daily)
@@ -40,37 +41,28 @@ func TestLearningScoreUsesFirstRecallNotDailyRetries(t *testing.T) {
 	}
 }
 
-func TestThreeCalendarDaysAndLimits(t *testing.T) {
-	day := "2026-10-12"
-	for _, tc := range []struct{ correct, supported, limit int }{{7, 0, 5}, {8, 0, 5}, {9, 0, 5}, {6, 0, 5}, {6, 2, 5}} {
-		words := make([]WordState, 10)
-		for i := range words {
-			words[i] = establishedWord(day)
-			result := "wrong"
-			if i < tc.correct {
-				result = "correct"
-			} else if i < tc.correct+tc.supported {
-				result = "supported"
-			}
-			words[i].DirectionReview.EnToTr.FirstAttempts = []FirstAttempt{
-				{Date: addDays(day, -3), Result: "wrong"},
-				{Date: addDays(day, -2), Result: result},
-				{Date: day, Result: "wrong", Learning: true},
-				{Date: addDays(day, 1), Result: "wrong"},
-			}
-		}
-		study := studyFor(words, nil, day)
-		if study.Total != 10 || study.NewLimit != tc.limit {
-			t.Fatalf("Case %+v: %+v", tc, study)
-		}
+func TestDailySummaryReportsQuotaAndForecastWithoutRollingScore(t *testing.T) {
+	f := newRouteFixture(t)
+	f.add(t, f.ownerToken, "bread", "ekmek")
+	r := f.request(t, "GET", "/api/wordbox/state", f.ownerToken, nil)
+	requireStatus(t, r, 200)
+	body := decodeRoute[struct {
+		Study    map[string]any
+		Tomorrow map[string]any
+	}](t, r)
+	if len(body.Study) != 3 || body.Study["newLimit"] != float64(5) || body.Study["introduced"] != float64(0) {
+		t.Fatalf("Unexpected daily summary: %+v", body.Study)
+	}
+	if len(body.Tomorrow) != 3 || body.Tomorrow["newLimit"] != float64(1) || body.Tomorrow["reviewCount"] != float64(0) {
+		t.Fatalf("Unexpected forecast: %+v", body.Tomorrow)
 	}
 }
 
 func TestColdStartAndReservationSurviveReload(t *testing.T) {
 	day := "2026-10-12"
 	words := []WordState{testWord()}
-	study := studyFor(words, nil, day)
-	if study.NewLimit != 5 || study.Total != 0 {
+	study := studyFor(words, day)
+	if study.NewLimit != 5 {
 		t.Fatalf("Starter missing: %+v", study)
 	}
 	q := selectQuestion(words, study, Progress{}, "mixed", day)
@@ -78,7 +70,7 @@ func TestColdStartAndReservationSurviveReload(t *testing.T) {
 		t.Fatal("Fresh account needs a starter")
 	}
 	words[0].FirstStudyDate = day
-	study = studyFor(words, nil, day)
+	study = studyFor(words, day)
 	if q = selectQuestion(words, study, Progress{}, "mixed", day); q == nil {
 		t.Fatal("Reserved unanswered card must resume on reload")
 	}
@@ -88,11 +80,11 @@ func TestColdStartAndReservationSurviveReload(t *testing.T) {
 	if !outcome.Learning || words[0].FirstStudyDate != day || len(daily.NewWords) != 1 {
 		t.Fatal("First answer must establish introduction")
 	}
-	if studyFor(words, []DailyStats{daily}, day).Total != 0 {
+	if words[0].DirectionReview.EnToTr.RecallAsked != 0 {
 		t.Fatal("Initial learning must not masquerade as later recall")
 	}
 	applyAnswer(&words[0], &daily, &progress, "tr2en", "miss", false, false, 0, day)
-	if selectQuestion(words, studyFor(words, nil, day), progress, "mixed", day) != nil {
+	if selectQuestion(words, studyFor(words, day), progress, "mixed", day) != nil {
 		t.Fatal("Starter should finish both directions")
 	}
 }
@@ -124,7 +116,7 @@ func TestIntervalsAndWrongResetAreIndependentByDirection(t *testing.T) {
 	}
 }
 
-func TestSupportReceivesHalfScoreAndShortRetry(t *testing.T) {
+func TestSupportedRecallRecordsAssistanceAndShortRetry(t *testing.T) {
 	day := "2026-10-12"
 	w := establishedWord(day)
 	d := DailyStats{Date: day}
@@ -133,8 +125,9 @@ func TestSupportReceivesHalfScoreAndShortRetry(t *testing.T) {
 	if out.Result != "supported" || w.DirectionReview.EnToTr.ReviewStage != 0 || w.DirectionReview.EnToTr.RepeatDate != day {
 		t.Fatal("Support must trigger short retry")
 	}
-	if study := studyFor([]WordState{w}, nil, day); study.Rate != .5 || study.Total != 1 {
-		t.Fatalf("Support score %+v", study)
+	track := w.DirectionReview.EnToTr
+	if track.RecallAsked != 1 || track.RecallSupported != 1 || track.RecallCorrect != 0 {
+		t.Fatal("Directional recall must record the use of support")
 	}
 }
 
@@ -225,18 +218,17 @@ func TestTomorrowSummaryCountsUniqueDueWordsAndCapsFresh(t *testing.T) {
 	b.ID, legacy.ID, fresh.ID = "later", "legacy", "fresh"
 	a.DirectionReview.EnToTr.NextReviewDate = addDays(day, 1)
 	a.DirectionReview.TrToEn.NextReviewDate = addDays(day, 1)
-	a.DirectionReview.EnToTr.FirstAttempts = []FirstAttempt{{Date: addDays(day, -2), Result: "wrong"}, {Date: day, Result: "correct"}}
 	b.DirectionReview.EnToTr.NextReviewDate = addDays(day, 4)
 	b.DirectionReview.TrToEn.NextReviewDate = addDays(day, 4)
 	b.DirectionReview.EnToTr.RepeatAtSeq = 1
 	b.DirectionReview.EnToTr.RepeatDate = day
 	legacy.Asked = 1
 	legacy.NextReviewDate = addDays(day, 1)
-	result := tomorrowSummary([]WordState{a, b, legacy, fresh}, nil, day)
-	if result.Day != addDays(day, 1) || result.ReviewCount != 2 || result.NewLimit != 1 || result.Rate != 1 {
+	result := tomorrowSummary([]WordState{a, b, legacy, fresh}, day)
+	if result.Day != addDays(day, 1) || result.ReviewCount != 2 || result.NewLimit != 1 {
 		t.Fatalf("Tomorrow projection: %+v", result)
 	}
-	if result = tomorrowSummary([]WordState{a, b, legacy}, nil, day); result.NewLimit != 0 {
+	if result = tomorrowSummary([]WordState{a, b, legacy}, day); result.NewLimit != 0 {
 		t.Fatal("No unseen words: prediction must be zero")
 	}
 }
@@ -259,12 +251,12 @@ func TestFixedDailyQuotaStopsAtFiveAndResetsTomorrow(t *testing.T) {
 			}
 		}
 	}
-	study := studyFor(words, nil, day)
+	study := studyFor(words, day)
 	if study.Introduced != 5 || selectQuestion(words, study, Progress{}, "mixed", day) != nil {
 		t.Fatal("Five distinct new words must exhaust today's quota in both directions")
 	}
 	tomorrow := addDays(day, 1)
-	study = studyFor(words, nil, tomorrow)
+	study = studyFor(words, tomorrow)
 	question := selectQuestion(words, study, Progress{}, "mixed", tomorrow)
 	if study.Introduced != 0 || study.NewLimit != 5 || question == nil || question.Word.ID != words[5].ID {
 		t.Fatal("Tomorrow must restore five slots and offer the remaining unstudied word")
@@ -301,9 +293,9 @@ func TestNewWordFirstWrongMarksBothDirectionsOnce(t *testing.T) {
 			if again.PairedWrong || word.Incorrect != 3 {
 				t.Fatal("A later wrong answer created another paired failure")
 			}
-			study := studyFor([]WordState{word}, []DailyStats{daily}, day)
-			if study.Introduced != 1 || study.Total != 0 || study.NewLimit != 5 {
-				t.Fatalf("Paired failure changed new-word quota or retention score: %+v", study)
+			study := studyFor([]WordState{word}, day)
+			if study.Introduced != 1 || study.NewLimit != 5 {
+				t.Fatalf("Paired failure changed the new-word quota: %+v", study)
 			}
 		})
 	}
@@ -369,10 +361,10 @@ func TestKnownWordCreditIsPerWordAndDay(t *testing.T) {
 	daily := DailyStats{Date: day}
 	applyWordAnswer(&word, &daily, &progress, "tr2en", word.En, false, false, 0, day)
 	applyWordAnswer(&word, &daily, &progress, "en2tr", "özlemek", false, false, 0, day)
-	if got := studyFor([]WordState{word}, nil, day); got.NewLimit != 6 || got.Introduced != 1 || got.Total != 0 {
+	if got := studyFor([]WordState{word}, day); got.NewLimit != 6 || got.Introduced != 1 {
 		t.Fatalf("Both directions of a known word: %+v", got)
 	}
-	if got := studyFor([]WordState{word}, nil, addDays(day, 1)); got.NewLimit != 5 || got.Introduced != 0 {
+	if got := studyFor([]WordState{word}, addDays(day, 1)); got.NewLimit != 5 || got.Introduced != 0 {
 		t.Fatalf("Credit carried to another day: %+v", got)
 	}
 	word = testWord()

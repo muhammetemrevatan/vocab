@@ -2,6 +2,10 @@
 
 Kotlin and Jetpack Compose client for the existing Vocab service. The app requires a network connection and Android 8 or newer. The app uses the production HTTPS endpoint. It contains no service credentials.
 
+## Word library sorting
+
+Android 1.5.0 adds A–Z, Last studied, Next review, and Difficulty. Search and filters work with each order. The earliest valid review date across the two directions comes first, with unstudied words and words without a scheduled review at the end. Returning from details restores the first visible word and its scroll offset when it remains in the filtered list.
+
 ## Word details
 
 Android 1.4.0 opens a detail page when you tap a word or Details in My words. It shows the English pronunciation, Turkish meanings, the example and its translation, any saved image, and each direction's review stage and next due date. Edit uses the existing editor and daily editing lock. The detail page reflects saved edits and returning to the library keeps the search, filters and scroll position. Imported answers with no direction keep their overall review history.
@@ -32,7 +36,7 @@ Choose a mode at the top of Today or Stats. Words, Phrases and Sentences use sep
 
 ## Word statistics
 
-Stats → Overview uses the server's three-calendar-day learning score. Assisted recalls count for half credit. A dash means there are no eligible first reviews. The chart uses all normal answers from the seven most recent study days. Tap a bar or open History for any recorded day. Translation summaries use the direction counters on current words and exclude undirected legacy answers.
+Stats → Overview shows study days and total answers. The chart uses all normal answers from the seven most recent study days. Tap a bar or open History for any recorded day. Translation summaries use the direction counters on current words and exclude undirected legacy answers.
 
 History lists the words first studied each day. A check means the learner got the word right without a hint at least once that day. Edit and Delete are available here after today's practice in both directions. Only the original word ID is actionable. When a word has been removed, its historical label and daily totals remain.
 

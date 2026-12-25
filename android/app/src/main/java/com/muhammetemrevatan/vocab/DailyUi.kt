@@ -101,8 +101,8 @@ internal fun Practice.SentenceOffer(request: () -> Unit) {
             Text(if (preparingSentence) t("Cümle hazırlanıyor…","Preparing sentence…")
                 else t("Cümle desteği ekle","Add sentence support"))
         }
-        Text(t("Cümle desteğiyle doğru cevap öğrenme puanına yarım katkı sağlar.",
-            "A correct answer with sentence support earns half credit toward your learning score."),
+        Text(t("Cümle desteğiyle doğru cevap destekli olarak kaydedilir.",
+            "A correct answer with sentence support is recorded as assisted."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (sentenceError.isNotEmpty()) Text(sentenceError, color = MaterialTheme.colorScheme.error)
     }

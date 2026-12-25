@@ -63,15 +63,8 @@ import androidx.compose.ui.unit.sp
 }
 
 @Composable private fun Overview(vm: Practice,d: Dashboard) = with(vm) {
-    val colors = MaterialTheme.colorScheme
     Panel {
-        Eyebrow(t("Son 3 gün öğrenme","3-day learning"))
-        Text(d.learningPercent?.let { "$it%" } ?: "—",fontSize=36.sp,fontWeight=FontWeight.Bold,color=colors.primary)
-        Note(if (d.learningPercent == null)
-            t("Son üç günde puanlanacak ilk tekrar yok.","No first reviews to score in the last three days.")
-        else t("Her yönün günlük ilk tekrarı sayılır. Destekli doğru yarım puandır.",
-            "Only the first review per direction each day counts. Assisted correct answers earn half credit."))
-        HorizontalDivider()
+        Eyebrow(t("Çalışma özeti","Practice overview"))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f)) { StatValue(t("Çalışma günü","Study days"),d.days.size.toString()) }
             Box(Modifier.weight(1f)) { StatValue(t("Toplam cevap","Total answers"),d.totalAnswers.toString()) }

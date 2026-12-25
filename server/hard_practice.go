@@ -22,7 +22,7 @@ func requireFinishedStudy(app core.App, owner string) error {
 	if err != nil {
 		return err
 	}
-	if studyIncomplete(words, nil, progress, day) {
+	if studyIncomplete(words, progress, day) {
 		return errStudyIncomplete
 	}
 	return nil
@@ -34,7 +34,7 @@ func hardWordsRoute(event *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	if studyIncomplete(states, nil, progress, today()) {
+	if studyIncomplete(states, progress, today()) {
 		return wordUpdateError(event, errStudyIncomplete, "Günlük çalışma kontrol edilemedi.")
 	}
 	words := make([]wordView, 0)
@@ -58,7 +58,7 @@ func extraWordsRoute(event *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	if studyIncomplete(words, nil, progress, today()) {
+	if studyIncomplete(words, progress, today()) {
 		return wordUpdateError(event, errStudyIncomplete, "Günlük çalışma kontrol edilemedi.")
 	}
 	ids := make([]string, 0)

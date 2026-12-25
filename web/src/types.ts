@@ -58,8 +58,6 @@ export type Daily = {
 export type Study = {
   day: string;
   newLimit: number;
-  total: number;
-  rate: number;
   introduced: number;
 };
 export type Question = {
@@ -91,7 +89,6 @@ export type AppState = {
     day: string;
     reviewCount: number;
     newLimit: number;
-    rate: number;
   };
 };
 export type AnswerInput = {

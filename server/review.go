@@ -141,24 +141,21 @@ type DailyStats struct {
 }
 
 type Study struct {
-	Day        string  `json:"day"`
-	NewLimit   int     `json:"newLimit"`
-	Total      int     `json:"total"`
-	Rate       float64 `json:"rate"`
-	Introduced int     `json:"introduced"`
+	Day        string `json:"day"`
+	NewLimit   int    `json:"newLimit"`
+	Introduced int    `json:"introduced"`
 }
 
 type TomorrowSummary struct {
-	Day         string  `json:"day"`
-	ReviewCount int     `json:"reviewCount"`
-	NewLimit    int     `json:"newLimit"`
-	Rate        float64 `json:"rate"`
+	Day         string `json:"day"`
+	ReviewCount int    `json:"reviewCount"`
+	NewLimit    int    `json:"newLimit"`
 }
 
-func tomorrowSummary(words []WordState, days []DailyStats, day string) TomorrowSummary {
+func tomorrowSummary(words []WordState, day string) TomorrowSummary {
 	nextDay := addDays(day, 1)
-	study := studyFor(words, days, nextDay)
-	summary := TomorrowSummary{Day: nextDay, Rate: study.Rate}
+	study := studyFor(words, nextDay)
+	summary := TomorrowSummary{Day: nextDay}
 	available := 0
 	seen := make(map[string]bool)
 	for _, word := range words {
@@ -709,34 +706,8 @@ func applyAnswer(w *WordState, d *DailyStats, progress *Progress, name, given st
 	return AnswerOutcome{Correct: correct, Expected: expected, First: first, Learning: learning, Result: result, NextReviewDate: track.NextReviewDate, ReviewStage: track.ReviewStage, Word: *w, Daily: *d}
 }
 
-func studyFor(words []WordState, days []DailyStats, day string) Study {
-	start := addDays(day, -2)
+func studyFor(words []WordState, day string) Study {
 	study := Study{Day: day, NewLimit: 5}
-	// Daily workload includes retries; only the first recall per direction/day
-	// measures retention. Never infer historical recalls from aggregate totals.
-	for _, word := range words {
-		if word.DirectionReview == nil {
-			continue
-		}
-		for _, track := range []DirectionState{word.DirectionReview.EnToTr, word.DirectionReview.TrToEn} {
-			seen := make(map[string]bool)
-			for _, attempt := range track.FirstAttempts {
-				if attempt.Learning || !validDate(attempt.Date) || attempt.Date < start || attempt.Date > day || seen[attempt.Date] {
-					continue
-				}
-				seen[attempt.Date] = true
-				study.Total++
-				if attempt.Result == "correct" {
-					study.Rate++
-				} else if attempt.Result == "supported" {
-					study.Rate += .5
-				}
-			}
-		}
-	}
-	if study.Total > 0 {
-		study.Rate /= float64(study.Total)
-	}
 	for _, w := range words {
 		if w.FirstStudyDate == day {
 			study.Introduced++

@@ -33,7 +33,33 @@ import java.util.Locale
     )) { mutableStateOf(emptySet()) }
     var filtering by remember { mutableStateOf(false) }
     var confirmation by remember(d.words) { mutableStateOf<Pair<Word,LibraryAction>?>(null) }
+    var sort by rememberSaveable { mutableStateOf(WordSort.Alphabetical) }
+    var anchor by rememberSaveable(stateSaver = listSaver<LibraryScrollAnchor?, Any>(
+        save = { it?.let { value -> listOf(value.wordId.orEmpty(), value.index, value.offset) }.orEmpty() },
+        restore = { data -> if (data.size == 3) LibraryScrollAnchor(
+            (data[0] as String).ifEmpty { null }, data[1] as Int, data[2] as Int
+        ) else null }
+    )) { mutableStateOf(null) }
+    val ordered = remember(d.words, sort) { d.words.libraryOrder(sort) }
+    val list = remember(ordered, d.hardThreshold, query, filters) { d.matchingWords(query, filters, ordered) }
     val state = rememberLazyListState()
+
+    LaunchedEffect(state) {
+        val saved = anchor ?: return@LaunchedEffect
+        val (index, offset) = saved.restore(list)
+        if (state.firstVisibleItemIndex != index || state.firstVisibleItemScrollOffset != offset) {
+            state.scrollToItem(index, offset)
+        }
+        anchor = null
+    }
+    fun openDetails(id: String) {
+        val index = state.firstVisibleItemIndex
+        val visibleWord = list.getOrNull(index - 1)
+        anchor = LibraryScrollAnchor(visibleWord?.id, index, state.firstVisibleItemScrollOffset)
+        showWordDetail(id)
+        if (detailWordId != id) anchor = null
+    }
+
     var previousSize by remember { mutableIntStateOf(d.words.size) }
     fun filter(next: Set<WordFilter>) {
         filters = next
@@ -50,7 +76,6 @@ import java.util.Locale
     confirmation?.let { (word,action) ->
         LibraryConfirmation(vm,word,action) { confirmation = null }
     }
-    val list = remember(d.words,d.hardThreshold,query,filters) { d.matchingWords(query,filters) }
     if (filtering) {
         AlertDialog(onDismissRequest={ filtering=false },
             title={ Text(t("Kelime filtreleri","Word filters")) },
@@ -101,6 +126,13 @@ import java.util.Locale
             Spacer(Modifier.weight(1f))
             Note(list.size.toString()+t(" kelime"," words"))
         }
+        Choice(t("Sıralama", "Sort by"), t(sort.tr, sort.en), WordSort.entries.map { t(it.tr, it.en) }) { index ->
+            val selected = WordSort.entries[index]
+            if (sort != selected) {
+                sort = selected
+                state.requestScrollToItem(0)
+            }
+        }
         LazyColumn(state=state,verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=14.dp)) {
             item {
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -116,7 +148,7 @@ import java.util.Locale
                         Column(Modifier.weight(1f)) {
                             Text(word.en, fontSize=20.sp, fontWeight=FontWeight.Bold,
                                 modifier=Modifier.clickable(onClickLabel=t("Kelime detayını aç","Open word details"),
-                                    role=Role.Button) { showWordDetail(word.id) })
+                                    role=Role.Button) { openDetails(word.id) })
                             if (word.learned) Note(t("Öğrenildi","Learned"))
                         }
                         val mark = if (word.learned) t("Öğrenildi işaretini kaldır","Unmark learned")
@@ -140,7 +172,7 @@ import java.util.Locale
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp),
                         verticalAlignment=Alignment.CenterVertically) {
-                        FilledTonalButton(onClick={ showWordDetail(word.id) },modifier=Modifier.weight(1.6f),
+                        FilledTonalButton(onClick={ openDetails(word.id) },modifier=Modifier.weight(1.6f),
                             shape=Small,contentPadding=PaddingValues(6.dp,10.dp)) {
                             Text(t("Detaylar","Details"),textAlign=TextAlign.Center)
                         }

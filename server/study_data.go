@@ -78,7 +78,7 @@ func studyIncompleteWithStudy(words []WordState, study Study, progress Progress,
 }
 
 func answerUpdateWithStudy(words []WordState, study Study, progress Progress, day string, locked bool) *AnswerUpdate {
-	return &AnswerUpdate{Study: study, Progress: progress, Tomorrow: tomorrowSummary(words, nil, day), WordEditingLocked: locked}
+	return &AnswerUpdate{Study: study, Progress: progress, Tomorrow: tomorrowSummary(words, day), WordEditingLocked: locked}
 }
 
 // Only the first answer of a day can extend the streak. Project dates

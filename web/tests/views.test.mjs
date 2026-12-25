@@ -58,13 +58,11 @@ const data = {
   study: {
     day: "2026-10-13",
     newLimit: 1,
-    total: 2,
-    rate: 0.75,
     introduced: 1,
   },
   rules: { reviewIntervals: [1,2,3,7,14,30], hardThreshold:2.3 },
   progress: { sequence: 8 },
-  tomorrow: { day: "2026-10-14", reviewCount: 1, newLimit: 1, rate: 0.75 },
+  tomorrow: { day: "2026-10-14", reviewCount: 1, newLimit: 1 },
 };
 
 test("only eligible daily cards offer editing before and after an answer in both directions", () => {
@@ -339,8 +337,10 @@ test("unfinished daily work disables adding and editing words", () => {
 });
 
 test("statistics keep real daily values and the selected-day word dialog", () => {
-  assert.match(views.statsOverview(data), /75%/);
+  const overview = views.statsOverview(data);
+  assert.match(overview, /Toplam cevap<\/span><strong>3<\/strong>/);
   const markup = views.statsTable(data.dailyStats, data.dailyStats[0]);
+  assert.match(markup, /2 \/ 1<\/td><td>67%/);
   assert.match(markup, /data-action="day-words"/);
   assert.match(markup, /id="dayDialog"/);
   assert.match(markup, /miss/);
@@ -428,11 +428,11 @@ test("statistics aggregate both directions from recorded direction histories", (
     markup,
     /Türkçe → İngilizce<\/th><td>3<\/td><td>1 \/ 2<\/td><td>33%<\/td><td>2<\/td><td>1 \/ 0 \/ 1/,
   );
-  assert.match(markup, /75%/);
+  assert.doesNotMatch(markup, /öğrenme puanı|NaN%/);
   assert.match(markup, /yönü bilinmeyen eski masaüstü cevapları/);
 });
 
-test("guide keeps the repeat schedule, learning score, and extra-work rules", () => {
+test("guide keeps the repeat schedule, new-word quota, and extra-work rules", () => {
   const markup = views.guide(data);
   assert.match(markup, /14 ve 30 güne/);
   const custom = views.guide({...data, rules:{reviewIntervals:[2,9], hardThreshold:3.7}});
@@ -440,11 +440,11 @@ test("guide keeps the repeat schedule, learning score, and extra-work rules", ()
   assert.match(custom, /zorluk skoru 3,7/);
   assert.doesNotMatch(custom, /\{threshold\}|\{reviewDays\}/);
   assert.match(markup, /%70/);
-  assert.match(markup, /75% öğrenme puanı/);
+  assert.doesNotMatch(markup, /öğrenme puanı|SON 3 TAKVİM GÜNÜ/);
   assert.match(markup, /zorluk skoru 2,3 veya daha yüksek/);
   assert.match(markup, /toplam son 20 ilk deneme/);
   assert.match(markup, /genel başarıya katılır ama zorluk skorunu değiştirmez/);
-  assert.match(markup, /limitini veya tekrar tarihlerini değiştirmez/);
+  assert.match(markup, /Güne 5 yeni kelime hakkıyla başlarsın/);
   assert.match(markup, /günlük ilk kalıcılık denemesi/);
   assert.match(markup, /Ek çalışma/);
 });
@@ -545,11 +545,11 @@ test("coverage labels and guide are translated while the header keeps only two m
     const header = views.header(data);
     assert.equal((header.match(/class="chip"/g) ?? []).length, 2);
     assert.doesNotMatch(header, /3-day learning|3 günlük öğrenme/);
-    assert.match(views.statsOverview(data), /3-day learning/);
+    assert.doesNotMatch(views.statsOverview(data), /3-day learning|NaN%/);
     assert.match(views.guide(data), /difficulty score of 2\.3 or higher/);
     assert.match(views.guide(data), /latest 20 first attempts across both directions/);
     assert.match(views.guide(data), /leave difficulty unchanged/);
-    assert.match(views.guide(data), /does not change your daily new word limit or review dates/);
+    assert.match(views.guide(data), /5 new word slots/);
     assert.match(
       views.guide(data),
       /Word and phrase statistics show started \/ total items/,

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class StatisticsTest {
     private val state = JSONObject("""{
-        "study":{"day":"2026-12-18","newLimit":8,"introduced":7,"rate":0.625,"total":4},
+        "study":{"day":"2026-12-18","newLimit":8,"introduced":7},
         "progress":{"sequence":27},
         "dailyStats":[{"date":"2026-12-18","correct":19,"incorrect":1,"hints":2,"oldReviews":12,
            "oldIds":["past","past","other"],"newWords":[
@@ -24,9 +24,8 @@ class StatisticsTest {
         ]
     }""")
 
-    @Test fun learningUsesServerRateIndependentlyOfDailyAnswers() {
+    @Test fun dailyAccuracyAndNewWordQuotaUseServerCounts() {
         val data = Dashboard(state)
-        assertEquals(63,data.learningPercent)
         assertEquals(95,data.today.percent)
         assertEquals(20L,data.totalAnswers)
         assertEquals(7,data.daily.introduced)
@@ -84,14 +83,10 @@ class StatisticsTest {
         assertEquals((12..18).toList(),d.chartDays().map { it.correct })
     }
 
-    @Test fun noDataIsDifferentFromZeroAccuracy() {
-        state.getJSONObject("study").put("total",0).put("rate",0)
+    @Test fun emptyHistoryHasNoChartOrDirectionalAccuracy() {
         val d = Dashboard(state.put("dailyStats",JSONArray()).put("words",JSONArray()))
-        assertNull(d.learningPercent)
         assertTrue(d.chartDays().isEmpty())
         assertEquals(0L,d.totalAnswers)
         assertEquals("—",directionSummary(d.words,Direction.Turkish).recall.percent)
-        state.getJSONObject("study").put("total",2)
-        assertEquals(0,Dashboard(state).learningPercent)
     }
 }

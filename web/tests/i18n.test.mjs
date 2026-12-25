@@ -58,7 +58,7 @@ test("phrase statistics use independent phrase labels", async () => {
   const data = {
     words: [],
     dailyStats: [],
-    study: { rate: 0, introduced: 0, newLimit: 1 },
+    study: { introduced: 0, newLimit: 1 },
   };
   assert.match(statsOverview(data, "phrases"), /Today's new phrase limit/);
   assert.match(statsTable([], null, "phrases"), /phrases first studied/);
