@@ -2,6 +2,10 @@
 
 Kotlin and Jetpack Compose client for the existing Vocab service. The app requires a network connection and Android 8 or newer. The app uses the production HTTPS endpoint. It contains no service credentials.
 
+## Today and startup
+
+Android 1.2.0 opens with the Vocab mark while restoring the account. Today shows the server's remaining word count and distinguishes a fresh session, an ongoing session, a local draft, a completed day, an empty library, and a day with no reviews due. Resume opens the saved card through the existing server validation. The completed card puts results and available free practice together. A failed first load shows Retry.
+
 ## Word images
 
 In the word editor, Search Google Images opens the browser using the English word. Share a single JPG, PNG or WebP to Vocab from Android and tap Use shared image in the editor. If the editor is closed, choose a word from the library first. Check the preview and tap Save to upload. Image files can also be picked in the editor. The limit is 5 MiB per image. A received image stays in memory until used or discarded.
