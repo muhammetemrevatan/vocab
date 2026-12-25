@@ -62,6 +62,9 @@ internal fun guideSections(data: Dashboard, turkish: Boolean): List<Pair<String,
         t("Kelime görselleri","Word images") to t(
             "Kelime düzenleyicisinden Google Görsel Ara'yı aç. Tarayıcıda resmi paylaşırken Vocab'ı seç. Düzenleyicide Paylaşılan görseli kullan'a dokun ve önizlemeyi kontrol edip kaydet. Düzenleyici açık değilse önce bir kelime seç. Dosyadan görsel de seçebilirsin.",
             "Open Search Google Images from the word editor. Share the image from your browser to Vocab. Tap Use shared image in the editor, check the preview and save. If the editor is closed, choose a word first. You can still pick a file."),
+        t("Kelime detayı","Word details") to t(
+            "Kelimelerim ekranında bir kelimeye veya Detaylar düğmesine dokun. Telaffuzu, anlamı, örnek cümleyi, varsa görseli ve tekrar aşamalarını aynı ekranda görürsün. Günlük çalışmayı iki yönde bitirdiğinde Düzenle düğmesi açılır.",
+            "Tap a word or Details in My words to see pronunciation, meaning, an example, any image and review stages together. Finish today's practice in both directions to unlock Edit."),
         t("Kelime filtreleri ve yıldız","Word filters and the star") to t(
             "Kelimeler ekranında arama ve filtreleri birleştir. Örneğin yalnızca resmi olmayan zor kelimeleri bulabilirsin. Filtreler planını değiştirmez. Yıldız, kelimeyi öğrenildi olarak işaretleyip iki yönü de 14 gün sonraya taşır. Yıldızı kaldırınca iki yön de bugün sorulabilir.",
             "Combine filters and search in Words to find, for example, hard words without images. Filters leave your schedule unchanged. The star marks a word as learned and moves both reviews out 14 days. Removing it makes both directions due today.")
