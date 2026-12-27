@@ -83,15 +83,15 @@ func answerUpdateWithStudy(words []WordState, study Study, progress Progress, da
 
 // Only the first answer of a day can extend the streak. Project dates
 // instead of loading historical words and daily statistics on every card.
-func streakAfterFirstAnswer(app core.App, owner, day string) (int, error) {
+func streakAfterFirstAnswer(app core.App, owner, day string) (streakSummary, error) {
 	var rows []struct{ Day string }
 	err := app.DB().NewQuery("SELECT day FROM daily_stats WHERE owner = {:owner} AND day <= {:day} AND (json_extract(stats, '$.correct') > 0 OR json_extract(stats, '$.incorrect') > 0)").Bind(dbx.Params{"owner": owner, "day": day}).All(&rows)
 	if err != nil {
-		return 0, err
+		return streakSummary{}, err
 	}
-	active := make(map[string]bool, len(rows))
+	active := make([]string, 0, len(rows))
 	for _, row := range rows {
-		active[row.Day] = true
+		active = append(active, row.Day)
 	}
 	return streakForDates(active, day), nil
 }

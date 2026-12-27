@@ -26,6 +26,7 @@ type stateResponse struct {
 	Practice          *WordPractice   `json:"practice,omitempty"`
 	Rules             *PracticeRules  `json:"rules,omitempty"`
 	LearningStreak    int             `json:"learningStreak"`
+	FrozenStreakDays  []string        `json:"frozenStreakDays,omitempty"`
 	SpeechEnabled     bool            `json:"speechEnabled,omitempty"`
 	WordEditingLocked bool            `json:"wordEditingLocked"`
 	Words             []wordView      `json:"words"`
@@ -231,9 +232,10 @@ func stateRoute(event *core.RequestEvent) error {
 	day := today()
 	study := studyFor(words, day)
 	locked := studyIncompleteWithStudy(words, study, progress, day)
+	streak := learningStreak(days, day)
 	return event.JSON(http.StatusOK, stateResponse{
 		Practice: practiceSummary(words, study, progress, locked), Rules: practiceRules(),
-		LearningStreak: learningStreak(days, day), SpeechEnabled: speechConfigured(),
+		LearningStreak: streak.Days, FrozenStreakDays: streak.FrozenDays, SpeechEnabled: speechConfigured(),
 		Words: wordViews(records, words), DailyStats: days, Study: study, Progress: progress,
 		Tomorrow: tomorrowSummary(words, day), WordEditingLocked: locked,
 	})
@@ -477,7 +479,8 @@ func answerRoute(event *core.RequestEvent) error {
 			if err != nil {
 				return err
 			}
-			outcome.Update.LearningStreak = &streak
+			outcome.Update.LearningStreak = &streak.Days
+			outcome.Update.FrozenStreakDays = &streak.FrozenDays
 		}
 		collection, err := tx.FindCollectionByNameOrId("answer_receipts")
 		if err != nil {

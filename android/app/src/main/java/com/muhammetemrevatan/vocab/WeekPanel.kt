@@ -30,18 +30,32 @@ import java.util.Locale
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             week.forEach { day ->
-                val description = day.date.format(full) + " · " +
-                    if (day.active) t("Çalışıldı","Studied") else t("Çalışılmadı","No practice")
+                val state = when {
+                    day.active -> t("Çalışıldı", "Studied")
+                    day.frozen -> t("Donduruldu", "Frozen")
+                    else -> t("Çalışılmadı", "No practice")
+                }
+                val description = day.date.format(full) + " · " + state
+                val background = when {
+                    day.active -> colors.primary
+                    day.frozen -> colors.secondaryContainer
+                    else -> colors.surfaceVariant
+                }
+                val foreground = when {
+                    day.active -> colors.onPrimary
+                    day.frozen -> colors.onSecondaryContainer
+                    else -> colors.onSurfaceVariant
+                }
                 Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription=description },
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(day.date.format(label),style=MaterialTheme.typography.labelMedium,color=colors.onSurfaceVariant)
-                    Box(Modifier.size(32.dp).background(if (day.active) colors.primary else colors.surfaceVariant,CircleShape),
-                        contentAlignment=Alignment.Center) {
-                        Text(day.date.dayOfMonth.toString(),style=MaterialTheme.typography.labelLarge,
-                            color=if (day.active) colors.onPrimary else colors.onSurfaceVariant)
+                    Box(Modifier.size(32.dp).background(background, CircleShape), contentAlignment=Alignment.Center) {
+                        Text(if (day.frozen) "❄" else day.date.dayOfMonth.toString(),
+                            style=MaterialTheme.typography.labelLarge, color=foreground)
                     }
                 }
             }
         }
+        if (week.any { it.frozen }) Note(t("❄ Donduruldu", "❄ Frozen"))
     }
 }

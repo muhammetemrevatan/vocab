@@ -357,7 +357,7 @@ function render(listen = false) {
         : view.data;
   if (statisticsData)
     statisticsPages[statisticsKind] = paginate(
-      statisticsData.dailyStats,
+      views.statisticsRows(statisticsData.dailyStats, statisticsKind, statisticsData.frozenStreakDays),
       statisticsPages[statisticsKind],
     ).page;
   const content =
@@ -719,6 +719,7 @@ async function next() {
         : null;
     } else {
       const result = await api.nextQuestion(view.direction);
+      if (result.study.day !== view.data.study.day) await refresh();
       view.data.study = result.study;
       view.data.practice = result.practice;
       view.data.wordEditingLocked = result.wordEditingLocked;

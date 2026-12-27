@@ -26,6 +26,13 @@ import java.util.Locale
                     Text(t("Günlük çalışma", "Daily practice"), style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
                 }
+                if (data.daily.yesterdayWasFrozen) Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer, shape = Small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(t("❄ Dünkü serin donduruldu.", "❄ Your streak was frozen yesterday."),
+                        Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
                 TodayCard(vm, data, status, draft)
                 when (status) {
                     TodayStatus.ResumeDraft -> {

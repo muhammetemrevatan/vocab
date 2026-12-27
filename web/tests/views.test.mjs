@@ -65,6 +65,27 @@ const data = {
   tomorrow: { day: "2026-10-14", reviewCount: 1, newLimit: 1 },
 };
 
+test("server freeze dates appear in daily practice and word statistics in both languages", () => {
+  const frozen = { ...data, learningStreak: 10, frozenStreakDays: ["2026-10-12"] };
+  for (const language of ["tr", "en"]) {
+    setLanguage(language);
+    try {
+      const label = language === "tr" ? "Donduruldu" : "Frozen";
+      const notice = language === "tr" ? "Dünkü serin donduruldu" : "Your streak was frozen yesterday";
+      const view = practiceView({ data: frozen });
+      assert.ok(views.practice(view).includes(notice));
+      assert.ok(views.practice({ ...view, question: null }).includes(notice));
+      assert.ok(!views.practice({ ...view, extra: true }).includes(notice));
+      assert.ok(views.statsOverview(frozen).includes(`12.10.2026 · ${label}`));
+      const history = views.statsTable(frozen.dailyStats, null, "words", 1, frozen);
+      assert.ok(history.includes(`❄ ${label}`));
+      assert.doesNotMatch(history, /data-date="2026-10-12"/);
+      assert.doesNotMatch(views.statsTable(frozen.dailyStats, null, "phrases", 1, frozen), /streak-frozen-label/);
+      assert.equal(views.statisticsRows(frozen.dailyStats, "words", frozen.frozenStreakDays).length, 2);
+    } finally { setLanguage("tr"); }
+  }
+});
+
 test("only eligible daily cards offer editing before and after an answer in both directions", () => {
   try {
     for (const lang of ["en", "tr"]) {

@@ -31,7 +31,7 @@ func TestWordPracticeSummary(t *testing.T) {
 		t.Fatal(s)
 	}
 	days := []DailyStats{{Date: "2026-12-15", Incorrect: 1}, {Date: "2026-12-14", Correct: 1}, {Date: "2026-12-13"}, {Date: "2026-12-12", Correct: 1}}
-	if learningStreak(days, day) != 2 || learningStreak(days, "2026-12-17") != 0 {
+	if learningStreak(days, day).Days != 3 || learningStreak(days, "2026-12-17").Days != 0 {
 		t.Fatal("streak across gaps")
 	}
 }
