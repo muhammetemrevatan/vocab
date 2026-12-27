@@ -20,6 +20,14 @@ class Practice(app: Application) : AndroidViewModel(app) {
         it.name == prefs.getString("noiseMode", null)
     } ?: NoiseMode.Standard)
         private set
+    internal var micControl by mutableStateOf(MicControl.stored(prefs.getString("micControl", null)))
+        private set
+
+    internal fun chooseMicControl(control: MicControl) {
+        micControl = control
+        prefs.edit().putString("micControl", control.name).apply()
+    }
+
     var answerSounds by mutableStateOf(prefs.getBoolean("answerSounds",true))
         private set
     internal val answerFeedback = AnswerFeedback()
@@ -141,14 +149,19 @@ class Practice(app: Application) : AndroidViewModel(app) {
     var micPhase by mutableStateOf(MicPhase.Idle)
         private set
     val speechBusy get() = micPhase != MicPhase.Idle
+    internal val listeningLabel get() = if (card?.language == "tr") t("Türkçe dinliyorum", "Listening in Turkish")
+        else t("İngilizce dinliyorum", "Listening in English")
     val audioStatus get() = when (micPhase) {
         MicPhase.Idle -> ""
         MicPhase.Preparing -> t("Mikrofon hazırlanıyor…","Preparing microphone…")
-        MicPhase.Listening -> t("Dinliyorum · Durdur","Listening · Stop")
+        MicPhase.Listening -> listeningLabel + " · " +
+            if (heldMic == null) t("Durdur", "Stop") else t("Bitirince bırak", "Release when done")
+        MicPhase.AwaitingRelease -> t("Yazıya çevirmek için bırak", "Release to transcribe")
         MicPhase.Transcribing -> t("Yazıya çevriliyor…","Transcribing…")
     }
     private var recording: Job? = null
     private var mic: Mic? = null
+    private var heldMic: MicHold? = null
     private var queue = emptyList<Word>()
     internal val freeRemaining get() = roundRemaining(queue.size, card != null, result != null)
     private var sequence = 0
@@ -1023,6 +1036,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
         recording = null
         mic?.cancel()
         mic = null
+        heldMic = null
         micPhase = MicPhase.Idle
     }
     fun stopAudio() {
@@ -1037,19 +1051,40 @@ class Practice(app: Application) : AndroidViewModel(app) {
     }
     fun record() {
         if (speechBusy) {
-            if (micPhase == MicPhase.Listening) mic?.finish()
-            return
+            if (micPhase == MicPhase.Listening && heldMic == null) mic?.finish()
+        } else {
+            startRecording()
         }
+    }
+
+    // The returned callback belongs to this press, even if the card is replaced before release.
+    internal fun beginMicHold(): ((Boolean) -> Unit)? {
+        val hold = MicHold()
+        if (voice != Voice.Off || speechBusy || !startRecording(hold)) return null
+        return { released ->
+            if (heldMic === hold) {
+                if (released) {
+                    mic?.finish()
+                    hold.finish()
+                } else {
+                    stopRecording()
+                }
+            }
+        }
+    }
+
+    private fun startRecording(hold: MicHold? = null): Boolean {
         val current = card
         val draft = writing
-        if (current == null && draft == null) return
+        if (current == null && draft == null) return false
         fun sameQuestion() = current === card && draft === writing
-        if (background || loading || result != null || stale || pending != null || exampleDraft != null || editor != null) return
+        if (background || loading || result != null || stale || pending != null || exampleDraft != null || editor != null) return false
         retryNotice = false
         val mode = noiseMode
-        val automatic = current != null && voice == Voice.Auto
+        val automatic = hold == null && current != null && voice == Voice.Auto
         noiseFallback = false
         error = ""
+        heldMic = hold
         recording = viewModelScope.launch {
             var retries = 0
             while (isActive && sameQuestion() && !background && !stale) {
@@ -1057,19 +1092,27 @@ class Practice(app: Application) : AndroidViewModel(app) {
                 mic = device
                 micPhase = MicPhase.Preparing
                 try {
-                    val clip = io {
-                        device.capture(mode, automatic, { name ->
-                            getApplication<Application>().assets.open(name).use { it.readBytes() }
-                        }) { fallback ->
-                            viewModelScope.launch {
-                                if (mic === device && micPhase == MicPhase.Preparing) {
-                                    noiseFallback = fallback
-                                    micPhase = MicPhase.Listening
+                    val clip = try {
+                        io {
+                            device.capture(mode, automatic, { name ->
+                                getApplication<Application>().assets.open(name).use { it.readBytes() }
+                            }, stopOnSilence = hold == null) { fallback ->
+                                viewModelScope.launch {
+                                    if (mic === device && !device.stopped && micPhase == MicPhase.Preparing) {
+                                        noiseFallback = fallback
+                                        micPhase = MicPhase.Listening
+                                    }
                                 }
                             }
                         }
-                    }
+                    } catch (_: NoVoice) { null }
                     if (background || mic !== device || !sameQuestion()) return@launch
+                    if (hold != null && !hold.released) {
+                        micPhase = MicPhase.AwaitingRelease
+                        hold.awaitRelease()
+                        if (background || mic !== device || !sameQuestion()) return@launch
+                    }
+                    if (clip == null) throw NoVoice()
                     micPhase = MicPhase.Transcribing
                     val text = io { api.transcribe(current, clip) }
                     if (text.isBlank()) throw HttpFailure(422)
@@ -1096,6 +1139,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
                 } finally {
                     if (mic === device) {
                         mic = null
+                        heldMic = null
                         micPhase = MicPhase.Idle
                     }
                 }
@@ -1103,6 +1147,7 @@ class Practice(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
         }
+        return true
     }
     override fun onCleared() { stopAudio() }
 }

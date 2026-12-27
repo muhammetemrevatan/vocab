@@ -69,16 +69,20 @@ func transcribeRoute(event *core.RequestEvent) error {
 	query := event.Request.URL.Query()
 	// A second speech gate can discard short words that already passed the
 	// on-device detector. Keep cloud filtering for other recording paths.
-	localGate := query.Get("mode") == "word" && query.Get("capture") == "local-vad"
+	wordMode := query.Get("mode") == "word"
+	localGate := wordMode && query.Get("capture") == "local-vad"
 	input := map[string]any{
 		"audio": speechWAV(pcm), "language": language, "task": "transcribe", "vad_filter": !localGate,
 	}
-	if localGate {
+	if wordMode {
+		// Short replies are independent. Hint at the spelling conventions
+		// of the selected language without giving the model the answer.
 		input["condition_on_previous_text"] = false
-		if language == "en" {
-			// Give context only, never the expected answer or the card.
-			input["initial_prompt"] = "English spelling:"
+		prompt := "English spelling:"
+		if language == "tr" {
+			prompt = "Türkçe yazım:"
 		}
+		input["initial_prompt"] = prompt
 	}
 	err = aiRequest(ctx, endpoint, "Authorization", "Bearer "+strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN")), input, &reply)
 	if err != nil || !reply.Success {

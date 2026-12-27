@@ -38,7 +38,7 @@ func TestSpeechTranscription(t *testing.T) {
 	original := aiHTTPClient
 	t.Cleanup(func() { aiHTTPClient = original })
 	var expectedLanguage, expectedPrompt string
-	wantLocal := false
+	wantLocal, wantWord := false, false
 	upstream := `{"success":true,"result":{"text":"  Yatak odası. "}}`
 	aiHTTPClient = &http.Client{Transport: aiTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.String() != "https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/openai/whisper-large-v3-turbo" || r.Header.Get("Authorization") != "Bearer test-secret" {
@@ -60,7 +60,7 @@ func TestSpeechTranscription(t *testing.T) {
 		if payload.VAD == nil || *payload.VAD == wantLocal {
 			t.Fatal("Expected exactly one speech detector")
 		}
-		if (payload.Previous != nil) != wantLocal || (payload.Previous != nil && *payload.Previous) {
+		if (payload.Previous != nil) != wantWord || (payload.Previous != nil && *payload.Previous) {
 			t.Fatal("Unexpected previous-text conditioning setting")
 		}
 		wav := payload.Audio
@@ -79,30 +79,41 @@ func TestSpeechTranscription(t *testing.T) {
 	}
 	expectedLanguage = "en"
 	upstream = `{"success":true,"result":{"text":"Butter,"}}`
-	for mode, want := range map[string]string{"word": "Butter", "sentence": "Butter,"} {
-		response := send(f.ownerToken, "en&mode="+mode, audio)
+	for _, query := range []string{"en&mode=sentence", "en&mode=sentence&capture=local-vad"} {
+		response := send(f.ownerToken, query, audio)
 		requireStatus(t, response, 200)
-		if decodeRoute[map[string]string](t, response)["text"] != want {
-			t.Fatal(mode)
+		if decodeRoute[map[string]string](t, response)["text"] != "Butter," {
+			t.Fatal("Sentence punctuation changed")
 		}
 	}
-	requireStatus(t, send(f.ownerToken, "en&mode=sentence&capture=local-vad", audio), 200)
-	wantLocal = true
-	for _, tc := range []struct{ lang, prompt, word string }{
-		{"tr", "", "Köprü"},
-		{"en", "English spelling:", "Annoy"},
-	} {
-		expectedLanguage, expectedPrompt = tc.lang, tc.prompt
-		upstream = `{"success":true,"result":{"text":"` + tc.word + `."}}`
-		response := send(f.ownerToken, tc.lang+"&mode=word&capture=local-vad", audio)
-		requireStatus(t, response, 200)
-		if decodeRoute[map[string]string](t, response)["text"] != tc.word {
-			t.Fatal("Unexpected single-word transcript")
+
+	wantWord = true
+	for _, local := range []bool{false, true} {
+		wantLocal = local
+		for _, tc := range []struct{ lang, prompt, word string }{
+			{"tr", "Türkçe yazım:", "Can"},
+			{"tr", "Türkçe yazım:", "Kan"},
+			{"tr", "Türkçe yazım:", "Köprü"},
+			{"tr", "Türkçe yazım:", "Çalışma odası"},
+			{"en", "English spelling:", "Annoy"},
+			{"en", "English spelling:", "Butter"},
+		} {
+			expectedLanguage, expectedPrompt = tc.lang, tc.prompt
+			upstream = `{"success":true,"result":{"text":"` + tc.word + `."}}`
+			query := tc.lang + "&mode=word"
+			if local {
+				query += "&capture=local-vad"
+			}
+			response := send(f.ownerToken, query, audio)
+			requireStatus(t, response, 200)
+			if got := decodeRoute[map[string]string](t, response)["text"]; got != tc.word {
+				t.Fatalf("Transcription changed %q to %q", tc.word, got)
+			}
 		}
 	}
 	upstream = `{"success":true,"result":{"text":" "}}`
 	requireStatus(t, send(f.ownerToken, "en&mode=word&capture=local-vad", audio), 422)
-	wantLocal, expectedPrompt = false, ""
+	wantLocal, wantWord, expectedPrompt = false, false, ""
 	requireStatus(t, send(f.ownerToken, "en", audio), 422)
 	upstream = `{"success":false,"errors":[{"message":"test-secret"}]}`
 	reply := send(f.ownerToken, "en", audio)

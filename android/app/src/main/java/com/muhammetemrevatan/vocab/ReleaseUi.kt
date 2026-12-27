@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
     TextButton(onClick={visible=true}) { Text(t("Sürüm geçmişi","Version history")) }
     if (visible) {
         val versions = listOf(
+            "1.8.0" to t("Ayarlar’dan mikrofonu dokunarak veya basılı tutarak kullanmayı seç. Basılı tut modunda bırakınca cevabın yazıya çevrilir.",
+                "Choose how to use the microphone in Settings. In Hold to talk, release the button to transcribe your answer."),
             "1.7.0" to t("Bir günü kaçırdığında seri otomatik dondurulabilir. Dondurulan günü Bugün ekranında ve İstatistik geçmişinde gör.",
                 "A missed day can be frozen automatically. See frozen days on Today and in your practice history."),
             "1.6.0" to t("Ayarlardan günlük çalışma hatırlatıcısını açıp saatini seç. Günlük kelime çalışmasını web’de veya telefonda tamamladıysan bildirim gelmez.",

@@ -314,6 +314,13 @@ class MainActivity : ComponentActivity() {
                     }
                     Panel {
                         Text(t("Sesli çalışma","Voice practice"),fontWeight=FontWeight.Bold)
+                        val micControls = listOf(t("Dokunarak başlat/durdur", "Tap to start/stop"),
+                            t("Basılı tutarak konuş", "Hold to talk"))
+                        Choice(t("Mikrofon kontrolü", "Microphone control"), micControls[micControl.ordinal], micControls) {
+                            chooseMicControl(MicControl.entries[it])
+                        }
+                        Note(t("Basılı tut modunda düğmeyi bırakınca cevabın yazıya çevrilir. Bu ayar elle açılan mikrofon için geçerlidir.",
+                            "In Hold to talk, release the button to transcribe your answer. This setting applies to manual recording."))
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(t("Doğru ve yanlış cevap sesleri","Answer sounds"),Modifier.weight(1f))
                             Switch(checked=answerSounds,onCheckedChange={ toggleAnswerSounds(it) })
@@ -402,6 +409,7 @@ class MainActivity : ComponentActivity() {
     val speech = dashboard?.speech == true
     val canRespond = result == null && !stale && pending == null && !loading
     var requested by remember { mutableStateOf<Voice?>(null) }
+    var holdPermission by remember { mutableStateOf(false) }
     fun allow(choice: Voice?) {
         keyboard?.hide()
         focus.clearFocus()
@@ -409,12 +417,27 @@ class MainActivity : ComponentActivity() {
         if (choice == null) record() else setSpeaking(choice)
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) allow(requested) else error = t("Mikrofon izni kapalı. Yazarak devam edebilirsin.","Microphone permission denied. You can still type.")
+        if (ok && !holdPermission) allow(requested)
+        if (!ok) error = t("Mikrofon izni kapalı. Yazarak devam edebilirsin.","Microphone permission denied. You can still type.")
     }
     fun speakMode(choice: Voice?) {
         if (choice == Voice.Off || context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             allow(choice)
-        else { requested=choice; permission.launch(Manifest.permission.RECORD_AUDIO) }
+        else {
+            holdPermission = false
+            requested = choice
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    fun holdToSpeak(): ((Boolean) -> Unit)? {
+        if (speechBusy) return null
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            holdPermission = true
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+            return null
+        }
+        player.stop()
+        return beginMicHold()
     }
     DisposableEffect(Unit) { onDispose { player.stop(); stopAudio() } }
     val example = support
@@ -508,7 +531,7 @@ class MainActivity : ComponentActivity() {
         controls = {
             PracticeActionBar(vm, current, actions, onPrimary = keyPress, onMic = {
                 if (micPhase == MicPhase.Listening) record() else speakMode(null)
-            })
+            }, onHold = ::holdToSpeak)
         },
         content = {
             val input = remember { BringIntoViewRequester() }
