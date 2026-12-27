@@ -56,6 +56,26 @@ class TodayTest {
         assertFalse(todaySingleColumn(630f, 2f))
     }
 
+    @Test fun serverFreezeMarksYesterdayWithoutAddingStudyActivity() {
+        val date = "2026-12-24"
+        val study = JSONObject().put("day", day).put("introduced", 0).put("newLimit", 5)
+        val response = JSONObject().put("study", study)
+            .put("progress", JSONObject().put("sequence", 0))
+            .put("frozenStreakDays", JSONArray().put(date)).put("learningStreak", 10)
+        val data = Dashboard(response)
+        assertTrue(data.daily.yesterdayWasFrozen)
+        assertEquals(10, data.daily.streak)
+        val frozen = data.recentWeek().single { it.frozen }
+        assertEquals(date, frozen.date.toString())
+        assertFalse(frozen.active)
+        assertEquals(0L, data.totalAnswers)
+        assertTrue(data.chartDays().isEmpty())
+
+        val partial = JSONObject().put("study", study)
+        assertEquals(setOf(date), DailyProgress.from(partial, data.daily).frozenDays)
+        assertFalse(DailyProgress.from(partial.put("frozenStreakDays", JSONArray()), data.daily).yesterdayWasFrozen)
+    }
+
     @Test fun dateUsesTheInterfaceLanguage() {
         assertEquals("25 Aralık, Cuma", todayDateLabel(day, Locale.forLanguageTag("tr")))
         assertEquals("25 December, Friday", todayDateLabel(day, Locale.ENGLISH))

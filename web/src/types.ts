@@ -73,6 +73,7 @@ export type Question = {
 export type AppState = {
   rules?: { reviewIntervals: number[]; hardThreshold: number };
   learningStreak?: number;
+  frozenStreakDays?: string[];
   practice?: { remaining: number; reviewCount: number; canStartExtra: boolean; canStartHard: boolean };
   speechEnabled?: boolean;
   wordEditingLocked: boolean;
@@ -111,7 +112,7 @@ export type AnswerResult = {
   daily?: Daily;
   update?: Pick<
     AppState,
-    "study" | "progress" | "tomorrow" | "wordEditingLocked" | "practice" | "learningStreak"
+    "study" | "progress" | "tomorrow" | "wordEditingLocked" | "practice" | "learningStreak" | "frozenStreakDays"
   >;
 };
 export type Tab =

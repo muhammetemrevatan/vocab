@@ -1,6 +1,13 @@
 export type Language = "en" | "tr";
 let language: Language = "en";
-const translations: Record<string, string> = {};
+const translations: Record<string, string> = {
+  "Dünkü serin donduruldu.": "Your streak was frozen yesterday.",
+  "Donduruldu": "Frozen",
+  "Çalışıldı": "Studied",
+  "Çalışılmadı": "No practice",
+  "Günlük kelime çalışmasında bir cevabın kaydedilmesi seriyi ilerletir. Bir günü kaçırırsan seri otomatik dondurulabilir. İki dondurma arasında en az 7 gün geçer. Dondurulan gün takvimde görünür ve çalışma günü sayılmaz. Art arda iki gün kaçırırsan seri kesilir.":
+    "One recorded daily word answer advances your streak. A missed day can be frozen automatically. Freezes are at least 7 days apart. A frozen day appears in the calendar and counts as no study day. Missing two days in a row breaks the streak.",
+};
 let matcher: RegExp | null = null;
 export function registerTranslations(entries: Record<string, string>) {
   Object.assign(translations, entries);

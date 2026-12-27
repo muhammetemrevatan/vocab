@@ -26,7 +26,9 @@ import androidx.compose.ui.unit.sp
     var date by rememberSaveable { mutableStateOf<String?>(null) }
     val overviewState = rememberLazyListState()
     val historyState = rememberLazyListState()
-    val selected = d.days.find { it.date == date }
+    val daysByDate = remember(d) { d.days.associateBy(Day::date) }
+    val historyDates = remember(d) { (daysByDate.keys + d.daily.frozenDays).sortedDescending() }
+    val selected = date?.let(daysByDate::get)
     if (selected != null) {
         DayDetails(vm,d,selected) { date = null }
         return@with
@@ -44,10 +46,18 @@ import androidx.compose.ui.unit.sp
             if (history) {
                 item { Note(t("Yeni kelimeleri görmek için bir gün seç.","Choose a day to see its new words.")) }
                 if (d.days.isEmpty()) item { Note(t("Henüz çalışma kaydı yok.","No study history yet.")) }
-                items(d.days,key={ it.date }) { day -> HistoryRow(vm,day) { date = day.date } }
+                items(historyDates, key = { it }) { day ->
+                    if (day in d.daily.frozenDays) Panel {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(wordDate(day), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Text(t("❄ Donduruldu", "❄ Frozen"), color = MaterialTheme.colorScheme.primary)
+                        }
+                    } else daysByDate[day]?.let { HistoryRow(vm, it) { date = day } }
+                }
             } else {
                 item { Overview(vm,d) }
-                if (d.days.isNotEmpty()) item { AccuracyChart(vm,d) { date = it.date } }
+                item { WeekPanel(vm,d) }
+                if (d.totalAnswers > 0) item { AccuracyChart(vm,d) { date = it.date } }
                 item { Coverage(vm,d) }
                 item { DirectionPanel(vm,d) }
             }
@@ -66,7 +76,7 @@ import androidx.compose.ui.unit.sp
     Panel {
         Eyebrow(t("Çalışma özeti","Practice overview"))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.weight(1f)) { StatValue(t("Çalışma günü","Study days"),d.days.size.toString()) }
+            Box(Modifier.weight(1f)) { StatValue(t("Çalışma günü","Study days"),d.days.count { it.total > 0 }.toString()) }
             Box(Modifier.weight(1f)) { StatValue(t("Toplam cevap","Total answers"),d.totalAnswers.toString()) }
         }
     }

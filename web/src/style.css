@@ -848,14 +848,31 @@ textarea:focus-visible {
   gap: 7px;
   margin: 16px 0 15px;
 }
-.streak-days span {
-  height: 9px;
+.streak-days > span {
   flex: 1;
-  border-radius: 999px;
+  min-width: 0;
+  max-width: 40px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
   background: var(--line);
+  font-size: 12px;
+  font-weight: 650;
 }
-.streak-days span.active {
+.streak-days > .active {
   background: var(--accent);
+  color: #fff;
+}
+.streak-days > .frozen {
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid currentColor;
+  font-size: 17px;
+}
+.streak-frozen-label,
+.streak-freeze-notice {
+  color: var(--accent);
 }
 .streak-note {
   margin: 0;

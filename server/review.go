@@ -213,6 +213,7 @@ type Question struct {
 type AnswerUpdate struct {
 	Practice          *WordPractice   `json:"practice,omitempty"`
 	LearningStreak    *int            `json:"learningStreak,omitempty"`
+	FrozenStreakDays  *[]string       `json:"frozenStreakDays,omitempty"`
 	Study             Study           `json:"study"`
 	Progress          Progress        `json:"progress"`
 	Tomorrow          TomorrowSummary `json:"tomorrow"`

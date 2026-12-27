@@ -112,7 +112,7 @@ Difficulty determines hard-word eligibility (`>= 2.3`). Directional scheduling p
 | Distinct words / oldIds | Unique old items reviewed |
 | Correct / Incorrect | All persistent daily practice answers, including the automatic paired word assessment |
 | Hints | Attempts recorded with hint use |
-| Learning streak | Consecutive days with at least one recorded answer; start from yesterday if today has none |
+| Learning streak | Counts days with at least one normal word answer. One missed day can be frozen automatically, with at least seven calendar days between freezes. The frozen date stays visible and adds no study day. Two consecutive missed days break the streak. Today can still be studied. |
 | Daily goal | That domain's `introduced / newLimit`, not completion percentage of all reviews |
 
 Preserving the first failure in both directions and marking a new item Learned after any unaided correct answer are separate rules. A later correct answer can mark Learned without erasing the direction's initial failure. The user's learned-star marker is also separate from daily Learned.

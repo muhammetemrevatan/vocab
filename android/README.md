@@ -2,6 +2,10 @@
 
 Kotlin and Jetpack Compose client for the existing Vocab service. The app requires a network connection and Android 8 or newer. The app uses the production HTTPS endpoint. It contains no service credentials.
 
+## Streak freeze
+
+The server calculates the daily word streak for Android and web. One missed day can be frozen automatically, at least seven calendar days after the previous freeze. Two consecutive missed days break the streak. Today shows a message when yesterday was frozen, and the calendar and Stats history mark frozen dates.
+
 ## Daily practice reminder
 
 Android 1.6.0 adds a device-local reminder in Settings. It starts off, uses the selected local time and asks for notification permission when enabled. Android can defer delivery. The app checks the signed-in account through the read-only daily word status endpoint before posting. It skips the notification if the account has finished today's words on web or Android, no words are due, or the check cannot be confirmed. Tap the notification to open Today. Signing out turns the reminder off.

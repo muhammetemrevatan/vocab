@@ -74,28 +74,6 @@ func practiceSummary(words []WordState, study Study, p Progress, locked bool) *W
 	return s
 }
 
-func learningStreak(days []DailyStats, day string) int {
-	active := make(map[string]bool, len(days))
-	for _, d := range days {
-		if d.Correct+d.Incorrect > 0 {
-			active[d.Date] = true
-		}
-	}
-	return streakForDates(active, day)
-}
-
-func streakForDates(active map[string]bool, day string) int {
-	if !active[day] {
-		day = addDays(day, -1)
-	}
-	count := 0
-	for active[day] {
-		count++
-		day = addDays(day, -1)
-	}
-	return count
-}
-
 func normalizeQuotes(text string) string {
 	return strings.NewReplacer("’", "'", "‘", "'").Replace(strings.TrimSpace(text))
 }

@@ -42,4 +42,4 @@ internal fun directionSummary(words: List<Word>, direction: Direction): Directio
 }
 
 // The history list stays newest first. The chart reads left to right in time order.
-internal fun Dashboard.chartDays() = days.take(7).asReversed()
+internal fun Dashboard.chartDays() = days.asSequence().filter { it.total > 0 }.take(7).toList().asReversed()
