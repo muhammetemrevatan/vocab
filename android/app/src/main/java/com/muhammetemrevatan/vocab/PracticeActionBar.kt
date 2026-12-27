@@ -39,15 +39,18 @@ import androidx.compose.ui.unit.dp
     current: CardData,
     actions: PracticeActions,
     onPrimary: () -> Unit,
-    onMic: () -> Unit
+    onMic: () -> Unit,
+    onHold: () -> ((Boolean) -> Unit)?
 ) = with(vm) {
     val colors = MaterialTheme.colorScheme
     val phase = actions.micPhase
+    val hold = micControl == MicControl.Hold && voice == Voice.Off
     val status = when {
-        phase == MicPhase.Listening -> t("Dinliyorum", "Listening")
-        phase == MicPhase.Preparing || phase == MicPhase.Transcribing -> audioStatus
+        phase == MicPhase.Listening && !hold -> listeningLabel
+        phase != null && phase != MicPhase.Idle -> audioStatus
         phase == MicPhase.Idle && retryNotice -> t("Ses net değil. Tekrar konuşmak için mikrofona dokun.",
             "Audio unclear. Tap the microphone to speak again.")
+        phase == MicPhase.Idle && hold -> t("Konuşmak için mikrofona basılı tut.", "Hold the microphone to talk.")
         else -> ""
     }
     val primaryText = when (actions.primary) {
@@ -79,7 +82,7 @@ import androidx.compose.ui.unit.dp
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(primaryText, fontWeight = FontWeight.SemiBold)
                         }
-                        if (phase != null) PracticeMicButton(vm, current, phase, actions.micEnabled, showMicText, onMic)
+                        if (phase != null) PracticeMicButton(vm, current, phase, actions.micEnabled, showMicText, hold, onMic, onHold)
                     }
                 }
             }
@@ -93,14 +96,20 @@ import androidx.compose.ui.unit.dp
     phase: MicPhase,
     enabled: Boolean,
     showText: Boolean,
-    onClick: () -> Unit
+    hold: Boolean,
+    onClick: () -> Unit,
+    onHold: () -> ((Boolean) -> Unit)?
 ) = with(vm) {
     val listening = phase == MicPhase.Listening
     val label = when (phase) {
-        MicPhase.Listening -> t("Kaydı durdur", "Stop recording")
-        MicPhase.Preparing, MicPhase.Transcribing -> audioStatus
-        MicPhase.Idle -> if (current.englishAnswer) t("İngilizce söyle", "Speak English")
-            else t("Türkçe söyle", "Speak Turkish")
+        MicPhase.Listening -> if (hold) audioStatus else t("Kaydı durdur", "Stop recording")
+        MicPhase.Preparing, MicPhase.AwaitingRelease, MicPhase.Transcribing -> audioStatus
+        MicPhase.Idle -> when {
+            hold && current.englishAnswer -> t("İngilizce konuşmak için basılı tut", "Hold to speak English")
+            hold -> t("Türkçe konuşmak için basılı tut", "Hold to speak Turkish")
+            current.englishAnswer -> t("İngilizce söyle", "Speak English")
+            else -> t("Türkçe söyle", "Speak Turkish")
+        }
     }
     val colors = MaterialTheme.colorScheme
     val buttonColors = if (listening) ButtonDefaults.filledTonalButtonColors(
@@ -109,13 +118,18 @@ import androidx.compose.ui.unit.dp
 
     FilledTonalButton(onClick = onClick, enabled = enabled, shape = Small, colors = buttonColors,
         modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 52.dp)
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = label }
+            .holdToRecord(hold, enabled, onHold),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
         val ink = LocalContentColor.current
         PracticeMicIcon(ink, listening)
         if (showText) {
             Spacer(Modifier.width(6.dp))
-            Text(if (listening) t("Durdur", "Stop") else t("Konuş", "Speak"))
+            Text(when {
+                hold -> t("Basılı tut", "Hold")
+                listening -> t("Durdur", "Stop")
+                else -> t("Konuş", "Speak")
+            })
         }
     }
 }

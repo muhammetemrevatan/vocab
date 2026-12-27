@@ -5,9 +5,10 @@ enum class NoiseMode { Off, Standard, Gtcrn }
 internal class VoicePipeline(
     private val filter: Gtcrn?,
     private val gate: SpeechGate? = null,
-    private val waitForSpeech: Boolean = false
+    private val waitForSpeech: Boolean = false,
+    stopOnSilence: Boolean = true
 ) : AutoCloseable {
-    private val detector = SpeechCapture(waitForSpeech)
+    private val detector = SpeechCapture(waitForSpeech, stopOnSilence)
     // GTCRN can delay output by a few frames. Classify the original microphone
     // signal, then pair each decision with the corresponding filtered frame.
     private val decisions = ArrayDeque<Boolean>()

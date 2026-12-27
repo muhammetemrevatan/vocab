@@ -86,20 +86,41 @@ import kotlinx.coroutines.*
 @Composable internal fun EnglishInput(vm: Practice,player: Pronunciation,draft: EnglishDraft) = with(vm) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    var holdPermission by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) record() else error = t("Mikrofon izni kapalı. Yazarak devam edebilirsin.","Microphone permission denied. You can still type.")
+        if (ok && !holdPermission) record()
+        if (!ok) error = t("Mikrofon izni kapalı. Yazarak devam edebilirsin.","Microphone permission denied. You can still type.")
     }
-    OutlinedTextField(draft.text,draft::edit,modifier=Modifier.fillMaxWidth(),minLines=2,
-        enabled=!loading && !speechBusy,label={Text(t("İngilizce cümle","English sentence"))},
+    fun allowed() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    fun requestPermission(hold: Boolean) {
+        holdPermission = hold
+        permission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    fun holdToSpeak(): ((Boolean) -> Unit)? {
+        if (speechBusy) return null
+        if (!allowed()) {
+            requestPermission(hold = true)
+            return null
+        }
+        player.stop()
+        return beginMicHold()
+    }
+    val hold = micControl == MicControl.Hold
+    OutlinedTextField(draft.text, { if (!speechBusy) draft.edit(it) }, modifier=Modifier.fillMaxWidth(), minLines=2,
+        enabled=!loading && (hold || !speechBusy),label={Text(t("İngilizce cümle","English sentence"))},
         isError=draft.text.isNotBlank() && !draft.valid)
     if (dashboard?.speech == true) {
-        FilledTonalButton(onClick={
+        val micEnabled = !loading && (!speechBusy || micPhase == MicPhase.Listening)
+        FilledTonalButton(onClick = {
             player.stop()
             focus.clearFocus()
-            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) record()
-            else permission.launch(Manifest.permission.RECORD_AUDIO)
-        },enabled=!loading && (!speechBusy || micPhase == MicPhase.Listening), modifier=Modifier.fillMaxWidth()) {
-            Text(if(speechBusy) audioStatus else t("İngilizce söyle","Speak English"))
+            if (allowed()) record() else requestPermission(hold = false)
+        }, enabled = micEnabled, modifier = Modifier.fillMaxWidth().holdToRecord(hold, micEnabled, ::holdToSpeak)) {
+            Text(when {
+                speechBusy -> audioStatus
+                hold -> t("İngilizce konuşmak için basılı tut", "Hold to speak English")
+                else -> t("İngilizce söyle", "Speak English")
+            })
         }
         Note(t("Sesini Cloudflare yazıya çevirir. Göndermeden önce düzenleyebilirsin.",
             "Cloudflare transcribes your audio. You can edit it before submitting."))

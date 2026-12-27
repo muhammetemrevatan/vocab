@@ -29,7 +29,7 @@ class PracticeActionsTest {
     }
 
     @Test fun recordingAndTranscriptionBlockSubmission() {
-        for (phase in listOf(MicPhase.Preparing, MicPhase.Listening, MicPhase.Transcribing)) {
+        for (phase in MicPhase.entries.filter { it != MicPhase.Idle }) {
             val actions = controls(phase = phase, hasAnswer = true)
             assertEquals(phase, actions.micPhase)
             assertFalse(actions.primaryEnabled)

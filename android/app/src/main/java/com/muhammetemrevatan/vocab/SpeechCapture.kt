@@ -9,7 +9,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 // 16 kHz mono PCM, one 20 ms frame at a time. Used for both manual and automatic dictation.
-internal class SpeechCapture(private val waitForSpeech: Boolean = false) {
+internal class SpeechCapture(
+    private val waitForSpeech: Boolean = false,
+    private val stopOnSilence: Boolean = true
+) {
     companion object {
         const val FRAME = 320
         const val MAX_FRAMES = 750
@@ -67,7 +70,7 @@ internal class SpeechCapture(private val waitForSpeech: Boolean = false) {
         }
         frames++
         return frames == MAX_FRAMES ||
-            (heard && frames >= MIN_LISTEN && frames - 1 - last >= END_PAUSE && recent == 0)
+            (stopOnSilence && heard && frames >= MIN_LISTEN && frames - 1 - last >= END_PAUSE && recent == 0)
     }
 
     // Fallback for devices unable to load the native model.
